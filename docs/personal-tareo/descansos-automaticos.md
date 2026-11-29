@@ -192,3 +192,12 @@ A pedido, la columna de estado del cuadro (pantalla, PNG y Excel) ya no muestra 
 - Se mantienen «Descanso médico hasta dd/mm» y «· apoya a … el …» cuando la persona apoya a otro equipo. La lista de apoyos ya no dice «(a mano)».
 
 Quién hizo cada cambio a mano sigue guardado en el historial (`descansos_historial`); el motivo de «Por asignar» sigue al pasar el mouse por la celda. Solo página; nada que aplicar en la base.
+
+## PET e Hielo (turno día): mínimos para el sorteo (29/11/2026, dato en PRODUCCIÓN)
+
+PET (6 personas, mínimo 6) y Hielo (10 personas, mínimo 10) quedaban todos «Por asignar»: nadie podía descansar sin dejar el equipo bajo el mínimo y no había apoyo con gente de sobra en el mismo horario. El dueño indicó que **a PET y Hielo los cubren otras áreas** cuando alguien descansa.
+
+- Con mínimo 0 el sorteo mandaba a todos a descansar el **domingo** (prefiere ese día), así que no sirve.
+- Se puso en PRODUCCIÓN `equipos_trabajo.minimo_descanso`: **pet-dia = 5** y **hielo-dia = 8** (antes 6 y 10), con constancia en `descansos_historial` (acción «equipo», con el motivo). Simulado con el núcleo 49d y los equipos de la semana 30/11: PET 1 descanso por día, Hielo 1–2 por día, 0 «Por asignar».
+- Hay que volver a sortear el turno día de la semana 30/11 y publicar (y publicar también el turno noche).
+- Se cambia desde «Mínimos y días» (Administrador / Jefatura). No hubo cambio de código.
