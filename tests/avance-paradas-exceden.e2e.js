@@ -35,6 +35,8 @@ const ok = (c, t) => { console.log((c ? '✔ ' : '✘ FALLA ') + t); if (!c) fal
   ok(/Ratio real \(con paradas\): 3\d\d B\/H/.test(r.t), 'muestra el «Ratio real (con paradas)» = producción ÷ tiempo transcurrido (antes «—»): ' + (r.t.match(/Ratio real[^\n]*/) || [''])[0]);
   ok(/⚠ Las paradas \(367 min\) superan el tiempo transcurrido \(31\d min\)/.test(r.t), 'avisa que las paradas (367 min) superan el tiempo transcurrido');
   ok(/Ratio sin paradas: —/.test(r.t), 'el ratio sin paradas sigue «—» (no se inventa un tiempo efectivo)');
+  { const c = (r.t.match(/Consumo: ([\d,]+) L\/H/) || [])[1]; const n = Number(String(c || '').replace(/,/g, ''));
+    ok(n > 2150 && n < 2300, 'Consumo = ratio real (con paradas) × 7 L ≈ 2,219 L/H (antes «—» o 20,580 L/H con el ratio sin paradas): ' + (c || '—') + ' L/H'); }
   ok(r.img > 0, 'la imagen del avance se genera');
   ok(!D.errores.length, 'sin errores en la página' + (D.errores.length ? ': ' + D.errores.slice(0, 3).join(' | ') : ''));
   await H.cerrar();

@@ -49,7 +49,8 @@ ok(/Cómo se calculó el ratio/.test(det)&&/3\.486|3,486/.test(det)&&/352/.test(
 ok(Math.abs(r.sin-830)<1e-9&&Math.abs(r.real-3486/(352/60))<1e-9&&Math.abs(r.dif-(830-3486/(352/60)))<1e-9&&Math.abs(r.pct-r.dif/830*100)<1e-9,'dos ratios: real ≈594 B/H, sin paradas 830 B/H, diferencia ≈236 B/H (28 %)');
 const t=sb.avTextoWhatsApp({id:'x',fecha:FECHA,turno:'DÍA',tipo:'AVANCE',horaCorte:'12:52',supervisor:'S',lineas:[l]});
 ok(/Ratio real \(con paradas\): 594 B\/H/.test(t)&&/Ratio sin paradas: 830 B\/H/.test(t)&&/Diferencia por paradas: 236 B\/H \(28 %\)/.test(t),'el texto de WhatsApp muestra los dos ratios y la diferencia');
-ok(sb.avRatiosDobles({ratio:0,ratioDisponible:false,minutosTranscurridos:100,produccionTotal:50}).real===null&&sb.avDiferenciaRatioTexto({sinTiempo:true},'B/H')==='—','sin ratio disponible o sin tiempo: no inventa ratio real ni diferencia');
+{const rr=sb.avRatiosDobles({ratio:0,ratioDisponible:false,minutosTranscurridos:100,produccionTotal:50});
+ok(Math.abs(rr.real-30)<1e-9&&rr.sin===null&&rr.dif===null&&sb.avDiferenciaRatioTexto({sinTiempo:true},'B/H')==='—','sin ratio sin paradas (p. ej. paradas > tiempo, B7L 28/11): el ratio real (producción ÷ tiempo transcurrido) sí se muestra; sin paradas y diferencia «—»; sin tiempo asignado, todo «—»');}
 ok(sb.avRatiosDobles({ratio:600,ratioDisponible:true,minutosTranscurridos:60,produccionTotal:600}).dif===0,'sin paradas: ambos ratios iguales y diferencia 0');}
 
 /* 2) misma entrada → misma salida en texto, pantalla y semáforo (23b) */

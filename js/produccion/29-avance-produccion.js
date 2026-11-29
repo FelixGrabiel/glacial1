@@ -1018,6 +1018,9 @@ function avProductosLinea(linea,hora,tipo){
   });
 }
 
+/* Ratio real (con paradas) = producción ÷ horas transcurridas. Es la base del Consumo (pedido del dueño 29/11/2026: consumo = ratio con paradas × litros
+   de la presentación: 625 ml, 1 L, 2.5 L, 7 L, 20 L). Antes se usaba el ratio sin paradas y, con paradas casi iguales al tiempo (B7L 28/11), salía 20,580 L/H. */
+function avRatioRealDe(produccion,minutosTranscurridos){const t=avNum(minutosTranscurridos);return t>0?avNum(produccion)/(t/60):0;}
 function avConsumoLinea(linea,productos,ratio){
   // Reutiliza consumo explícito si existe en registros futuros/legacy.
   const vals=[];
@@ -1174,7 +1177,7 @@ function avLineaSnapshot(linea,hora,tipo,ahoraMs){
     programado:avProgramadoLinea(linea),
     cumplimiento:(GlacialIndicadores.cumplimiento(produccionTotal,avProgramadoLinea(linea))??0)*100,
     ratio,ratioDisponible:ratio!==null,unidadRatio:avUnidadRatio(linea),
-    consumo:avConsumoLinea(linea,productos,ratio||0),
+    consumo:avConsumoLinea(linea,productos,avRatioRealDe(produccionTotal,minutosTranscurridos)),
         personal:persDist.estado==='PENDIENTE'?null:persDist.cantidad,personalEstado:persDist.estado,personalOrigen:persDist.origen,
     personalDesdeMs:persDist.desdeMs||0,personalVersion:persDist.version||0,horasHombre:persDist.horas,
     paradas,totalParadas,
@@ -1439,7 +1442,7 @@ function avCalcularBloquesPresentacion(l){
       b.inicio=b.inicio||inicioCalculo;
       b.ratio=GlacialIndicadores.ratio(b.produccionTotal,horasEf) ?? 0;
       b.ratioDisponible=undefined;
-      b.consumo=avConsumoLinea(l.linea,b.productos,b.ratio);
+      b.consumo=avConsumoLinea(l.linea,b.productos,avRatioRealDe(b.produccionTotal,min));
       return;
     }
     b.totalParadas=b.paradas.reduce((a,p)=>a+avNum(p.minutos),0);
@@ -1469,7 +1472,7 @@ function avCalcularBloquesPresentacion(l){
             b.ratio=T&&T.ok&&!b.sinTiempo?GlacialIndicadores.ratio(b.produccionTotal,b.minutosEfectivos/60):null;
       b.ratioDisponible=b.ratio!==null;
     }
-    b.consumo=avConsumoLinea(l.linea,b.productos,b.ratio||0);
+    b.consumo=b.sinTiempo?0:avConsumoLinea(l.linea,b.productos,avRatioRealDe(b.produccionTotal,b.minutosTranscurridos));
   });
   return lista;
 }
