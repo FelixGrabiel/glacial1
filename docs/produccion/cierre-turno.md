@@ -84,3 +84,14 @@ Ahora (`29-avance-produccion.js`, `avTramoFilaHtml`):
 - Lo correcto sigue siendo usar «Cerrar marca» en Paletas al cambiar de marca; así cada marca tiene su hora de corte.
 
 Prueba: `tests/paradas-marcas-producidas.e2e.js`. Solo página; nada que aplicar en la base.
+
+## Paradas que superan el tiempo transcurrido (29/11/2026)
+
+Caso B7L · 28/11 · Noche: de 21:00 a 02:18 (318 min) se registraron 367 min de paradas (fallas de Sopladora 2 y «sopladora #3» de 120 y 150 min, más refrigerio, charla, inicio e insumos) y aun así se produjeron 1,678 und: las sopladoras fallaron por turnos y la línea siguió. El tiempo efectivo quedaba ≤ 0 y el avance mostraba «—» en los dos ratios y en el consumo.
+
+Decisión del dueño: **no cambiar el cálculo**, solo mostrar y avisar (`29-avance-produccion.js`):
+- **Ratio real (con paradas)** se muestra siempre que haya producción y tiempo transcurrido (producción ÷ tiempo transcurrido; no depende de las paradas). Ej.: 317 B/H.
+- **Ratio sin paradas** y **Consumo** siguen en «—» (no se inventa un tiempo efectivo).
+- Aviso: «⚠ Las paradas (367 min) superan el tiempo transcurrido (318 min): revisa las que fueron simultáneas o de una sola máquina» en el texto de WhatsApp y en el detalle; en la imagen, «— · paradas > tiempo».
+
+Prueba: `tests/avance-paradas-exceden.e2e.js`. Solo página; nada que aplicar en la base.
