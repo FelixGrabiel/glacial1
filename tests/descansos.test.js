@@ -88,7 +88,8 @@ const pasa = dia.asignaciones.find(a => a.equipoId === 'b20l-int' && a.dia !== 6
 const otroDiaB20 = dia.asignaciones.find(a => a.equipoId === 'b20l-int' && a.dia !== 6 && a.trabajadorId !== pasa.trabajadorId).dia;
 const m = D.mover(dia.asignaciones, pasa.trabajadorId, otroDiaB20, 'J. Pérez', equipos, 'DÍA', SEM, PD, dia.apoyos);
 const movida = m.asignaciones.find(a => a.trabajadorId === pasa.trabajadorId);
-ok(movida.dia === otroDiaB20 && movida.status === 'MANUAL' && D.statusTexto(movida) === 'Cambiado a mano (J. Pérez)', 'mover a mano: la X cambia de día y queda «Cambiado a mano (J. Pérez)»');
+ok(movida.dia === otroDiaB20 && movida.status === 'MANUAL' && D.statusTexto(movida) === 'Asignado', 'mover a mano: la X cambia de día y en el cuadro solo dice «Asignado» (sin «cambio a mano» ni quién)');
+ok(D.statusTexto(Object.assign({}, movida, { dia: null })) === 'Por asignar' && D.statusTexto({ status: 'PROGRAMAR', dia: null }) === 'Por asignar', 'sin X (quitada a mano o sin días libres): «Por asignar»');
 ok(m.nuevos.length === 1 && m.nuevos[0].a === 'b20l-int' && m.nuevos[0].desde === 'c20l-int' && m.nuevos[0].dia === otroDiaB20 && m.avisos.some(x => x.tipo === 'apoyo' && /Se propone apoyo: .*\(Cajas 20L\) → Bidones 20L/.test(x.texto)) && m.evaluacion.reglas[1].ok,
   'si el cambio deja a Bidones 20L bajo el mínimo, se propone al momento un apoyo de Cajas 20L (y queda cubierto)');
 const vuelta = D.mover(m.asignaciones, pasa.trabajadorId, pasa.dia, 'J. Pérez', equipos, 'DÍA', SEM, PD, m.apoyos);

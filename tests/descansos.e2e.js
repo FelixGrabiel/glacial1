@@ -109,7 +109,7 @@ function rpc(n, a) {
   const tabsN = await N.evaluate(() => [...document.querySelectorAll('#ds [data-ds-col]')].map(b => b.textContent.trim()).join('|'));
   ok(tabsN === 'Turno día · 17/17|Turno noche · 6/6', 'TIEMPO REAL: el de noche ve al instante el sorteo del día (' + tabsN + ')');
   const pn = await N.evaluate(() => { const r = glacialDescansosPantalla.resultado('NOCHE'), a = r.asignaciones.find(x => x.trabajadorId === 'w-pet-noche-6'); return { dia: a.dia, st: a.status, txt: [...document.querySelectorAll('#ds .ds-x td.st')].map(t => t.textContent).join('|') }; });
-  ok(pn.dia === 0 && pn.st === 'PASA_NOCHE' && /Asignado · pasa a noche \(lunes fijo\)/.test(pn.txt), 'quien pasa de día a noche: lunes fijo («Asignado · pasa a noche (lunes fijo)»)');
+  ok(pn.dia === 0 && pn.st === 'PASA_NOCHE' && /Asignado/.test(pn.txt) && !/pasa a noche|a mano|Programar/.test(pn.txt), 'quien pasa de día a noche: lunes fijo; el cuadro solo dice «Asignado»');
   const vn = await D.evaluate(() => glacialDescansosPantalla.resultado('DÍA').asignaciones.find(x => x.trabajadorId === 'w-pet-dia-8'));
   ok(vn.dia !== 6 && vn.status === 'VIENE_NOCHE', 'quien pasa de noche a día: nunca domingo («viene de noche»)');
   ok(await D.evaluate(() => /Descanso médico hasta/.test(document.querySelector('#ds .ds-x').innerText) && document.querySelectorAll('#ds .ds-x td.d.gris').length === 7), 'descanso médico: fila gris sin X');
@@ -133,7 +133,7 @@ function rpc(n, a) {
   const opciones = await D.evaluate(() => [...document.querySelectorAll('#ds-modal [data-ds-elige]')].map(b => b.innerText));
   await D.click('#ds-modal [data-ds-elige]'); await espera(500);
   const manual = await D.evaluate(() => { const r = glacialDescansosPantalla.resultado('DÍA'); return { man: r.apoyos.filter(x => x.origen === 'MANUAL').length, ok: r.reglas[1].ok, lista: document.querySelector('#ds .ds-ap').innerText }; });
-  ok(opciones.length >= 1 && opciones.every(t => /Cajas 20L/.test(t)) && manual.man === 1 && manual.ok && /\(a mano\)/.test(manual.lista), '«Elegir apoyo»: solo ofrece gente de Cajas 20L (mismo turno y horario); el elegido queda «(a mano)» y Bidones 20L vuelve a su mínimo');
+  ok(opciones.length >= 1 && opciones.every(t => /Cajas 20L/.test(t)) && manual.man === 1 && manual.ok && !/a mano/.test(manual.lista), "«Elegir apoyo»: solo ofrece gente de Cajas 20L (mismo turno y horario); el elegido queda en la lista (sin «a mano») y Bidones 20L vuelve a su mínimo");
   await espera(300);
   ok(await N.evaluate(() => glacialDescansosPantalla.resultado('DÍA').apoyos.filter(x => x.origen === 'MANUAL').length === 1), 'TIEMPO REAL: el otro equipo ve el apoyo elegido a mano');
 
@@ -145,7 +145,7 @@ function rpc(n, a) {
   const mv = await D.evaluate(q => { const a = glacialDescansosPantalla.resultado('DÍA').asignaciones.find(x => x.trabajadorId === q); return { dia: a.dia, st: a.status, av: (document.querySelector('#ds .ds-av') || {}).innerText || '' }; }, pet.quien);
   ok(mv.dia === pet.d && mv.st === 'MANUAL' && /Tu cambio:.*Equipo PET.*mínimo/.test(mv.av), 'tocar una celda mueve la X; si rompe una regla y no hay apoyo posible avisa (Equipo PET bajo el mínimo) sin bloquear');
   await N.click('#ds [data-ds-col="DÍA"]'); await espera(200);
-  ok(await N.evaluate(q => { const a = glacialDescansosPantalla.resultado('DÍA').asignaciones.find(x => x.trabajadorId === q); return a.status === 'MANUAL' && /Cambiado a mano/.test(document.querySelector('#ds .ds-x').innerText); }, pet.quien), 'TIEMPO REAL: el otro equipo ve el cambio a mano en vivo («Cambiado a mano»)');
+  ok(await N.evaluate(q => { const a = glacialDescansosPantalla.resultado('DÍA').asignaciones.find(x => x.trabajadorId === q); const t = document.querySelector('#ds .ds-x').innerText; return a.status === 'MANUAL' && /Asignado/.test(t) && !/a mano/i.test(t); }, pet.quien), 'TIEMPO REAL: el otro equipo ve el cambio en vivo; el cuadro dice «Asignado», no «cambiado a mano»');
 
   // sin conexión: queda en cola y se envía una sola vez
   SRV.red = true; const antes = SRV.movidas;
