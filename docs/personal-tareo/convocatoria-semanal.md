@@ -82,3 +82,13 @@ Con una convocatoria **PUBLICADA** (o CERRADA) para la semana de la fecha, el Ta
 - `tests/convocatoria.test.js` (node). Casos con la forma de la semana 23/11: 50 + 37 = 87, 4 con ⇄, 8 NUEVO, 1 descanso médico, Bidones 20L 3/4. Usa nombres ficticios: no se suben nombres reales al repositorio.
 - `tests/convocatoria.e2e.js` (Chromium): dos supervisores (día en celular, noche en PC) a la vez, Tiempo real, solo su turno, mover, sin conexión, publicar e imagen, Tareo prellenado.
 - `supabase/pruebas/convocatoria.sql`: 12 comprobaciones de glacial_72 (termina en ROLLBACK).
+
+## Actualizar una convocatoria ya publicada (29/11/2026)
+
+Una convocatoria publicada se puede seguir corrigiendo (agregar a quien faltaba, mover o quitar). Lo que faltaba era volver a publicarla:
+- Con la convocatoria **Publicada** aparece el botón **«↻ Actualizar publicación»** junto a «Cerrar semana».
+- Si hubo cambios después de publicar (`actualizado_en` posterior a `publicada_en`), sale el aviso amarillo **«Hay cambios después de publicar»** y el botón se resalta.
+- Al pulsarlo se vuelve a publicar (queda la constancia en el historial con quién y cuándo) y se abre la imagen nueva para enviarla por WhatsApp. El Tareo prellenado ya toma los cambios al momento.
+- Una semana **Cerrada** sigue igual: solo el Administrador o Jefatura la reabre.
+
+Solo página (usa `convocatoria_estado`, que ya permitía volver a publicar); nada que aplicar en la base. Prueba en `tests/convocatoria.e2e.js`.

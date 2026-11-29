@@ -19,7 +19,7 @@ function rpc(n, a) {
   if (SRV.red && n !== 'convocatoria_obtener') return { error: { message: 'Failed to fetch', red: true } };
   const p = a.p || {};
   const conv = s => { if (!SRV.conv.has(s)) SRV.conv.set(s, { id: 'c-' + s, semana_inicio: s, estado: 'BORRADOR', version: 0, nuevo_semanas: 2 }); return SRV.conv.get(s); };
-  const toca = c => { c.version++; setTimeout(() => paginas.forEach(pg => pg.evaluate(() => window.__notificar && window.__notificar()).catch(() => {})), 30); };
+  const toca = c => { c.version++; c.actualizado_en = new Date().toISOString(); setTimeout(() => paginas.forEach(pg => pg.evaluate(() => window.__notificar && window.__notificar()).catch(() => {})), 30); };
   if (n === 'convocatoria_obtener') {
     const c = SRV.conv.get(a.p_semana) || null;
     return { data: { permisos: { ver: true, editar: true, jefe: false }, convocatoria: c, asignaciones: c ? SRV.asig.filter(x => x.convocatoria_id === c.id) : [], anterior: null, equipos: EQ, alias: {} }, error: null };
@@ -112,6 +112,14 @@ function rpc(n, a) {
   if (process.env.GLX_CAPTURAS) { fs.writeFileSync(path.join(process.env.GLX_CAPTURAS, 'convocatoria-imagen.png'), Buffer.from(img.url.split(',')[1], 'base64')); }
   await D.click('#cv-modal [data-cv-cerrar]'); await espera(400);
   ok(await N.evaluate(() => /Publicada/.test(document.querySelector('#cv .cv-chip').textContent)), 'el otro equipo ve «Publicada» al instante');
+  // después de publicar falta una persona: se corrige y se actualiza la publicación (pedido 29/11/2026)
+  ok(await D.evaluate(() => !!document.querySelector('#cv [data-cv-actualizar]') && !document.querySelector('#cv .cv-cambios')), 'publicada: hay botón «Actualizar publicación» y sin cambios no hay aviso');
+  { const c = [...SRV.conv.values()].find(x => x.estado === 'PUBLICADA'); c.actualizado_en = new Date(Date.now() + 60000).toISOString(); c.version++; for (const pg of paginas) await pg.evaluate(() => window.__notificar && window.__notificar()); await espera(700); }
+  ok(await D.evaluate(() => /cambios después de publicar/.test((document.querySelector('#cv .cv-cambios') || {}).innerText || '') && document.querySelector('#cv [data-cv-actualizar]').classList.contains('p')), 'tras agregar a quien faltaba: aviso «Hay cambios después de publicar» y el botón resaltado');
+  await D.click('#cv [data-cv-actualizar]'); await D.waitForSelector('#cv-modal img', { timeout: 6000 });
+  ok(await D.evaluate(() => /Publicación actualizada/.test(document.querySelector('#cv .cv-msg[role=status]').innerText)), '«Actualizar publicación» vuelve a publicar con los cambios y abre la imagen nueva');
+  await D.click('#cv-modal [data-cv-cerrar]'); await espera(400);
+  ok(await D.evaluate(() => !document.querySelector('#cv .cv-cambios')), 'después de actualizar ya no hay aviso de cambios pendientes');
   if (process.env.GLX_CAPTURAS) { await D.screenshot({ path: path.join(process.env.GLX_CAPTURAS, 'convocatoria-celular.png'), fullPage: true }); }
   // Tareo prellenado desde la convocatoria publicada
   const tareo = await N.evaluate(() => { const r = obtenerPersonalPorRotacion('2026-11-27', 'Día'); const p = tareoNuevaPersona(r.personal.find(x => x.equipoId === 'b20l-int'), 'Producción');
