@@ -132,8 +132,8 @@ const idx=leer('index.html'),sb=leer('js/nucleo/04-sidebar.js'),js=leer('js/alma
 ok(/id="btn-almacen-pt"[\s\S]{0,120}goAlmacenPT\(\)/.test(idx)&&idx.indexOf('id="btn-almacen-pt"')>idx.indexOf('id="sidebar-group-almacen"')&&idx.indexOf('id="btn-almacen-pt"')<idx.indexOf('id="sidebar-group-calidad"'),'el menú Almacén tiene «Producto terminado»');
 ok(/state\.currentTab==='almacen-pt'\)return 'almacen'/.test(sb)&&/101-producto-terminado\.js/.test(idx),'el grupo Almacén se abre solo y el módulo se carga');
 ok(/tienePermiso\('moduloAlmacen'\)/.test(js)&&!/sync'\)\.doc\('paletas'\)\.(set|update)/.test(js)&&/db\.collection\('almacenPtRecepcion'\)/.test(js),'usa el permiso de Almacén, escribe solo en almacenPtRecepcion y nunca en sync/paletas');
-ok(P.INICIO_PT==='2026-11-16','el producto terminado cuenta desde el 16/11/2026');
-{const f=(id,fecha)=>pal(id,'PET1','Scala','2.5 L',2,240,1000,{fecha});const ps=[f('a','2026-11-15'),f('b','2026-11-16'),f('c','2026-11-17')];
+ok(P.INICIO_PT==='2026-11-30','el producto terminado cuenta desde el arranque oficial (lunes 30/11/2026)');
+{const f=(id,fecha)=>pal(id,'PET1','Scala','2.5 L',2,240,1000,{fecha});const ps=[f('a','2026-11-29'),f('b','2026-11-30'),f('c','2026-12-01')];
  ok(P.bandeja(ps,[],P.INICIO_PT).length===2&&P.bandeja(ps,[]).length===3,'lo anotado antes de la fecha de inicio no entra a la bandeja');}
 {const s58=leer('supabase/migraciones/glacial_58_almacen_saldo_entrega.sql');
  ok(/almacenPtSaldoEntrega/.test(s58)&&/accion = 'create' and coalesce\(\(k->>'opera'\)::boolean, false\) and glacial_fs\.pt_saldo_entrega_valida/.test(s58)&&/n->'guardadoEn' = ahora/.test(s58)&&/'ENTREGA'/.test(s58)&&/>= 5/.test(s58),'glacial_58: libro inmutable de entregas, solo quien opera Producción, con hora del servidor y motivo en la anulación');

@@ -5,7 +5,7 @@
      · Recibir            → la anotación entra completa.
      · Con diferencia     → llegó otra cantidad: queda la diferencia con su motivo.
      · En observación     → paleta dañada o retenida: no entra al total recibido (motivo obligatorio).
-   Solo se reciben las paletas anotadas DESDE HOY (16/11/2026, fecha de inicio acordada con el dueño): lo anotado antes no entra a la bandeja (INICIO_PT).
+   Solo se reciben las paletas anotadas DESDE el lunes 30/11/2026 (arranque oficial acordado con el dueño; antes 16/11): lo anotado antes no entra a la bandeja (INICIO_PT).
    Cada recepción es un documento INMUTABLE en almacenPtRecepcion (id <paletaId>_R<n>); corregir = anular (ANUL_<id>, con motivo) y volver a recibir.
    Las reglas del servidor están en glacial_56. NO toca sync/paletas ni el stock de insumos. El «acumulado recibido» NO es un stock: aún no hay despachos.
    Permiso: «moduloAlmacen» (el Administrador lo tiene). En modo «Visualizar» solo se mira.
@@ -25,7 +25,7 @@
     return filtro==='NOCHE'?t==='NOCHE':(t==='DIA'||t==='INTERMEDIO'||t==='DIA E INTERMEDIO'||t==='DIA + INTERMEDIO');
   };
   /** Primer día que cuenta: las paletas anotadas antes no se reciben en Almacén. */
-  const INICIO_PT='2026-11-16';
+  const INICIO_PT='2026-11-30';   // arranque oficial lunes 30/11/2026 (antes 16/11): lo anotado antes no entra a «Por recibir» ni a saldos
 
   /* ---------- lógica pura (se prueba con node) ---------- */
   /* Producción anota ACUMULADOS: cada registro de sync/paletas dice «llevo N paletas completas» (o el saldo incompleto) de una combinación
