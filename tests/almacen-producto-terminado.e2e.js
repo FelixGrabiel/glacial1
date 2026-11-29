@@ -24,15 +24,16 @@ const ok = (c, t) => { console.log((c ? '✔ ' : '✘ FALLA ') + t); if (!c) fal
       : orig(nombre);
     state.currentTab = 'almacen-pt'; renderSidebar(); renderMain();
   });
-  await P.waitForSelector('.pt-t', { timeout: 6000 });
+  await P.waitForSelector('.pt', { timeout: 6000 });
 
   const kpi = () => P.evaluate(() => [...document.querySelectorAll('.pt-k b')].map(b => b.innerText).join());
   const filas = () => P.evaluate(() => document.querySelectorAll('.pt-t tbody tr:not(.pt-det)').length);
   const texto = () => P.evaluate(() => document.querySelector('.pt').innerText.replace(/\s+/g, ' '));
   ok(await P.evaluate(() => { const b = document.getElementById('btn-almacen-pt'); return b && b.style.display !== 'none' && b.classList.contains('active'); }), 'el menú Almacén muestra «Producto terminado» activo');
   // la fecha de inicio real se prueba aparte; aquí se abre la ventana para no depender del calendario
-  ok(await P.evaluate(() => glacialAlmacenPT.estado.inicio) === '2026-11-16', 'el producto terminado cuenta desde el 16/11/2026');
+  ok(await P.evaluate(() => glacialAlmacenPT.estado.inicio) === '2026-11-30', 'el producto terminado cuenta desde el arranque oficial (lunes 30/11/2026)');
   await P.evaluate(() => { glacialAlmacenPT.estado.inicio = '2000-01-01'; glacialAlmacenPT.repintar(); });
+  await P.waitForSelector('.pt-t', { timeout: 6000 });
   // ---- el caso real: 6, 10, 15, 28 acumuladas = 28 paletas, no 59 ----
   const t0 = await texto();
   ok(/B7L · Scala 7 Litros/.test(t0) && /28 paletas/.test(t0) && !/59 paletas/.test(t0), 'B7L Scala 7 L: Producción lleva 28 paletas acumuladas y Almacén ve 28 (no 59)');

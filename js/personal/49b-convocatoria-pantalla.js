@@ -123,7 +123,7 @@
 .cv-fila{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}.cv-b{min-height:44px;border-radius:12px;border:1.5px solid #cfdbe5;background:#fff;color:#0b3a5c;font-weight:700;font-size:15px;cursor:pointer;padding:8px 12px}
 #cv .cv-b.p,#cv-modal .cv-b.p{background:#0b3a5c;color:#fff!important;-webkit-text-fill-color:#fff;border-color:#0b3a5c}.cv-b:disabled{opacity:.5;cursor:not-allowed}.cv-b.s{min-height:36px;font-size:13px;padding:4px 10px}
 .cv-avisos{background:#fff7d6;border:1px solid #f2cf63;border-radius:12px;padding:10px 14px;color:#7a4a00}.cv-avisos b{display:block;margin-bottom:4px}.cv-avisos ul{margin:0;padding-left:18px}
-.cv-msg{background:#eaf5fc;border:1px solid #bfdcec;border-radius:12px;padding:10px 14px;color:#0b4a6b}.cv-err{background:#fdecec;border-color:#f5b5b5;color:#991b1b}
+.cv-msg{background:#eaf5fc;border:1px solid #bfdcec;border-radius:12px;padding:10px 14px;color:#0b4a6b}.cv-cambios{background:#fff7e6;border-color:#f5c26b;color:#7a4a00}.cv-err{background:#fdecec;border-color:#f5b5b5;color:#991b1b}
 .cv-eq{background:#fff;border:1px solid #dce5eb;border-radius:16px;padding:12px 14px}.cv-eq.drop{outline:3px dashed #0b7fb0}.cv-eqh{display:flex;justify-content:space-between;align-items:center;gap:8px}.cv-eqh h3{margin:0;font-size:16px;color:#0f2a3d}
 .cv-cnt{border-radius:999px;padding:3px 10px;font-weight:800;font-size:13px;background:#d9f5e3;color:#14532d}.cv-cnt.bajo{background:#fdf0c4;color:#7a4a00}
 .cv-p{display:flex;align-items:center;gap:8px;min-height:44px;border-bottom:1px dashed #e2e8f0;position:relative}.cv-p .n{width:26px;color:#64748b;font-size:13px;text-align:right}.cv-p .nom{flex:1;min-width:0;overflow-wrap:anywhere}
@@ -177,6 +177,8 @@
     const avisos = d ? C().validarConvocatoria(conv, eqs, trabajadores()).filter(a => a.tipo !== 'minimo' || (eqs.find(e => e.id === a.equipoId) || {}).columna === S.col) : [];
     const editable = editaColumna(S.col), colSup = columnaSupervisor(), pend = leerCola().length;
     const fin = C().sumarDias(S.semana, 6);
+    // Cambios hechos DESPUÉS de publicar (persona que faltaba, movida o quitada): se avisa y se ofrece «Actualizar publicación» (29/11/2026).
+    const cv = (d && d.convocatoria) || {}, sinPublicar = est === 'PUBLICADA' && cv.publicada_en && cv.actualizado_en && (Date.parse(cv.actualizado_en) - Date.parse(cv.publicada_en) > 2000);
     main.innerHTML = `<div class="cv" id="cv">
       <div class="cv-cab"><div><small>PERSONAL › CONVOCATORIA SEMANAL</small><h2>Semana ${C().ddmm(S.semana)} al ${C().ddmm(fin)}</h2>
         <p>${cap().editar ? (colSup === 'AMBAS' ? 'Editas los dos turnos' : 'Editas el turno ' + (colSup === 'NOCHE' ? 'noche' : 'día') + '; el otro lo ves en solo lectura') : 'Solo lectura'} · se ve en vivo en todos los equipos</p></div>
@@ -184,13 +186,14 @@
         <div class="cv-sem"><button type="button" data-cv-sem="-7" aria-label="Semana anterior">‹</button><button type="button" data-cv-sem="0" style="font-size:13px;padding:0 10px">Esta semana</button><button type="button" data-cv-sem="7" aria-label="Semana siguiente">›</button></div></div></div>
       ${S.error ? `<div class="cv-msg cv-err" role="alert">${esc(S.error)}</div>` : ''}${S.msg ? `<div class="cv-msg" role="status">${esc(S.msg)}</div>` : ''}${pend ? `<div class="cv-msg" role="status">${pend} cambio(s) por enviar…</div>` : ''}
       ${!d && !S.error ? '<div class="cv-msg">Cargando la convocatoria…</div>' : ''}
+      ${sinPublicar && cap().editar ? '<div class="cv-msg cv-cambios" role="status"><b>Hay cambios después de publicar.</b> El Tareo ya los toma; pulsa <b>«↻ Actualizar publicación»</b> para dejar la constancia y enviar la imagen nueva por WhatsApp.</div>' : ''}
       <div class="cv-fila">${cap().editar ? `<button type="button" class="cv-b" data-cv-copiar="1" ${conv.asignaciones.length ? 'disabled title="La semana ya tiene personas"' : ''}>⧉ Copiar semana anterior</button>` : ''}<button type="button" class="cv-b" data-cv-buscar="1">🔍 Buscar persona</button></div>
       <div class="cv-fila" role="tablist">${C().COLUMNAS.map(c => `<button type="button" role="tab" aria-selected="${S.col === c}" class="cv-b${S.col === c ? ' p' : ''}" data-cv-col="${c}">Turno ${c === 'DÍA' ? 'día' : 'noche'} · ${tot[c]}</button>`).join('')}</div>
       ${avisos.length ? `<div class="cv-avisos" role="status"><b>⚠ ${avisos.length} ${avisos.length === 1 ? 'aviso' : 'avisos'}</b><ul>${avisos.slice(0, 8).map(a => `<li>${esc(a.texto)}</li>`).join('')}${avisos.length > 8 ? `<li>y ${avisos.length - 8} más…</li>` : ''}</ul></div>` : ''}
       ${eqs.filter(e => e.columna === S.col).map(e => htmlEquipo(e, conv, ant, eqs, T, editable, d && d.convocatoria && d.convocatoria.nuevo_semanas)).join('')}
       ${htmlBloques(conv, T, S.col, editable)}
       <div class="cv-fila"><button type="button" class="cv-b" data-cv-imagen="1" ${tot.total ? '' : 'disabled'}>Ver imagen WhatsApp</button>
-        ${cap().editar ? (est === 'PUBLICADA' ? `<button type="button" class="cv-b" data-cv-estado="CERRADA">Cerrar semana</button>` : est === 'CERRADA' ? (cap().jefe ? `<button type="button" class="cv-b" data-cv-estado="PUBLICADA">Reabrir</button>` : '') : `<button type="button" class="cv-b p" data-cv-estado="PUBLICADA" ${tot.total ? '' : 'disabled'}>Publicar convocatoria</button>`) : ''}</div>
+        ${cap().editar ? (est === 'PUBLICADA' ? `<button type="button" class="cv-b${sinPublicar ? ' p' : ''}" data-cv-estado="PUBLICADA" data-cv-actualizar="1" ${tot.total ? '' : 'disabled'}>↻ Actualizar publicación</button><button type="button" class="cv-b" data-cv-estado="CERRADA">Cerrar semana</button>` : est === 'CERRADA' ? (cap().jefe ? `<button type="button" class="cv-b" data-cv-estado="PUBLICADA">Reabrir</button>` : '') : `<button type="button" class="cv-b p" data-cv-estado="PUBLICADA" ${tot.total ? '' : 'disabled'}>Publicar convocatoria</button>`) : ''}</div>
       ${est === 'PUBLICADA' && d.convocatoria.publicada_por ? `<p class="cv-pie">Publicada por ${esc(d.convocatoria.publicada_por)}${d.convocatoria.publicada_en ? ' · ' + new Date(d.convocatoria.publicada_en).toLocaleString('es-PE', { timeZone: 'America/Lima' }) : ''}. Se puede seguir corrigiendo: cada cambio queda registrado. El Tareo diario se prellena con ella.</p>` : ''}
       ${cap().editar ? `<div class="cv-fila"><button type="button" class="cv-b s" data-cv-importar="1">Importar desde el Excel (transición)</button><button type="button" class="cv-b s" data-cv-equipos="1">Equipos y horarios</button></div>` : ''}
       <p class="cv-pie">«⇄» y «NUEVO» los pone el sistema solo (ya no se escribe * ni NUEVO a mano): ⇄ = la semana anterior estaba en el otro turno · NUEVO = ingresó en las últimas ${esc((d && d.convocatoria && d.convocatoria.nuevo_semanas) || C().NUEVO_SEMANAS)} semanas (fecha de ingreso del maestro de trabajadores).</p>
@@ -395,7 +398,7 @@
     if(g('data-cv-copiar')){ A.copiar(); return; }
     if(g('data-cv-buscar')){ buscar(); return; }
     if(g('data-cv-imagen')){ verImagen(); return; }
-    if((b = g('data-cv-estado'))){ const est = at(b, 'data-cv-estado'); A.estado(est).then(okk => { if(okk && est === 'PUBLICADA'){ S.msg = 'Convocatoria publicada. El Tareo diario ya se prellena con ella.'; repintar(); verImagen(); } }); return; }
+    if((b = g('data-cv-estado'))){ const est = at(b, 'data-cv-estado'), actualiza = !!at(b, 'data-cv-actualizar'); A.estado(est).then(okk => { if(okk && est === 'PUBLICADA'){ S.msg = actualiza ? 'Publicación actualizada con los cambios. Envía la imagen nueva por WhatsApp.' : 'Convocatoria publicada. El Tareo diario ya se prellena con ella.'; repintar(); verImagen(); } }); return; }
     if(g('data-cv-importar')){ importar(); return; }
     if(g('data-cv-equipos')){ editarEquipos(); return; }
   });

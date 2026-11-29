@@ -42,6 +42,7 @@ const ok = (c, t) => { console.log((c ? '✔ ' : '✘ FALLA ') + t); if (!c) fal
   const pinGuardado = await P.evaluate(() => window.__escrituras.find(e => e.nombre === 'almaceneros'));
   ok(pinGuardado && pinGuardado.id === 'a1' && pinGuardado.d.hash && pinGuardado.d.salt && !JSON.stringify(pinGuardado.d).includes('4827') && pinGuardado.d.nombre === 'Luis Ramos', 'al crear el PIN se guarda solo su hash con sal (nunca el PIN) en su ficha');
   ok(!(await P.evaluate(() => !!document.getElementById('alm-id-overlay'))) && /Luis Ramos/.test(await P.evaluate(() => document.getElementById('alm-persona') ? document.getElementById('alm-persona').innerText : '')), 'queda identificada la persona y se ve su nombre arriba');
+  await P.evaluate(() => { glacialAlmacenPT.estado.inicio = '2000-01-01'; glacialAlmacenPT.repintar(); });   // datos de prueba con la fecha de hoy: no depender del arranque oficial (INICIO_PT)
   const idPal = await P.evaluate(() => document.querySelector('button.pt-b-v').getAttribute('onclick').match(/'([^']+)'/)[1]);
   await P.evaluate(id => ptAccion(id, 'RECIBIDA'), idPal); await P.evaluate(id => ptConfirmar(id), idPal); await P.waitForTimeout(300);
   const rec = await P.evaluate(() => window.__escrituras.find(e => e.nombre === 'almacenPtRecepcion'));
