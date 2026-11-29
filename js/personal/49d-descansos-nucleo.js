@@ -23,7 +23,8 @@
   const LETRAS = ['L', 'M', 'M', 'J', 'V', 'S', 'D'];
   const DOM = 6, LUN = 0;
   const CONFIG_FABRICA = { semanasHistorial: 8, medicoParcial: false };
-  const STATUS = { ASIGNADO: 'Asignado', VIENE_NOCHE: 'Asignado · viene de noche', PASA_NOCHE: 'Asignado · pasa a noche (lunes fijo)', MANUAL: 'Cambiado a mano', MEDICO: 'Descanso médico', PROGRAMAR: 'Programar' };
+  // En el cuadro solo se ve «Asignado» o «Por asignar» (pedido 29/11/2026): el cambio a mano y quién lo hizo quedan en el historial (descansos_historial), no en el cuadro.
+  const STATUS = { ASIGNADO: 'Asignado', VIENE_NOCHE: 'Asignado', PASA_NOCHE: 'Asignado', MANUAL: 'Asignado', MEDICO: 'Descanso médico', PROGRAMAR: 'Por asignar' };
   const BLOQUES = { DESCANSO_MEDICO: 'Descanso médico', VACACIONES: 'Vacaciones', LICENCIA: 'Licencia' };
   /* Mínimos de PRUEBA para los descansos (personas trabajando por día). El dueño carga los reales en «Mínimos y días». */
   const MINIMOS_PRUEBA = { 'pet-dia': 6, 'b7l-dia': 12, 'c20l-int': 8, 'hielo-dia': 8, 'b20l-int': 2, 'b7l-noche': 8, 'hielo-noche': 9, 'pet-noche': 10 };
@@ -302,7 +303,7 @@
   /* ---------- textos y cuadro ---------- */
   function statusTexto(a){
     if(!a) return '';
-    if(a.status === 'MANUAL') return 'Cambiado a mano' + (a.actualizadoPor ? ' (' + a.actualizadoPor + ')' : '');
+    if(a.status !== 'MEDICO' && (a.dia === null || a.dia === undefined)) return STATUS.PROGRAMAR;   // sin X (también si se la quitó a mano): por asignar
     if(a.status === 'MEDICO') return (BLOQUES[a.bloque] || 'Descanso médico') + (a.hasta ? ' hasta ' + ddmm(a.hasta) : '');
     return STATUS[a.status] || a.status || '';
   }
@@ -316,7 +317,7 @@
     const AP = r.apoyos || [];
     const filas = (r.asignaciones || []).map((a, i) => { const ap = AP.filter(x => x.trabajadorId === a.trabajadorId).map(x => ({ dia: x.dia, a: x.a, corto: corto((E.get(x.a) || {}).nombre || x.a), nombre: (E.get(x.a) || {}).nombre || x.a, origen: x.origen }));
       return { n: i + 1, trabajadorId: a.trabajadorId, nombre: nombre(a), equipo: a.equipoId ? ((E.get(a.equipoId) || {}).nombre || a.equipoId) : '—', equipoId: a.equipoId,
-        dia: a.dia, status: a.status, statusTexto: statusTexto(a) + ap.map(x => ' · apoya a ' + x.nombre + ' el ' + DIAS[x.dia]).join(''), motivo: a.motivo || '', apoyos: ap }; });
+        dia: a.dia, status: a.status !== 'MEDICO' && (a.dia === null || a.dia === undefined) ? 'PROGRAMAR' : a.status, statusTexto: statusTexto(a) + ap.map(x => ' · apoya a ' + x.nombre + ' el ' + DIAS[x.dia]).join(''), motivo: a.motivo || '', apoyos: ap }; });
     return {
       titulo: 'DESCANSOS TURNO ' + (r.columna === 'NOCHE' ? 'NOCHE' : 'DÍA') + ' · SEMANA ' + ddmm(r.semana) + ' AL ' + ddmm(sumarDias(r.semana, 6)) + ' · GENERADO POR GLACIAL',
       columna: r.columna, dias: fechasSemana(r.semana).map((f, d) => ({ letra: LETRAS[d], corto: DIAS[d], num: f.slice(8, 10), fecha: f })),

@@ -229,7 +229,7 @@
 #ds .ds-x thead th{background:var(--ds-cab);font-weight:800;text-transform:none;letter-spacing:0;font-size:15px;color:#111;text-align:center;white-space:nowrap;border:1px solid #8a8a8a}#ds .ds-x tbody tr:hover{background:transparent}#ds .ds-x .tit{background:#fff;font-size:18px;font-weight:800;height:44px}#ds .ds-x td.n{text-align:center;width:42px;font-weight:700}#ds .ds-x td.nom{font-weight:700;min-width:220px}#ds .ds-x td.eq{color:#555;font-size:14px;min-width:110px}
 #ds .ds-x td.d{width:44px;padding:0;text-align:center}#ds .ds-x td.d.dom{background:#fff8dc}#ds .ds-x td.d button{width:100%;height:34px;border:0;background:transparent;cursor:pointer;color:#d00000;font:700 20px 'Times New Roman',serif}#ds .ds-x td.d button:disabled{cursor:default}
 #ds .ds-x td.d button:not(:disabled):hover{background:#e8f3fb}#ds .ds-x td.gris{background:#e5e7eb}#ds .ds-x td.st{min-width:240px;font-size:15px}
-#ds .ds-x td.st.ASIGNADO,#ds .ds-x td.st.VIENE_NOCHE{background:#c6efce;color:#1f6f2b}#ds .ds-x td.st.PASA_NOCHE{background:#e4dcf3;color:#5b3aa0}#ds .ds-x td.st.MANUAL{background:#dbe8f7;color:#1e4f91}#ds .ds-x td.st.MEDICO{background:#eceff1;color:#555}#ds .ds-x td.st.PROGRAMAR{background:#f4b5b5;color:#9b0000;font-weight:800}
+#ds .ds-x td.st.ASIGNADO,#ds .ds-x td.st.VIENE_NOCHE{background:#c6efce;color:#1f6f2b}#ds .ds-x td.st.PASA_NOCHE{background:#e4dcf3;color:#5b3aa0}#ds .ds-x td.st.MANUAL{background:#c6efce;color:#1f6f2b}#ds .ds-x td.st.MEDICO{background:#eceff1;color:#555}#ds .ds-x td.st.PROGRAMAR{background:#f4b5b5;color:#9b0000;font-weight:800}
 #ds .ds-x tr.tot td{background:#e60000;color:#fff;font-weight:800;text-align:center}#ds .ds-x tr.trab td{background:#f1f1f1;font-size:13px;text-align:center;vertical-align:middle;line-height:1.35;padding:4px}
 #ds .ds-x td.dmin{color:#b91c1c;font-weight:800}#ds .ds-x td.d button small.ap{font:800 11px Arial,sans-serif;color:#1e46a0}
 .ds-ap{list-style:none;margin:0;padding:0;display:grid;gap:4px}.ds-ap li{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;border-bottom:1px dashed #e2e8f0;min-height:40px}.ds-ap li.falta{color:#7a4a00}
@@ -265,7 +265,7 @@
     const faltas = r.avisos.filter(a => a.tipo === 'minimo');
     if(!ap.length && !faltas.length) return '';
     return `<div class="ds-card"><h3>Apoyos entre equipos</h3><p class="ds-pie" style="margin:0 0 6px">Si a un equipo le falta gente un día, alguien de otro equipo del mismo turno y horario que ese día tiene de sobra pasa a apoyarlo. En el cuadro sale «→EQUIPO» ese día y en el Tareo entra en el equipo que apoya.</p>
-      <ul class="ds-ap">${ap.map(x => `<li><span><b>${esc(nombreDe(x))}</b> (${esc((E.get(x.desde) || {}).nombre || x.desde)}) → <b>${esc((E.get(x.a) || {}).nombre || x.a)}</b> · ${D().DIAS[x.dia]}${x.origen === 'MANUAL' ? ' <small>(a mano)</small>' : ''}</span>${ed ? `<span><button type="button" class="ds-mini" data-ds-apc="${esc(x.trabajadorId)}|${x.dia}">Cambiar</button><button type="button" class="ds-mini" data-ds-apq="${esc(x.trabajadorId)}|${x.dia}" aria-label="Quitar apoyo">✕</button></span>` : ''}</li>`).join('')}
+      <ul class="ds-ap">${ap.map(x => `<li><span><b>${esc(nombreDe(x))}</b> (${esc((E.get(x.desde) || {}).nombre || x.desde)}) → <b>${esc((E.get(x.a) || {}).nombre || x.a)}</b> · ${D().DIAS[x.dia]}</span>${ed ? `<span><button type="button" class="ds-mini" data-ds-apc="${esc(x.trabajadorId)}|${x.dia}">Cambiar</button><button type="button" class="ds-mini" data-ds-apq="${esc(x.trabajadorId)}|${x.dia}" aria-label="Quitar apoyo">✕</button></span>` : ''}</li>`).join('')}
       ${faltas.map(a => `<li class="falta"><span>⚠ ${esc(a.texto)}</span>${ed ? `<button type="button" class="ds-mini" data-ds-apf="${esc(a.equipoId)}|${a.dia}">Elegir apoyo</button>` : ''}</li>`).join('')}</ul></div>`;
   }
   function htmlCuadro(r){
@@ -279,7 +279,7 @@
       <tbody>${filas.map(f => `<tr><td class="n">${f.n}</td><td class="nom">${esc(f.nombre)}</td><td class="eq">${esc(f.equipo)}</td>${[0, 1, 2, 3, 4, 5, 6].map(d => {
           if(f.status === 'MEDICO') return `<td class="d gris"></td>`;
           return `<td class="d ${d === 6 ? 'dom' : ''}"><button type="button" ${ed ? '' : 'disabled'} data-ds-cel="${esc(f.trabajadorId)}" data-ds-dia="${d}" aria-label="${esc(f.nombre)} ${D().DIAS[d]}${f.dia === d ? ' (descansa)' : ''}${(f.apoyos || []).some(x => x.dia === d) ? ' (apoya a otro equipo)' : ''}">${f.dia === d ? 'X' : (f.apoyos || []).filter(x => x.dia === d).map(x => '<small class="ap">→' + esc(x.corto) + '</small>').join('')}</button></td>`; }).join('')}
-        <td class="st ${esc(f.status)}" title="${esc(f.motivo)}">${esc(f.statusTexto)}${f.status === 'PROGRAMAR' && f.motivo ? ' · ' + esc(f.motivo) : ''}</td></tr>`).join('')}
+        <td class="st ${esc(f.status)}" title="${esc(f.motivo)}">${esc(f.statusTexto)}</td></tr>`).join('')}
       <tr class="tot"><td colspan="3">Total de descansos por día</td>${r.totalesPorDia.map(t => `<td>${t}</td>`).join('')}<td>${esc(mod.resumen)}</td></tr>
       <tr class="trab"><td colspan="3" style="text-align:right">${esc(mod.trabajando.etiqueta)}</td>${[0, 1, 2, 3, 4, 5, 6].map(d => `<td>${mod.trabajando.equipos.map(e => `<div class="${e.minimos[d] !== null && e.dias[d] < e.minimos[d] ? 'dmin' : ''}">${e.minimos[d] === null ? '—' : e.dias[d]}</div>`).join('')}</td>`).join('')}<td style="text-align:left">${esc(mod.trabajando.minimos)} ${mod.trabajando.ok ? '✓' : '⚠'}</td></tr>
       </tbody></table></div><p class="ds-pie">${esc(mod.pie)}${ed ? ' · toca una celda para mover el descanso (tocar su X la quita)' : ' · solo lectura'}</p>`;
@@ -341,7 +341,7 @@
     [[0, 'N°'], [1, 'NOMBRES APELLIDOS'], [2, 'EQUIPO'], [10, 'Status']].forEach(([c, s]) => { const b = caja(c, c + 1, y, RH * 2, cab); txt(s, b.x + b.w / 2, y + RH, { bold: true, align: 'center' }); });
     mod.dias.forEach((d, i) => { const a = caja(3 + i, 4 + i, y, RH, cab); txt(d.letra, a.x + a.w / 2, y + RH / 2, { bold: true, align: 'center' }); const b = caja(3 + i, 4 + i, y + RH, RH, cab); txt(d.num, b.x + b.w / 2, y + RH * 1.5, { bold: true, align: 'center' }); });
     y += RH * 2;
-    const COL = { ASIGNADO: ['#c6efce', '#1f6f2b'], VIENE_NOCHE: ['#c6efce', '#1f6f2b'], PASA_NOCHE: ['#e4dcf3', '#5b3aa0'], MANUAL: ['#dbe8f7', '#1e4f91'], MEDICO: ['#eceff1', '#555'], PROGRAMAR: ['#f4b5b5', '#9b0000'] };
+    const COL = { ASIGNADO: ['#c6efce', '#1f6f2b'], VIENE_NOCHE: ['#c6efce', '#1f6f2b'], PASA_NOCHE: ['#e4dcf3', '#5b3aa0'], MANUAL: ['#c6efce', '#1f6f2b'], MEDICO: ['#eceff1', '#555'], PROGRAMAR: ['#f4b5b5', '#9b0000'] };
     mod.filas.forEach(f => {
       let b = caja(0, 1, y, RH); txt(f.n, b.x + b.w / 2, y + RH / 2, { bold: true, align: 'center' });
       b = caja(1, 2, y, RH); txt(f.nombre, b.x + 8, y + RH / 2, { bold: true });
@@ -392,7 +392,7 @@
     ws.getRow(3).values = ['', '', ''].concat(mod.dias.map(d => d.num)).concat(['']);
     ['A', 'B', 'C', 'K'].forEach(c => ws.mergeCells(c + '2:' + c + '3'));
     [2, 3].forEach(n => ws.getRow(n).eachCell({ includeEmpty: true }, c => { c.fill = relleno(cab); c.font = { bold: true }; c.alignment = { horizontal: 'center', vertical: 'middle' }; c.border = borde; }));
-    const COL = { ASIGNADO: ['FFC6EFCE', 'FF1F6F2B'], VIENE_NOCHE: ['FFC6EFCE', 'FF1F6F2B'], PASA_NOCHE: ['FFE4DCF3', 'FF5B3AA0'], MANUAL: ['FFDBE8F7', 'FF1E4F91'], MEDICO: ['FFECEFF1', 'FF555555'], PROGRAMAR: ['FFF4B5B5', 'FF9B0000'] };
+    const COL = { ASIGNADO: ['FFC6EFCE', 'FF1F6F2B'], VIENE_NOCHE: ['FFC6EFCE', 'FF1F6F2B'], PASA_NOCHE: ['FFE4DCF3', 'FF5B3AA0'], MANUAL: ['FFC6EFCE', 'FF1F6F2B'], MEDICO: ['FFECEFF1', 'FF555555'], PROGRAMAR: ['FFF4B5B5', 'FF9B0000'] };
     mod.filas.forEach((f, i) => {
       const row = ws.getRow(4 + i); row.values = [f.n, f.nombre, f.equipo].concat([0, 1, 2, 3, 4, 5, 6].map(d => f.dia === d ? 'X' : ((f.apoyos || []).find(x => x.dia === d) ? '→' + (f.apoyos || []).find(x => x.dia === d).corto : ''))).concat([f.statusTexto]);
       row.eachCell({ includeEmpty: true }, (c, k) => { c.border = borde; if(k >= 4 && k <= 10){ c.alignment = { horizontal: 'center' }; c.font = String(c.value || '').startsWith('→') ? { bold: true, size: 9, color: { argb: 'FF1E46A0' } } : { bold: true, color: { argb: 'FFD00000' } }; if(f.status === 'MEDICO') c.fill = relleno('FFE5E7EB'); else if(k === 10) c.fill = relleno('FFFFF8DC'); } });

@@ -183,3 +183,12 @@ El mínimo de la convocatoria (el aviso «3 / 4» de cuántos se convocan) es ot
 
 - Cargar los **mínimos reales** en «Mínimos y días».
 - Confirmar cómo funciona un equipo que no opera el domingo.
+
+## Cuadro: solo «Asignado» o «Por asignar» (29/11/2026)
+
+A pedido, la columna de estado del cuadro (pantalla, PNG y Excel) ya no muestra «Cambiado a mano (usuario)», «viene de noche», «pasa a noche (lunes fijo)» ni el motivo de «Programar». Solo dice:
+- **Asignado** (verde): la persona tiene su X, haya sido del sorteo o movida a mano.
+- **Por asignar** (rojo): no tiene X (sin días libres o se la quitaron).
+- Se mantienen «Descanso médico hasta dd/mm» y «· apoya a … el …» cuando la persona apoya a otro equipo. La lista de apoyos ya no dice «(a mano)».
+
+Quién hizo cada cambio a mano sigue guardado en el historial (`descansos_historial`); el motivo de «Por asignar» sigue al pasar el mouse por la celda. Solo página; nada que aplicar en la base.
