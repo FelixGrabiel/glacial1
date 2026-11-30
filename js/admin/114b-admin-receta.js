@@ -93,7 +93,8 @@
   const fmt=(n,d)=>{const x=Number(n);return Number.isFinite(x)?x.toLocaleString('es-PE',{maximumFractionDigits:d===undefined?3:d}):'—';};
   const hoy=()=>{try{return U().hoyLima();}catch(_){try{return GlacialFecha.fechaOperativa();}catch(__){return '';}}};
   const R={linea:'PET1',pres:'',cambios:{},modal:null,guardando:false,msg:null};
-  const repintar=()=>{try{U().pintar();}catch(_){/* informativo */}};
+  // Se muestra en Administración › Mermas y consumos y en Asistente de Producción › «Receta por línea» (pedido del dueño 30/11/2026): repinta la pantalla donde está.
+  const repintar=()=>{try{if(typeof state!=='undefined'&&state.currentTab==='asistente'&&W.glacialAsistentePantalla){W.glacialAsistentePantalla.pintar();return;}U().pintar();}catch(_){/* informativo */}};
   const FACT=()=>((AD()&&AD().cache.factores)||[]);
   const insumo=cod=>((AD()&&AD().cache.insumos)||[]).find(i=>i.codigo===cod)||{codigo:cod,nombre:cod,unidad:''};
   const clave=r=>r.insumo+'|'+r.marca+'|'+r.factor.id;
@@ -102,7 +103,9 @@
   function estilos(){
     if(document.getElementById('rc-estilos'))return;
     const s=document.createElement('style');s.id='rc-estilos';
-    s.textContent=`.rc-chips{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 10px}.rc-chip{min-height:44px;padding:0 18px;border-radius:99px;border:1px solid #cfdbe5;background:#fff;color:#0b3a5c;font:inherit;font-weight:800;cursor:pointer}
+    s.textContent=`.adm-b{min-height:44px;padding:0 14px;border-radius:10px;border:1px solid #9fd0e6;background:#fff;color:#0877a6;font:inherit;font-weight:700;cursor:pointer}.adm-b:disabled{opacity:.5}.adm-msg{border-radius:10px;padding:10px 14px;margin:0 0 12px}.adm-msg.e{background:#fdecec;color:#991b1b;border:1px solid #f5b5b5}.adm-msg.k{background:#e7f6ec;color:#15803d;border:1px solid #b7e4c7}
+.adm-mod{position:fixed;inset:0;z-index:10050;background:rgba(7,30,48,.5);display:flex;align-items:center;justify-content:center;padding:14px}.adm-mod>div{background:#fff;border-radius:14px;padding:18px;max-width:560px;width:100%;max-height:90vh;overflow:auto}
+.rc-chips{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 10px}.rc-chip{min-height:44px;padding:0 18px;border-radius:99px;border:1px solid #cfdbe5;background:#fff;color:#0b3a5c;font:inherit;font-weight:800;cursor:pointer}
 .rc-chip.on{background:#0b3a5c;color:#fff;border-color:#0b3a5c}.rc-sel{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;margin-bottom:10px}.rc-sel select{min-height:46px;border-radius:12px;border:1px solid #cfdbe5;padding:0 12px;font:inherit;font-size:15px;background:#fff}
 .rc-card{background:#fff;border:1px solid #dfe7ee;border-radius:16px;padding:14px 16px;display:grid;gap:0}.rc-card h3{margin:0;font-size:17px;color:#0b3a5c}.rc-sub{color:#587087;font-size:13px;margin:2px 0 6px}
 .rc-fila{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 10px;align-items:center;padding:12px 0;border-bottom:1px solid #eef2f6}.rc-fila:last-child{border-bottom:0}.rc-fila.cambio{background:#f4f9ff;margin:0 -16px;padding:12px 16px}
@@ -115,6 +118,8 @@
 .rc-imp{background:#f2f6f9;border-radius:12px;padding:10px 12px;margin:10px 0;display:grid;gap:4px}.rc-imp div{display:flex;justify-content:space-between;gap:8px}.rc-info{background:#eaf3fd;border:1px solid #bfdcf3;color:#0b4f8a;border-radius:12px;padding:10px 12px;font-size:14px;margin-top:8px}
 .rc-ap{border:1px solid #cfdbe5;border-radius:12px;padding:10px 12px;display:grid;gap:6px;margin-top:8px}.rc-ap label{display:flex;gap:8px;align-items:flex-start;font-weight:600}.rc-ap input{min-height:auto;margin-top:3px}
 .rc-cl{display:grid;border-top:1px solid #dfe7ee}.rc-ch{display:flex;justify-content:space-between;color:#587087;font-size:12.5px;padding:6px 0;border-bottom:1px solid #dfe7ee}.rc-cb{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 12px;padding:10px 0;border-bottom:1px solid #eef2f6}.rc-cb small{display:block;color:#587087;font-size:12.5px}.rc-cv{display:flex;gap:12px;align-items:baseline;margin-left:auto}
+/* En el Asistente sus estilos estiran los campos a todo el ancho: aquí se fijan. */
+.rc-v input{width:110px!important;flex:0 0 auto!important;max-width:130px}.rc-v small{white-space:nowrap}.rc-sel select{width:100%}
 @media(max-width:560px){.rc-fila{grid-template-columns:minmax(0,1fr)}.rc-v{justify-content:flex-start}.rc-v input{width:130px}.rc-n{display:inline}}`;
     document.head.appendChild(s);
   }
@@ -240,7 +245,10 @@
     if(g('data-rc-revisar')){const u=upp();R.modal={desde:manana(hoy()),aplica:'PRESENTACION',motivo:'',prod:'10000',upp:u?String(u):'',error:''};repintar();return;}
     if(g('data-rc-volver')){if(!R.guardando){R.modal=null;repintar();}return;}
     if(g('data-rc-guardar')){guardar();return;}
-    if(g('data-rc-agregar')||g('data-rc-completar')){if(typeof W.adm2NuevoFactor==='function')W.adm2NuevoFactor(R.linea,'*',R.pres);return;}
+    if(g('data-rc-agregar')||g('data-rc-completar')){
+      // En el Asistente se agrega en su pestaña de Factores; en Administración, con el formulario de factor nuevo del panel.
+      if(typeof state!=='undefined'&&state.currentTab==='asistente'&&typeof W.apIr==='function'){W.apIr('insumos','factores');return;}
+      if(typeof W.adm2NuevoFactor==='function')W.adm2NuevoFactor(R.linea,'*',R.pres);return;}
   });
 
   W.glacialAdminReceta=Object.assign({html,estado:R,estilos},NUCLEO);

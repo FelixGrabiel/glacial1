@@ -107,3 +107,12 @@ En «Mermas por línea» (`114c-admin-mermas.js`), debajo de los componentes, la
 - **«Real» de consumo en la receta (parte A): no se agregó.** En PRODUCCIÓN no hay movimientos ni conciliaciones de insumos del Asistente (solo factores y catálogo), así que no hay un consumo real confiable que mostrar; se puede sumar cuando el Asistente registre conciliaciones.
 
 Pruebas: `tests/admin-mermas.test.js` (merma real, colores, tolerancias por componente) y `tests/admin-mermas.e2e.js` (barras, editar y guardar máximos, 390 y 1280 px). No necesita migración (`tolerancias` ya es un documento permitido de `adminConfig`).
+
+## Receta y Mermas por línea también en el Asistente de Producción (30/11/2026)
+
+Pedido del dueño: «eso debe estar en Asistente de Producción». El Asistente (`72-asistente-pantalla.js`) tiene dos pestañas nuevas, **«Receta por línea»** (después de «Consumo») y **«Mermas por línea»** (después de «Merma»), que muestran exactamente las mismas pantallas de `114b` / `114c` (siguen también en Administración › Mermas y consumos).
+- Repintan la pantalla donde están (Asistente o Administración) y traen sus propios estilos (ventana de confirmación, botones, mensajes, ancho de los campos), porque los del panel solo existen dentro de Administración.
+- Editar receta y pesos requiere el permiso `gestionarFactores` (la Asistente de Producción y el Jefe de Operaciones lo tienen en PRODUCCIÓN). Los **máximos de merma** se guardan en `adminConfig` (solo el Administrador): en el Asistente se ven las barras sin el botón «Editar máximos».
+- En el Asistente, «+ Agregar insumo» / «Completar» llevan a su pestaña Insumos › Factores.
+
+Prueba: `tests/asistente-receta-mermas.e2e.js` (usuario Asistente de Producción, 390 y 1280 px).
