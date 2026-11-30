@@ -243,5 +243,5 @@
     if(g('data-rc-agregar')||g('data-rc-completar')){if(typeof W.adm2NuevoFactor==='function')W.adm2NuevoFactor(R.linea,'*',R.pres);return;}
   });
 
-  W.glacialAdminReceta=Object.assign({html,estado:R},NUCLEO);
+  W.glacialAdminReceta=Object.assign({html,estado:R,estilos},NUCLEO);
 })(typeof window!=='undefined'?window:globalThis);

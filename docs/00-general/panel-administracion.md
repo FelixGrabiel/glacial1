@@ -86,3 +86,14 @@ Diseño del dueño («Consumo de insumos» + «Confirmar cambios»), adaptado a 
 - Pendiente: «Copiar de otra línea»; partes B (mermas por línea con prueba de gramaje) y C («Real» de 30 días y barras de tolerancia).
 
 Pruebas: `tests/admin-receta.test.js` (núcleo) y `tests/admin-receta.e2e.js` (390 y 1280 px). No necesita migración.
+
+## Mermas y consumos · «Mermas por línea» (parte B del rediseño, 30/11/2026)
+
+Diseño del dueño («Mermas · PET1»). Pestaña «Mermas por línea», archivo `js/admin/114c-admin-mermas.js` (núcleo puro + pantalla). Usa las **mismas conversiones del Registro** (`apParametros/conversiones`, `95-conversiones.js` · `planCambio` / `guardarCambio`): cada cambio vale desde «Rige desde» y los reportes anteriores conservan su conversión.
+
+- Chips de línea; los componentes de merma de esa línea **en el orden del Registro** (`obtenerItemsMerma`), con cómo se pesan: gramaje de la preforma del cuadro (Botellas / Preformas, no se edita aquí), «1 und = X g» (se ingresa en kg), «1 rollo = X kg» (polietileno, resultado en rollos), «1 und = X g» con ingreso en unidades (C20L) o «1 kg = X kg» (factor).
+- Al escribir el peso nuevo: «antes … · ±% unidades» y una **prueba** en vivo con la misma fórmula del Registro (`calcular`): «2.5 kg → antes 1,866 tapas · ahora 1,923». La cantidad de la prueba se puede cambiar.
+- Varios cambios → confirmación: antes → nuevo, «Rige desde» (mañana por defecto; no antes de hoy), **«Aplicar también a …»** (solo líneas con el mismo componente y la misma forma de pesarse, p. ej. PET1 ↔ PET2) y motivo obligatorio. Constancia en la auditoría del panel (además de la de `apAuditoria` que deja `guardarCambio`).
+- **No** cambia la lista ni el orden de componentes del Registro (siguen en `01-config.js`): agregar, quitar u ordenar componentes cambia el formulario de los supervisores y necesita guardarse en la base; queda como paso aparte.
+
+Pruebas: `tests/admin-mermas.test.js` (con el núcleo real de 95 y las tablas reales de 01-config) y `tests/admin-mermas.e2e.js` (390 y 1280 px). No necesita migración.

@@ -46,10 +46,11 @@
      ========================================================= */
   function cuerpoConsumos(){
     arrancar();
-    const T=[['receta','Receta por línea'],['consumo','Todos los factores'],['conversion','Conversión de mermas'],['causas','Causas y etapas'],['tolerancias','Tolerancias']];
+    const T=[['receta','Receta por línea'],['mermas','Mermas por línea'],['consumo','Todos los factores'],['conversion','Conversión de mermas'],['causas','Causas y etapas'],['tolerancias','Tolerancias']];
     // «Receta por línea» (114b, rediseño 30/11/2026): línea + presentación, varios cambios con una fecha y un motivo.
     const tabReceta=()=>W.glacialAdminReceta?W.glacialAdminReceta.html():tabConsumo();
-    const c={receta:tabReceta,consumo:tabConsumo,conversion:tabConversion,causas:tabCausas,tolerancias:tabTolerancias}[M.tab]||tabReceta;
+    const tabMermas=()=>W.glacialAdminMermas?W.glacialAdminMermas.html():tabConversion();
+    const c={receta:tabReceta,mermas:tabMermas,consumo:tabConsumo,conversion:tabConversion,causas:tabCausas,tolerancias:tabTolerancias}[M.tab]||tabReceta;
     return tabsHtml(T)+msgHtml()+c()+(M.modal?modalConsumos():'');
   }
   const insumoPor=cod=>((AD()&&AD().cache.insumos)||[]).find(i=>i.codigo===cod)||{codigo:cod,nombre:cod};
