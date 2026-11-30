@@ -207,8 +207,11 @@
     const o={};
     Object.keys(lineas||{}).forEach(l=>{
       const x=lineas[l]||{},m=campoPct(x.mermaPct),d=campoPct(x.desviacionPct),v=x.validarMermaAntes;
-      if(m===null&&d===null&&v!==false)return;
+      // Máximo de merma por componente (Mermas por línea, parte C 30/11/2026): {item: %}. Se conserva al guardar desde cualquier pestaña.
+      const comp={};Object.keys(x.componentes||{}).forEach(i=>{const n=campoPct(x.componentes[i]);if(n!==null&&Number.isFinite(n)&&n>=0&&n<=100)comp[i]=n;});
+      if(m===null&&d===null&&v!==false&&!Object.keys(comp).length)return;
       o[l]={mermaPct:m,desviacionPct:d,validarMermaAntes:v!==false};
+      if(Object.keys(comp).length)o[l].componentes=comp;
     });
     return o;
   }

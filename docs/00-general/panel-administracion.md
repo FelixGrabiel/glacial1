@@ -97,3 +97,13 @@ Diseño del dueño («Mermas · PET1»). Pestaña «Mermas por línea», archivo
 - **No** cambia la lista ni el orden de componentes del Registro (siguen en `01-config.js`): agregar, quitar u ordenar componentes cambia el formulario de los supervisores y necesita guardarse en la base; queda como paso aparte.
 
 Pruebas: `tests/admin-mermas.test.js` (con el núcleo real de 95 y las tablas reales de 01-config) y `tests/admin-mermas.e2e.js` (390 y 1280 px). No necesita migración.
+
+## Mermas y consumos · «Tolerancia de merma» por componente (parte C, 30/11/2026)
+
+En «Mermas por línea» (`114c-admin-mermas.js`), debajo de los componentes, la tarjeta **Tolerancia de merma** (diseño del dueño):
+- **Real de los últimos 30 días** del Registro: unidades de merma del componente ÷ unidades producidas (`cuadros[].mermas[].unidades` y `produccion.efectiva`, reportes vigentes de la línea). Los que se miden solo en kg (polietileno, factor de peso) muestran los kg, sin %. Sin producción: «sin datos».
+- Barra frente al **máximo aceptable por componente**: verde (< 80 % del máximo), naranja (80–100 %), roja (se pasa), gris (sin máximo).
+- «Editar máximos» → confirmación con antes → nuevo y motivo → se guarda en `adminConfig/tolerancias` (`lineas[línea].componentes[ítem] = %`, con versión y auditoría). `normalizarTolerancias` (110) conserva estos máximos al guardar desde la pestaña «Tolerancias» y descarta % fuera de 0–100. El Asistente sigue usando la merma de la línea como antes.
+- **«Real» de consumo en la receta (parte A): no se agregó.** En PRODUCCIÓN no hay movimientos ni conciliaciones de insumos del Asistente (solo factores y catálogo), así que no hay un consumo real confiable que mostrar; se puede sumar cuando el Asistente registre conciliaciones.
+
+Pruebas: `tests/admin-mermas.test.js` (merma real, colores, tolerancias por componente) y `tests/admin-mermas.e2e.js` (barras, editar y guardar máximos, 390 y 1280 px). No necesita migración (`tolerancias` ya es un documento permitido de `adminConfig`).
