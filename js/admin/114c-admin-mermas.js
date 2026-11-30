@@ -72,7 +72,7 @@
   const hoy=()=>{try{return CV().panel.hoy();}catch(_){try{return U().hoyLima();}catch(__){return '';}}};
   const manana=h=>{const [y,m,d]=String(h).split('-').map(Number);const t=new Date(Date.UTC(y,m-1,d+1));const p=n=>String(n).padStart(2,'0');return t.getUTCFullYear()+'-'+p(t.getUTCMonth()+1)+'-'+p(t.getUTCDate());};
   const S={linea:'PET1',cambios:{},prueba:{},modal:null,guardando:false,msg:null,tolEdit:null,tolModal:null};
-  const repintar=()=>{try{U().pintar();}catch(_){/* informativo */}};
+  const repintar=()=>{try{if(typeof state!=='undefined'&&state.currentTab==='asistente'&&W.glacialAsistentePantalla){W.glacialAsistentePantalla.pintar();return;}U().pintar();}catch(_){/* informativo */}};
   const lista=()=>{try{return CV().lista();}catch(_){return [];}};
   const items=l=>{try{return typeof obtenerItemsMerma==='function'?obtenerItemsMerma(l):[];}catch(_){return [];}};
   function filas(){
@@ -90,6 +90,8 @@
 .mr-prueba{grid-column:1/-1;background:#eef5ff;border:1px solid #bfdcf3;border-radius:12px;padding:10px 12px;color:#0b3a73;font-size:14px;display:flex;flex-wrap:wrap;gap:6px;align-items:center}.mr-prueba input{width:70px;min-height:34px;border-radius:8px;border:1px solid #bfdcf3;text-align:right;font:inherit;font-weight:700;padding:0 6px}
 .mr-tol{padding:10px 0;border-bottom:1px solid #eef2f6;display:grid;gap:6px}.mr-tol:last-of-type{border-bottom:0}.mr-tol-c{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:15px;align-items:center}.mr-bar{height:10px;border-radius:99px;background:#eef2f6;overflow:hidden}.mr-bar i{display:block;height:100%;border-radius:99px}
 .mr-aviso{background:#f2f6f9;border-radius:12px;padding:10px 12px;font-size:13px;color:#587087;margin-top:10px}
+/* En el Asistente sus estilos estiran los campos a todo el ancho: aquí se fijan. */
+.mr-v input{width:110px!important;flex:0 0 auto!important;max-width:110px}.mr-v small{white-space:nowrap}.mr-prueba input{width:70px!important;flex:0 0 auto!important;max-width:70px}
 @media(max-width:560px){.mr-fila{grid-template-columns:minmax(0,1fr)}.mr-v{justify-content:flex-start}}`;
     document.head.appendChild(s);
   }
@@ -129,6 +131,8 @@
   const CF=()=>W.glacialAdminConfig;
   const DIAS=30;
   const desde30=()=>{const [y,m,d]=String(hoy()).split('-').map(Number);const t=new Date(Date.UTC(y,m-1,d-DIAS));const p=n=>String(n).padStart(2,'0');return t.getUTCFullYear()+'-'+p(t.getUTCMonth()+1)+'-'+p(t.getUTCDate());};
+  // Los máximos se guardan en adminConfig (solo el Administrador escribe ahí); en el Asistente los demás los ven sin botón.
+  const puedeTol=()=>{try{return !!(DA()&&DA().puede());}catch(_){return false;}};
   const maximos=l=>{try{const d=CF()&&CF().doc('tolerancias');return (d&&d.lineas&&d.lineas[l]&&d.lineas[l].componentes)||{};}catch(_){return {};}};
   function tolHtml(fs){
     let regs=[];try{regs=typeof loadRecords==='function'?loadRecords():[];}catch(_){regs=[];}
@@ -141,7 +145,7 @@
       return `<div class="mr-tol"><div class="mr-tol-c"><span>${esc(o.item)}</span><span><b style="color:${est==='pasa'?'#b91c1c':'#13263a'}">${valor}</b>${lim}</span></div>${soloKg?'<small style="color:#587087">se mide en kg</small>':`<div class="mr-bar"><i style="width:${ancho.toFixed(1)}%;background:${col[est]}"></i></div>`}</div>`;}).join('');
     return `<div class="rc-card" style="margin-top:12px"><div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline;flex-wrap:wrap"><h3>Tolerancia de merma</h3><span class="rc-sub">últimos ${DIAS} días · ${fmt(R.produccion,0)} und producidas</span></div>
       <p class="rc-sub">Merma real del Registro (unidades de merma ÷ unidades producidas) frente al máximo aceptable de cada componente.</p>${filasT}
-      ${puedeEditar()?(ed?`<div class="rc-bot" style="margin-top:10px"><button type="button" data-mr-tolcancelar="1">Cancelar</button><button type="button" class="p" data-mr-tolrevisar="1">Guardar máximos</button></div>`:'<div style="margin-top:10px"><button type="button" class="adm-b" data-mr-toleditar="1">Editar máximos</button></div>'):''}</div>`;
+      ${puedeTol()?(ed?`<div class="rc-bot" style="margin-top:10px"><button type="button" data-mr-tolcancelar="1">Cancelar</button><button type="button" class="p" data-mr-tolrevisar="1">Guardar máximos</button></div>`:'<div style="margin-top:10px"><button type="button" class="adm-b" data-mr-toleditar="1">Editar máximos</button></div>'):''}</div>`;
   }
   function tolModalHtml(){
     const m=S.tolModal;
