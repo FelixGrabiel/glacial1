@@ -3696,6 +3696,11 @@ function validarReporteParaFinalizar(){
   // Observaciones generales es un campo OPCIONAL.
   // Un reporte puede finalizar correctamente aunque no tenga observaciones.
 
+  // Stretch film (todas las líneas, una vez por reporte) y CO2 / concentrado (PET2 con gas o saborizada): obligatorios (06e, 30/11/2026).
+  if(window.glacialRegistroInsumos){
+    try{window.glacialRegistroInsumos.faltantes(draft,usados.map((q,i)=>({q,n:num(q.numero)||((draft.cuadros||[]).indexOf(q)+1)||i+1}))).forEach(t=>faltan.push(t));}catch(_){/* informativo */}
+  }
+
   const evidencias=(draft.evidenciasPT||[]);
   if(!evidencias.length) faltan.push('Fotografía de Hoja de Producto Terminado');
 
@@ -3711,13 +3716,15 @@ function destinoFaltanteRegistro(texto){
   const m=/^Producción (\d+): (.*)$/.exec(t);
   if(!m){
     if(/Fotograf/i.test(t))return {tipo:'fotos'};
+    if(/^Stretch film/i.test(t))return {tipo:'stretch'};
     return {tipo:'general'};
   }
   const n=Number(m[1]),r=m[2].toLowerCase();
   const idx=(draft&&Array.isArray(draft.cuadros)?draft.cuadros.findIndex(q=>num(q&&q.numero)===n):-1);
   const i=idx>=0?idx:n-1;
   const campo=/^marca/.test(r)?'marca':/^presentaci/.test(r)?'presentacion':/hora inicio/.test(r)?'horaInicio':/hora fin/.test(r)?'horaFin':
-    /sopladas/.test(r)?'produccion.sopladas':/efectiva|producci[oó]n efectiva/.test(r)?'produccion.efectiva':/parada|equipo/.test(r)?'paradas':'';
+    /sopladas/.test(r)?'produccion.sopladas':/efectiva|producci[oó]n efectiva/.test(r)?'produccion.efectiva':/parada|equipo/.test(r)?'paradas':
+    /^co2/.test(r)?'co2Kg':/^concentrado/.test(r)?'concentradoUnd':'';
   return {tipo:'cuadro',i,campo};
 }
 function irAFaltanteRegistro(texto){
@@ -3739,6 +3746,9 @@ function aplicarIrAFaltanteRegistro(texto,sinDesplazar){
       }
       el=el||card;
     }
+  }else if(d.tipo==='stretch'){
+    el=document.getElementById('f_stretch_2kg')&&String(document.getElementById('f_stretch_2kg').value).trim()!==''?document.getElementById('f_stretch_17kg'):document.getElementById('f_stretch_2kg');
+    el=el||document.getElementById('reg-stretch');
   }else if(d.tipo==='fotos'){
     el=[...document.querySelectorAll('h3,h4')].find(x=>/Producto Terminado/i.test(x.textContent||''));
   }else{
@@ -4899,6 +4909,8 @@ function renderFormTab(){
                 }
 
 
+                ${window.glacialRegistroInsumos?window.glacialRegistroInsumos.htmlCuadro(i,q,draft,q.estadoCuadro==='FINALIZADO'||reporteEstaBloqueado()):''}
+
                 <div class="field-sm">
 
                   <label>
@@ -5331,6 +5343,8 @@ function renderFormTab(){
 
     </div>
 
+
+    ${window.glacialRegistroInsumos?window.glacialRegistroInsumos.htmlReporte(draft,reporteEstaBloqueado()):''}
 
     <div class="panel">
 
