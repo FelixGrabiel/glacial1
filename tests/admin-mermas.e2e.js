@@ -20,6 +20,11 @@ const ok = (c, t) => { console.log((c ? '✔ ' : '✘ FALLA ') + t); if (!c) fal
       let ver = 0; window.__conv = [];
       glacialConversiones.panel.version = () => ver;
       glacialConversiones.panel.guardarCambio = async p => { window.__conv.push(p); ver++; };
+      const hoy = GlacialFecha.fechaOperativa();
+      loadRecords = () => [{ linea: 'PET1', fecha: hoy, cuadros: [{ produccion: { efectiva: 100000 }, mermas: [{ item: 'Preformas', unidades: 1800 }, { item: 'Tapa Plana', unidades: 700 }, { item: 'Etiqueta', unidades: 2600 }, { item: 'Polietileno', peso: 3 }] }] }];
+      const C = glacialAdminConfig; window.__tol = { lineas: { PET1: { mermaPct: 2, desviacionPct: null, validarMermaAntes: true, componentes: { Preformas: 2, 'Tapa Plana': 1, Etiqueta: 1.5 } } }, version: 4 };
+      C.doc = id => id === 'tolerancias' ? window.__tol : null; C.version = id => id === 'tolerancias' ? window.__tol.version : 0;
+      window.__guardTol = []; C.guardar = async (id, d, motivo, base, aud) => { window.__guardTol.push({ id, d, motivo, base, aud }); window.__tol = Object.assign({}, d, { version: base + 1 }); return { ok: true, version: base + 1 }; };
       renderSidebar(); goAdminPanel(); admIr('consumos'); adm2Tab('mermas');
     });
     await P.waitForSelector('[data-mr-linea]');
@@ -49,6 +54,19 @@ const ok = (c, t) => { console.log((c ? '✔ ' : '✘ FALLA ') + t); if (!c) fal
     await P.click('[data-mr-linea="C20L"]'); await P.waitForTimeout(150);
     t = await txt();
     ok(/Componentes de merma de C20L \(4\)/.test(t) && /Se ingresa en unidades/.test(t) && await P.evaluate(() => document.querySelector('[data-mr-k="Cajas"]').value === '560' && document.querySelector('[data-mr-k="Polietileno 54 cm"]').value === '0.36'), ancho + ' px: C20L: Cajas «1 und = 560 g» (se ingresan unidades) y Polietileno 54 cm «1 kg = 0.36 kg»');
+    // ---- parte C: tolerancia de merma ----
+    await P.click('[data-mr-linea="PET1"]'); await P.waitForTimeout(150);
+    t = await txt();
+    ok(/Tolerancia de merma/.test(t) && /últimos 30 días · 100,000 und producidas/.test(t) && /Preformas 1[.,]8 % \/ máx 2 %/.test(t) && /Tapa Plana 0[.,]7 % \/ máx 1 %/.test(t) && /Etiqueta 2[.,]6 % \/ máx 1[.,]5 %/.test(t) && /Polietileno 3 kg/.test(t), ancho + ' px: tolerancia de 30 días como el diseño: Preformas 1.8/2.0, Tapa 0.7/1.0, Etiqueta 2.6/1.5; polietileno en kg');
+    if (process.env.GLX_CAPTURAS) { await P.locator('.rc-card', { hasText: 'Tolerancia de merma' }).screenshot({ path: path.join(process.env.GLX_CAPTURAS, 'mermas-tolerancia-' + ancho + '.png') }); }
+    const col = await P.evaluate(() => [...document.querySelectorAll('.mr-bar i')].map(i => i.style.background));
+    ok(col.length >= 4 && /245, 158, 11|f59e0b/.test(col[1]) && /34, 197, 94|22c55e/.test(col[2]) && /239, 68, 68|ef4444/.test(col[4] || col[3]), ancho + ' px: barras naranja (cerca), verde (bien) y roja (se pasa): ' + col.join(' | '));
+    await P.click('[data-mr-toleditar]'); await P.fill('[data-mr-max="Etiqueta"]', '3'); await P.click('[data-mr-tolrevisar]'); await P.waitForSelector('#mr-tolmod');
+    ok(/1[.,]5 % → 3 %/.test(await P.evaluate(() => document.getElementById('mr-tolmod').innerText.replace(/\s+/g, ' '))), ancho + ' px: confirmación del máximo nuevo (Etiqueta 1.5 % → 3 %)');
+    await P.fill('[data-mr-tm="motivo"]', 'Etiqueta nueva más delgada, meta de diciembre'); await P.click('[data-mr-tolguardar]'); await P.waitForTimeout(300);
+    const gt = await P.evaluate(() => window.__guardTol[window.__guardTol.length - 1]);
+    ok(gt && gt.id === 'tolerancias' && gt.base === 4 && gt.d.lineas.PET1.componentes.Etiqueta === 3 && gt.d.lineas.PET1.componentes.Preformas === 2 && gt.d.lineas.PET1.mermaPct === 2 && /delgada/.test(gt.motivo), ancho + ' px: guarda en adminConfig/tolerancias (con versión): Etiqueta 3 %, sin tocar los demás máximos ni la merma de la línea');
+    ok(/Máximos de merma de PET1 guardados/.test(await txt()) && /Etiqueta 2[.,]6 % \/ máx 3 %/.test(await txt()), ancho + ' px: la barra de Etiqueta ya usa el máximo nuevo');
     ok(!D.errores.length, ancho + ' px: sin errores en la página' + (D.errores.length ? ': ' + D.errores.slice(0, 3).join(' | ') : ''));
     await P.close();
   }

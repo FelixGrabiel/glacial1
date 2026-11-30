@@ -29,4 +29,19 @@ const pc = M.prueba(C, e('C20L', 'Cajas').config, fCaja, 600);
 ok(pc.antes === 56 && pc.despues === 60, 'prueba C20L: 100 cajas → antes 56 kg, ahora 60 kg');
 ok(M.lineasCompatibles(C, L, ['PET1', 'PET2', 'B7L', 'C20L', 'B20L'], 'PET1', 'Tapa Plana', HOY).length === (e('PET2', 'Tapa Plana') ? 1 : 0), '«Aplicar también a»: solo líneas con el mismo componente y la misma forma (' + (e('PET2', 'Tapa Plana') ? 'PET2' : 'ninguna') + ')');
 ok(M.lineasCompatibles(C, L, ['PET1', 'PET2', 'B7L', 'C20L', 'B20L'], 'B7L', 'Tapa', HOY).indexOf('C20L') < 0, 'la Tapa de B7L (kg → und) no se copia a la Tapa de C20L (und → kg)');
+
+// ---- parte C: merma real de 30 días y tolerancia por componente ----
+const regs = [
+  { linea: 'PET1', fecha: '2026-11-20', cuadros: [{ produccion: { efectiva: 100000 }, mermas: [{ item: 'Tapa Plana', unidades: 700, peso: 0.9 }, { item: 'Etiqueta', unidades: 2600, peso: 1.7 }, { item: 'Polietileno', unidades: 0, peso: 3 }] }] },
+  { linea: 'PET1', fecha: '2026-10-01', cuadros: [{ produccion: { efectiva: 999999 }, mermas: [{ item: 'Tapa Plana', unidades: 99999 }] }] },
+  { linea: 'PET2', fecha: '2026-11-20', cuadros: [{ produccion: { efectiva: 50000 }, mermas: [{ item: 'Tapa Plana', unidades: 5000 }] }] }];
+const R = M.mermaReal(regs, 'PET1', '2026-10-31', ['Botellas', 'Tapa Plana', 'Etiqueta', 'Polietileno']);
+const fila = i => R.filas.find(x => x.item === i);
+ok(R.produccion === 100000 && Math.abs(fila('Tapa Plana').pct - 0.7) < 1e-9 && Math.abs(fila('Etiqueta').pct - 2.6) < 1e-9 && fila('Botellas').pct === 0, 'merma real de PET1 en 30 días: Tapa 0.7 %, Etiqueta 2.6 % (no cuenta octubre ni PET2)');
+ok(fila('Polietileno').kg === 3, 'polietileno: se informa en kg');
+ok(M.mermaReal([], 'PET1', '2026-10-31', ['Tapa Plana']).filas[0].pct === null, 'sin producción: «sin datos» (no 0 %)');
+ok(M.estadoTol(0.7, 1) === 'ok' && M.estadoTol(1.8, 2) === 'cerca' && M.estadoTol(2.6, 1.5) === 'pasa' && M.estadoTol(2.6, null) === 'sin', 'barras: verde < 80 % del máximo, naranja 80–100 %, rojo si se pasa, gris sin máximo (como el diseño: 0.7/1.0, 1.8/2.0, 2.6/1.5)');
+const NA = require('../js/admin/110-admin-nucleo.js');
+const nt = NA.normalizarTolerancias({ PET1: { mermaPct: '', desviacionPct: '', componentes: { 'Tapa Plana': '1', Etiqueta: '1.5', Malo: '200' } }, PET2: { mermaPct: '2' } });
+ok(nt.PET1 && nt.PET1.componentes['Tapa Plana'] === 1 && nt.PET1.componentes.Etiqueta === 1.5 && nt.PET1.componentes.Malo === undefined && nt.PET2.mermaPct === 2 && !nt.PET2.componentes, 'las tolerancias guardan el máximo por componente (y lo conservan al guardar desde la pestaña Tolerancias); un % fuera de 0–100 no se guarda');
 console.log(fallas ? fallas + ' fallas' : 'todo correcto'); process.exit(fallas ? 1 : 0);
