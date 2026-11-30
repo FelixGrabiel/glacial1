@@ -72,3 +72,17 @@ Decisión pendiente tuya: si quieres que se construya esa función de servidor (
 
 ## Pruebas
 `tests/admin-panel.test.js` (reglas, adaptadores de auditoría, tolerancias, núcleo del Asistente, migraciones, conexiones), `tests/admin-panel-etapa34.e2e.js` (trabajadores, cuentas compartidas, registros, papelera, anuncio, seguridad, respaldos), `tests/admin-panel-etapa2.e2e.js` (factores con vista previa, causas, tolerancias, roles) y `tests/admin-panel.e2e.js` (navegador: quién entra, 17 secciones, Resumen, Auditoría en vivo, borrador, motivo, auditoría propia, conflicto entre equipos, «Ver como»).
+
+## Mermas y consumos · «Receta por línea» (parte A del rediseño, 30/11/2026)
+
+Diseño del dueño («Consumo de insumos» + «Confirmar cambios»), adaptado a los datos reales: los factores de `apFactores` cambian por **presentación** (PET1 tiene 25), así que se elige la **línea** (chips PET1 · PET2 · B7L · C20L · B20L) y la **presentación**, y se ve su receta. Es la pestaña que abre primero; la tabla anterior queda como «Todos los factores». Archivo: `js/admin/114b-admin-receta.js` (núcleo puro + pantalla).
+
+- Una fila por insumo (y por marca si hay factores por marca), primero «por unidad» y luego **POR PALETA**. Gana el factor más específico; la etiqueta dice «esta presentación» o «todas las presentaciones».
+- Cajas de preforma y similares (factor 1 cada N unidades) se editan como «1 caja cada **N** und»; el resto, como cantidad por unidad o por paleta.
+- Escribir no repinta la pantalla: se marca la fila, se muestra «Antes … · ±%» y la barra «N cambios sin guardar».
+- **Revisar y guardar** → confirmación: antes → nuevo y % de consumo, impacto en un turno típico (producción y unidades por paleta, tomadas de la última paleta de esa presentación), **Rige desde** (por defecto mañana), **Aplica a** (solo esta presentación / todas las presentaciones de la línea con ese insumo, solo si hoy todas tienen el mismo valor) y **motivo obligatorio**.
+- Guarda con `glacialAsistenteDatos.guardarFactor` (cierra la vigencia anterior y crea la versión nueva); si el factor vigente es general («*») y se elige «solo esta presentación», se crea uno propio de la presentación. Una constancia en la auditoría del panel. Lo anterior a «Rige desde» conserva su cálculo.
+- Aviso amarillo «N insumos sin factor» (insumos que la línea usa en otras presentaciones) con «Completar», y «+ Agregar insumo» (abren el formulario de factor nuevo con la línea y la presentación).
+- Pendiente: «Copiar de otra línea»; partes B (mermas por línea con prueba de gramaje) y C («Real» de 30 días y barras de tolerancia).
+
+Pruebas: `tests/admin-receta.test.js` (núcleo) y `tests/admin-receta.e2e.js` (390 y 1280 px). No necesita migración.

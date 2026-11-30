@@ -38,9 +38,11 @@ const ok = (c, t) => { console.log((c ? '✔ ' : '✘ FALLA ') + t); if (!c) fal
   const menu = await P.evaluate(() => [...document.querySelectorAll('.adm-menu button')].map(b => b.innerText.replace(/\s+/g, ' ').trim()));
   ok(menu.filter(m => /Etapa/.test(m)).length === 0, 'las 17 secciones del menú están construidas (ninguna dice «Etapa»)');
   // ---- Mermas y consumos: factores ----
-  await P.evaluate(() => admIr('consumos')); await P.waitForSelector('.adm-t');
+  await P.evaluate(() => admIr('consumos')); await P.waitForSelector('.rc-chips');
+  ok(/Receta de PET1/.test(await txt()), 'Mermas y consumos abre en «Receta por línea» (rediseño 30/11/2026)');
+  await P.evaluate(() => adm2Tab('consumo')); await P.waitForSelector('.adm-t');
   let t = await txt();
-  ok(/Consumo de insumos/.test(t) && /Conversión de mermas/.test(t) && /Causas y etapas/.test(t) && /Tolerancias/.test(t), 'Mermas y consumos tiene sus 4 pestañas');
+  ok(/Receta por línea/.test(t) && /Todos los factores/.test(t) && /Conversión de mermas/.test(t) && /Causas y etapas/.test(t) && /Tolerancias/.test(t), 'Mermas y consumos tiene sus 5 pestañas');
   ok(/Tapa 28 mm/.test(t) && /vigente hoy/.test(t) && /Cambiar/.test(t), 'lista los factores con el que está vigente hoy');
   ok(/Pendientes de configurar \(1\)/.test(t) && /PET1 · Scala 2\.5 L/.test(t) && /Etiqueta/.test(t), 'pendientes en amarillo: se produjo PET1 Scala 2.5 L y falta el factor de la etiqueta');
   await P.evaluate(() => adm2CambiarFactor('F1')); await P.waitForSelector('.adm-mod');
