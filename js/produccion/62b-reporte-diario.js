@@ -187,26 +187,26 @@
         x.strokeStyle=C.borde;x.lineWidth=1;x.strokeRect(cx+0.5,y+0.5,c.w,h);
         const al=i===0&&!c.align?'left':(c.align||'center');
         const tx=al==='left'?cx+7:al==='right'?cx+c.w-7:cx+c.w/2;
-        if(o.sub){txt(x,o.t,tx,y+h/2-1,{tam:o.tam||12.5,peso:o.peso||(f.cabecera||i===0?'700':'600'),color:o.color,align:al,max:c.w-10});txt(x,o.sub,tx,y+h/2+12,{tam:10,color:C.gris,align:al,max:c.w-10});}
-        else txt(x,o.t,tx,y+h/2+4.5,{tam:o.tam||12.5,peso:o.peso||(f.cabecera||i===0?'700':'600'),color:o.color,align:al,max:c.w-10});
+        if(o.sub){txt(x,o.t,tx,y+h/2-1,{tam:o.tam||14,peso:o.peso||(f.cabecera||i===0?'700':'600'),color:o.color,align:al,max:c.w-10});txt(x,o.sub,tx,y+h/2+14,{tam:11.5,color:C.gris,align:al,max:c.w-10});}
+        else txt(x,o.t,tx,y+h/2+5,{tam:o.tam||14,peso:o.peso||(f.cabecera||i===0?'700':'600'),color:o.color,align:al,max:c.w-10});
         cx+=c.w;
       });
       y+=h;
     });
     return y;
   }
-  function titulo(x,s,X,Y,w,color,colorTexto){x.fillStyle=color||C.azul;rr(x,X,Y,w,30,7);x.fill();x.fillRect(X,Y+20,w,10);txt(x,s,X+12,Y+20.5,{tam:15,peso:'800',color:colorTexto||C.blanco,max:w-24});return Y+30;}
+  function titulo(x,s,X,Y,w,color,colorTexto){x.fillStyle=color||C.azul;rr(x,X,Y,w,30,7);x.fill();x.fillRect(X,Y+20,w,10);txt(x,s,X+12,Y+21,{tam:16.5,peso:'800',color:colorTexto||C.blanco,max:w-24});return Y+30;}
   /* ---- gráficos ---- */
-  function tarjetaGraf(x,X,Y,w,h,tit,sub){x.fillStyle=C.blanco;rr(x,X,Y,w,h,10);x.fill();x.strokeStyle=C.borde;x.lineWidth=1;x.stroke();txt(x,tit,X+w/2,Y+22,{tam:14,peso:'800',color:C.navy,align:'center',max:w-16});if(sub)txt(x,sub,X+w/2,Y+38,{tam:10.5,color:C.gris,align:'center',max:w-16});}
+  function tarjetaGraf(x,X,Y,w,h,tit,sub){x.fillStyle=C.blanco;rr(x,X,Y,w,h,10);x.fill();x.strokeStyle=C.borde;x.lineWidth=1;x.stroke();txt(x,tit,X+w/2,Y+22,{tam:15.5,peso:'800',color:C.navy,align:'center',max:w-16});if(sub)txt(x,sub,X+w/2,Y+39,{tam:12,color:C.gris,align:'center',max:w-16});}
   function barras(x,X,Y,w,h,datos,o){
-    o=o||{};const pie=30,arriba=20,base=Y+h-pie,alto=h-pie-arriba;
+    o=o||{};const pie=38,arriba=22,base=Y+h-pie,alto=h-pie-arriba;
     const M=o.max||Math.max(1,...datos.map(d=>d[1]||0))*1.15,bw=(w-16)/Math.max(1,datos.length);
     x.strokeStyle=C.borde;x.lineWidth=1;x.beginPath();x.moveTo(X+6,base+0.5);x.lineTo(X+w-6,base+0.5);x.stroke();
     datos.forEach(([et,v],i)=>{
       const bx=X+8+i*bw+bw*0.2,bh=v?Math.max(1,v/M*alto):0,by=base-bh,col=(o.colores&&o.colores[i])||o.color||C.verde;
       x.fillStyle=col;if(bh>0){rr(x,bx,by,bw*0.6,bh,Math.min(3,bh/2));x.fill();}
-      txt(x,v===null||v===undefined?'—':(o.fmt?o.fmt(v):fmt(v)),bx+bw*0.3,by-5,{tam:11,peso:'700',align:'center',max:bw+6});
-      String(et).split('\n').forEach((t,k)=>txt(x,t,bx+bw*0.3,base+13+k*11,{tam:9.5,color:C.gris,align:'center',max:bw-2}));
+      txt(x,v===null||v===undefined?'—':(o.fmt?o.fmt(v):fmt(v)),bx+bw*0.3,by-6,{tam:13.5,peso:'800',align:'center',max:bw+8});
+      String(et).split('\n').forEach((t,k)=>txt(x,t,bx+bw*0.3,base+15+k*14,{tam:12,color:C.gris,align:'center',max:bw-4}));
     });
   }
   function dona(x,X,Y,w,h,partes,centro,sub){
@@ -214,35 +214,35 @@
     if(tot<=0){x.strokeStyle=C.borde;x.lineWidth=R-r;x.beginPath();x.arc(cx,cy,(R+r)/2,0,Math.PI*2);x.stroke();}
     let a=-Math.PI/2;
     partes.forEach(([,v,col])=>{if(!v||tot<=0)return;const b=a+v/tot*Math.PI*2;x.fillStyle=col;x.beginPath();x.arc(cx,cy,R,a,b);x.arc(cx,cy,r,b,a,true);x.closePath();x.fill();a=b;});
-    txt(x,centro,cx,cy+3,{tam:19,peso:'800',color:C.navy,align:'center',max:r*2-6});txt(x,sub,cx,cy+18,{tam:9.5,color:C.gris,align:'center',max:r*2-4});
+    txt(x,centro,cx,cy+4,{tam:23,peso:'800',color:C.navy,align:'center',max:r*2-6});txt(x,sub,cx,cy+20,{tam:11,color:C.gris,align:'center',max:r*2-4});
     const lx=X+w*0.6;
-    partes.forEach(([et,v,col],i)=>{const ly=Y+h/2-partes.length*21+i*42+8;x.fillStyle=col;rr(x,lx,ly,11,11,2);x.fill();
-      txt(x,et,lx+16,ly+10,{tam:10.5,max:w*0.4-18});txt(x,`${fmtH(v)} h · ${tot>0?Math.round(v/tot*100):0}%`,lx+16,ly+26,{tam:12.5,peso:'800',color:C.navy,max:w*0.4-18});});
+    partes.forEach(([et,v,col],i)=>{const ly=Y+h/2-partes.length*23+i*46+8;x.fillStyle=col;rr(x,lx,ly,11,11,2);x.fill();
+      txt(x,et,lx+16,ly+10,{tam:12.5,max:w*0.4-14});txt(x,`${fmtH(v)} h · ${tot>0?Math.round(v/tot*100):0}%`,lx+16,ly+28,{tam:14.5,peso:'800',color:C.navy,max:w*0.4-18});});
   }
   function semanaGraf(x,X,Y,w,h,dias,series){
-    const pie=32,arriba=22,base=Y+h-pie,alto=h-pie-arriba-24;
+    const pie=36,arriba=24,base=Y+h-pie,alto=h-pie-arriba-28;
     const M=Math.max(1,...series.flatMap(s=>s[2].map(v=>v||0)))*1.08,gw=(w-16)/7,bw=gw*0.7/series.length;
-    let lx=X+10;series.forEach(([n,col])=>{x.fillStyle=col;rr(x,lx,Y+2,10,10,2);x.fill();txt(x,n,lx+14,Y+11,{tam:10});x.font=`400 10px ${FUENTE}`;lx+=x.measureText(n).width+30;});
+    let lx=X+10;series.forEach(([n,col])=>{x.fillStyle=col;rr(x,lx,Y+1,12,12,2);x.fill();txt(x,n,lx+16,Y+12,{tam:12});x.font=`400 12px ${FUENTE}`;lx+=x.measureText(n).width+30;});
     x.strokeStyle=C.borde;x.lineWidth=1;x.beginPath();x.moveTo(X+6,base+0.5);x.lineTo(X+w-6,base+0.5);x.stroke();
     dias.forEach((d,i)=>{
       series.forEach(([,col,vals],k)=>{const v=vals[i];if(!v)return;const bx=X+8+i*gw+gw*0.15+k*bw,bh=Math.max(1,v/M*alto),by=base-bh;
         x.fillStyle=col;rr(x,bx,by,bw-2,bh,Math.min(2,bh/2));x.fill();
-        x.save();x.translate(bx+bw/2+3,by-4);x.rotate(-Math.PI/2);txt(x,fmt(v),0,0,{tam:9,peso:'700'});x.restore();});
-      txt(x,d[0],X+8+i*gw+gw/2,base+13,{tam:9.5,color:C.gris,align:'center'});txt(x,d[1],X+8+i*gw+gw/2,base+24,{tam:8.5,color:C.gris,align:'center'});
+        x.save();x.translate(bx+bw/2+4,by-4);x.rotate(-Math.PI/2);txt(x,fmt(v),0,0,{tam:11.5,peso:'800'});x.restore();});
+      txt(x,d[0],X+8+i*gw+gw/2,base+15,{tam:12,color:C.gris,align:'center',max:gw});txt(x,d[1],X+8+i*gw+gw/2,base+29,{tam:10.5,max:gw,color:C.gris,align:'center'});
     });
   }
 
   /* ---- alto total (mismas medidas que el dibujo) ---- */
   const FILAS_PROD=m=>16+(m.secundaria?1:0);
-  const altoTablaSem=(n,h)=>26+34+n*(h||26);
+  const altoTablaSem=(n,h)=>26+38+n*(h||30);
   function alto(m){
     let h=10+110+12+74+12;                     // aviso superior, encabezado, cifras
-    h+=30+3*26+12;                             // datos del turno
-    h+=30+FILAS_PROD(m)*24+12;                 // producción
-    h+=3*(250+10)+2;                           // gráficos
+    h+=30+3*30+12;                             // datos del turno
+    h+=30+FILAS_PROD(m)*28+12;                 // producción
+    h+=3*(280+10)+2;                           // gráficos
     h+=altoTablaSem(3)+10;                     // producción semana
     if(m.secundaria)h+=altoTablaSem(3)+10;
-    h+=altoTablaSem(2,36)+10;                  // personal
+    h+=altoTablaSem(2,42)+10;                  // personal
     h+=24+Math.max(2,m.observaciones.length)*22+10;
     h+=78+34;                                  // firmas y pie
     return h;
@@ -265,16 +265,16 @@
     txt(x,`${m.fechaTexto} · ${m.diaSemana}`,rx,y+34,{tam:18,peso:'700',color:C.blanco,align:'right',max:300});
     x.fillStyle=m.bloque==='NOCHE'?'#3B4C8C':'#1E8A4C';rr(x,rx-150,y+44,150,30,7);x.fill();
     txt(x,'TURNO '+m.bloque,rx-75,y+64,{tam:15,peso:'800',color:C.blanco,align:'center'});
-    txt(x,`Semana ${m.numeroSemana||'—'} · Juliano ${m.juliano||'—'} · ${m.estado}`,rx,y+96,{tam:14,color:'#DCEBF5',align:'right',max:330});
+    txt(x,`Semana ${m.numeroSemana||'—'} · Juliano ${m.juliano||'—'} · ${m.estado}`,rx,y+96,{tam:15,color:'#DCEBF5',align:'right',max:340});
     y+=110+12;
     /* 2) cifras */
     const kw=(IW-30)/4;
     [['PRODUCCIÓN EFECTIVA',fmt(t.efectiva),U,C.rojo,''],['PRODUCCIÓN DE LA SEMANA',fmt(m.semana.totalSemana),U,C.navy,''],
      ['RATIO REAL (CON PARADAS)',fmt(t.ratioReal),UR,C.navy,''],['RATIO SIN PARADAS',fmt(t.ratioSin),UR,C.navy,t.diferencia!==null?`−${fmt(t.diferencia)} por paradas`:'']]
     .forEach(([et,v,u,col,nota],i)=>{const kx=PAD+i*(kw+10);x.fillStyle=C.blanco;rr(x,kx,y,kw,74,10);x.fill();x.strokeStyle=C.borde;x.stroke();
-      txt(x,et,kx+12,y+20,{tam:11.5,peso:'700',color:C.gris,max:kw-20});txt(x,v,kx+12,y+54,{tam:27,peso:'800',color:col,max:kw*0.55});
-      x.font=`800 27px ${FUENTE}`;const vw=Math.min(x.measureText(v).width,kw*0.55);txt(x,u,kx+18+vw,y+54,{tam:12.5,color:C.gris,max:kw-vw-28});
-      if(nota)txt(x,nota,kx+12,y+68,{tam:10.5,peso:'700',color:C.rojo,max:kw-20});});
+      txt(x,et,kx+12,y+20,{tam:12.5,peso:'700',color:C.gris,max:kw-20});txt(x,v,kx+12,y+54,{tam:27,peso:'800',color:col,max:kw*0.55});
+      x.font=`800 27px ${FUENTE}`;const vw=Math.min(x.measureText(v).width,kw*0.55);txt(x,u,kx+18+vw,y+54,{tam:14,color:C.gris,max:kw-vw-28});
+      if(nota)txt(x,nota,kx+12,y+69,{tam:12,peso:'700',color:C.rojo,max:kw-20});});
     y+=74+12;
     /* 3) datos del turno */
     y=titulo(x,'DATOS DEL TURNO',PAD,y,IW);
@@ -282,9 +282,9 @@
     const tc=tw.map(w=>({w,align:'center'}));tc[0].align=tc[2].align=tc[4].align='left';
     const th={fondo:C.celeste,peso:'700'};
     y=tabla(x,PAD,y,tc,[
-      {alto:26,celdas:[{...th,t:'Fecha'},m.fechaTexto,{...th,t:'Ingreso del personal'},m.turno.ingreso,{...th,t:'Salida del personal'},m.turno.salida]},
-      {alto:26,celdas:[{...th,t:'Turno'},m.bloque,{...th,t:'Número de personas'},m.turno.personas===null?'—':fmt(m.turno.personas),{...th,t:'Horas de producción'},fmtH(m.turno.horasProduccion)]},
-      {alto:26,celdas:[{...th,t:'Registrado por'},{t:m.turno.registradoPor,tam:11.5},{...th,t:'Paradas (prog. / no prog.)'},`${fmtH(m.turno.pProg)} / ${fmtH(m.turno.pNoProg)}`,{...th,t:'Horas efectivas'},{t:fmtH(m.turno.horasEfectivas),color:C.rojo,peso:'800'}]}]);
+      {alto:30,celdas:[{...th,t:'Fecha'},m.fechaTexto,{...th,t:'Ingreso del personal'},m.turno.ingreso,{...th,t:'Salida del personal'},m.turno.salida]},
+      {alto:30,celdas:[{...th,t:'Turno'},m.bloque,{...th,t:'Número de personas'},m.turno.personas===null?'—':fmt(m.turno.personas),{...th,t:'Horas de producción'},fmtH(m.turno.horasProduccion)]},
+      {alto:30,celdas:[{...th,t:'Registrado por'},{t:m.turno.registradoPor,tam:13},{...th,t:'Paradas (prog. / no prog.)'},`${fmtH(m.turno.pProg)} / ${fmtH(m.turno.pNoProg)}`,{...th,t:'Horas efectivas'},{t:fmtH(m.turno.horasEfectivas),color:C.rojo,peso:'800'}]}]);
     y+=12;
     /* 4) producción (una columna por cuadro) */
     y=titulo(x,'PRODUCCIÓN',PAD,y,IW);
@@ -303,10 +303,11 @@
       f('Diferencia por paradas',c=>c.diferencia===null?'—':`${fmt(c.diferencia)} ${UR}${c.ratioSin>0?` (${Math.round(c.diferencia/c.ratioSin*100)}%)`:''}`,{color:C.rojo,peso:'800'}),
       f(`Producción no cumplida (${U})`,c=>fmt(c.noCumplida),{color:C.gris}),f('N° de paletas',c=>fmt(c.paletas,c.paletas%1?2:0)),
       {celdas:[{t:'TOTAL DEL TURNO',fondo:C.navy,color:C.blanco,peso:'800'}].concat(cols.map((_,i)=>i===0?{t:`Efectiva ${fmt(t.efectiva)} de ${fmt(t.programada)} ${U}`,fondo:C.navy,color:C.blanco,peso:'800'}:{t:'',fondo:C.navy}))});
-    y=tabla(x,PAD,y,pc,filas.map(r=>Object.assign({alto:24},r)));
+    y=tabla(x,PAD,y,pc,filas.map(r=>Object.assign({alto:28},r)));
     y+=12;
     /* 5) gráficos */
-    const gw=(IW-20)/3,gh=250;
+    const gw=(IW-20)/3,gh=280;
+    cv.corte=y+gh+5;                           // punto de corte para enviarla en 2 imágenes (entre la 1.ª y 2.ª fila de gráficos)
     const g=(i,j)=>[PAD+j*(gw+10),y+i*(gh+10)];
     let [gx,gy]=g(0,0);tarjetaGraf(x,gx,gy,gw,gh,'PRODUCCIÓN',`${U} del turno`);
     barras(x,gx+6,gy+44,gw-12,gh-50,[['Nominal',t.nominal||null],['Programada',t.programada],['Efectiva',t.efectiva],['No\ncumplida',t.noCumplida],['Horas\nhombre',t.horasHombre]],{colores:[C.azul2,C.azul,C.verde,C.rojo,C.gris]});
@@ -334,22 +335,22 @@
     y+=3*(gh+10)+2;
     /* 6) tablas de la semana */
     const colsSem=[{w:IW*0.16}].concat(Array.from({length:7},()=>({w:IW*0.72/7}))).concat([{w:IW*0.12}]);
-    const cabSem={cabecera:true,alto:34,celdas:[{t:'Turno',fondo:C.cabT}].concat(S.dias.map(d=>({t:d[0],sub:d[1],fondo:C.cabT}))).concat([{t:'Semana',fondo:C.cabT}])};
+    const cabSem={cabecera:true,alto:38,celdas:[{t:'Turno',fondo:C.cabT}].concat(S.dias.map(d=>({t:d[0],sub:d[1],fondo:C.cabT}))).concat([{t:'Semana',fondo:C.cabT}])};
     const sum=a=>a.reduce((s,v)=>s+(v||0),0);
-    const filaSem=(et,vals,tot,neg)=>({alto:26,celdas:[{t:et,fondo:neg?'#FAFBFC':C.blanco,peso:neg?'800':'700'}].concat(vals.map(v=>({t:v?fmt(v):'',peso:neg?'800':'600',fondo:neg?'#FAFBFC':C.blanco}))).concat([{t:tot,peso:'800',fondo:C.celeste}])});
-    const tablaSem=(tit,col,filasT)=>{x.fillStyle=col;rr(x,PAD,y,IW,26,7);x.fill();x.fillRect(PAD,y+16,IW,10);txt(x,tit,PAD+10,y+18,{tam:13,peso:'800',color:C.navy});y=tabla(x,PAD,y+26,colsSem,[cabSem].concat(filasT))+10;};
+    const filaSem=(et,vals,tot,neg)=>({alto:30,celdas:[{t:et,fondo:neg?'#FAFBFC':C.blanco,peso:neg?'800':'700'}].concat(vals.map(v=>({t:v?fmt(v):'',peso:neg?'800':'600',fondo:neg?'#FAFBFC':C.blanco}))).concat([{t:tot,peso:'800',fondo:C.celeste}])});
+    const tablaSem=(tit,col,filasT)=>{x.fillStyle=col;rr(x,PAD,y,IW,26,7);x.fill();x.fillRect(PAD,y+16,IW,10);txt(x,tit,PAD+10,y+18,{tam:14,peso:'800',color:C.navy,max:IW-20});y=tabla(x,PAD,y+26,colsSem,[cabSem].concat(filasT))+10;};
     tablaSem(`PRODUCCIÓN ${U.toUpperCase()} — SEMANA ${m.numeroSemana||''}`,C.rosa,[filaSem('Día',S.prod['DÍA'],fmt(sum(S.prod['DÍA']))),filaSem('Noche',S.prod.NOCHE,fmt(sum(S.prod.NOCHE))),filaSem('Total diario',S.totDia,fmt(S.totalSemana),true)]);
     if(m.secundaria)tablaSem(`${m.secundaria.toUpperCase()} — SEMANA ${m.numeroSemana||''}`,C.lima,[filaSem('Día',S.sec['DÍA'],fmt(sum(S.sec['DÍA']))),filaSem('Noche',S.sec.NOCHE,fmt(sum(S.sec.NOCHE))),filaSem('Total diario',S.totSec,fmt(S.totalSec),true)]);
-    const filaPers=(et,vals)=>({alto:36,celdas:[{t:et,peso:'700',fondo:C.blanco}].concat(vals.map(v=>v?{t:fmt(v),sub:m.requerido>0?fmt(v/m.requerido*100,1)+'%':'',fondo:C.blanco}:{t:'',fondo:C.blanco})).concat([{t:'',fondo:C.celeste}])});
+    const filaPers=(et,vals)=>({alto:42,celdas:[{t:et,peso:'700',fondo:C.blanco}].concat(vals.map(v=>v?{t:fmt(v),sub:m.requerido>0?fmt(v/m.requerido*100,1)+'%':'',fondo:C.blanco}:{t:'',fondo:C.blanco})).concat([{t:'',fondo:C.celeste}])});
     tablaSem(`PERSONAL — SEMANA ${m.numeroSemana||''} (personas y % del requerido: ${m.requerido||'—'})`,C.turquesa,[filaPers('Día',S.pers['DÍA']),filaPers('Noche',S.pers.NOCHE)]);
     /* 7) observaciones y firmas */
     txt(x,'OBSERVACIONES:',PAD,y+16,{tam:13,peso:'800',color:C.navy});y+=24;
     const obs=m.observaciones.length?m.observaciones:['',''];
-    obs.concat(obs.length<2?['']:[]).forEach(o=>{txt(x,o,PAD+2,y+15,{tam:12.5,max:IW-4});x.strokeStyle=C.borde;x.beginPath();x.moveTo(PAD,y+21.5);x.lineTo(W-PAD,y+21.5);x.stroke();y+=22;});
+    obs.concat(obs.length<2?['']:[]).forEach(o=>{txt(x,o,PAD+2,y+15,{tam:14,max:IW-4});x.strokeStyle=C.borde;x.beginPath();x.moveTo(PAD,y+21.5);x.lineTo(W-PAD,y+21.5);x.stroke();y+=22;});
     y+=10;
     [[m.firmas.lider,'Líder de línea',PAD+40],[m.firmas.supervisor,'Supervisor de producción',W-PAD-40-260]].forEach(([n,c,fx])=>{
       x.strokeStyle=C.texto;x.beginPath();x.moveTo(fx,y+34.5);x.lineTo(fx+260,y+34.5);x.stroke();
-      txt(x,n,fx+130,y+52,{tam:13,peso:'700',align:'center',max:256});txt(x,c,fx+130,y+67,{tam:11,color:C.gris,align:'center'});});
+      txt(x,n,fx+130,y+52,{tam:13,peso:'700',align:'center',max:256});txt(x,c,fx+130,y+68,{tam:12,color:C.gris,align:'center'});});
     y+=78;
     x.fillStyle=C.navy;x.fillRect(0,y,W,34);
     txt(x,'GLACIAL · Control de Producción',PAD,y+22,{tam:12.5,peso:'700',color:C.blanco});
@@ -366,7 +367,22 @@
     const todos=typeof raiz.loadRecordsOficiales==='function'?raiz.loadRecordsOficiales():data.all;
     return modelo(data.rec,data.d,todos);
   }
-  const blobImagen=m=>new Promise((ok,mal)=>dibujar(m).toBlob(b=>b?ok(b):mal(new Error('No se pudo generar la imagen PNG.')),'image/png'));
+  const aBlob=cv=>new Promise((ok,mal)=>cv.toBlob(b=>b?ok(b):mal(new Error('No se pudo generar la imagen PNG.')),'image/png'));
+  const blobImagen=m=>aBlob(dibujar(m));
+  /* WhatsApp achica cada imagen a ~1600 px por el lado largo: el reporte entero (muy alto) quedaba a ~790 px de ancho y se veía
+     pixelado. Para enviarlo se parte en 2 imágenes de proporción casi cuadrada (cada una ~2 veces más nítida en el chat). */
+  function partes(m){
+    const cv=dibujar(m),E=ESCALA,H=cv.height/E,corte=Math.round(cv.corte||H/2),BANDA=46;
+    const nueva=(alto)=>{const c=document.createElement('canvas');c.width=W*E;c.height=alto*E;const x=c.getContext('2d');x.scale(E,E);x.fillStyle=C.fondo;x.fillRect(0,0,W,alto);return [c,x];};
+    const banda=(x,y,izq,der)=>{x.fillStyle=C.navy;x.fillRect(0,y,W,BANDA);txt(x,izq,PAD,y+29,{tam:15,peso:'800',color:C.blanco,max:W*0.6});txt(x,der,W-PAD,y+29,{tam:14,peso:'700',color:'#DCEBF5',align:'right',max:W*0.38});};
+    const [c1,x1]=nueva(corte+BANDA);
+    x1.drawImage(cv,0,0,cv.width,corte*E,0,0,W,corte);
+    banda(x1,corte,`Reporte diario ${m.nombre} · ${m.fechaTexto} · turno ${m.bloque}`,'Imagen 1 de 2 · continúa ➜');
+    const resto=H-corte,[c2,x2]=nueva(resto+BANDA+8);
+    banda(x2,0,`GLACIAL · Reporte diario ${m.nombre} · ${m.fechaTexto} · turno ${m.bloque}`,'Imagen 2 de 2');
+    x2.drawImage(cv,0,corte*E,cv.width,resto*E,0,BANDA+8,W,resto);
+    return [c1,c2];
+  }
   async function exportar(){
     try{
       const m=modeloActual();if(!m)return;
@@ -415,6 +431,14 @@
       const nombre=nombreArchivo(m,esExcel?'xlsx':'png'),texto=resumenTexto(m);
       const archivo=typeof File==='function'?new File([blob],nombre,{type:blob.type||(esExcel?'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet':'image/png')}):null;
       const movil=/Android|iPhone|iPad|iPod/i.test(String(navigator.userAgent||''));
+      // Imagen en el celular: 2 imágenes nítidas (ver «partes»); si el teléfono no deja compartir varias, va la imagen entera.
+      if(!esExcel&&movil&&typeof File==='function'&&typeof navigator.share==='function'&&typeof navigator.canShare==='function'){
+        const dos=await Promise.all(partes(m).map(aBlob)),arch=dos.map((b,i)=>new File([b],nombre.replace(/\.png$/,`_${i+1}de2.png`),{type:'image/png'}));
+        if(navigator.canShare({files:arch})){
+          try{await navigator.share({files:arch,text:texto,title:'Reporte diario '+m.nombre});return;}
+          catch(e){if(e&&e.name==='AbortError')return;}
+        }
+      }
       if(archivo&&movil&&typeof navigator.share==='function'&&typeof navigator.canShare==='function'&&navigator.canShare({files:[archivo]})){
         try{await navigator.share({files:[archivo],text:texto,title:'Reporte diario '+m.nombre});return;}
         catch(e){if(e&&e.name==='AbortError')return;}            // si el menú falla, se descarga
@@ -460,7 +484,7 @@
     };
   }
 
-  const API={modelo,dibujar,exportar,exportarExcel,vistaExcel,compartir,resumenTexto,editarRequerido,personalRequerido,puedeConfigurar,semanaDe,semanaISO,alto,REQUERIDO_INICIAL};
+  const API={modelo,dibujar,partes,exportar,exportarExcel,vistaExcel,compartir,resumenTexto,editarRequerido,personalRequerido,puedeConfigurar,semanaDe,semanaISO,alto,REQUERIDO_INICIAL};
   if(typeof module!=='undefined'&&module.exports)module.exports=API;
   raiz.glacialReporteDiario=API;
 })(typeof window!=='undefined'?window:globalThis);
