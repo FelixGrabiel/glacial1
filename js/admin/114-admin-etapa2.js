@@ -18,7 +18,7 @@
   const esc=v=>String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const fmt=(n,d)=>{const x=Number(n);return Number.isFinite(x)?x.toLocaleString('es-PE',{maximumFractionDigits:d===undefined?4:d}):'—';};
   const hoy=()=>{try{return U().hoyLima();}catch(_){return '';}};
-  const M={tab:'consumo',fi:'',fl:'Todas',modal:null,guardando:false,conv:{item:''},causas:null,tol:null,msg:null,rolBorr:null,escuchando:false,cmq:''};
+  const M={tab:'receta',fi:'',fl:'Todas',modal:null,guardando:false,conv:{item:''},causas:null,tol:null,msg:null,rolBorr:null,escuchando:false,cmq:''};
 
   function arrancar(){
     if(M.escuchando)return;M.escuchando=true;
@@ -46,8 +46,10 @@
      ========================================================= */
   function cuerpoConsumos(){
     arrancar();
-    const T=[['consumo','Consumo de insumos'],['conversion','Conversión de mermas'],['causas','Causas y etapas'],['tolerancias','Tolerancias']];
-    const c={consumo:tabConsumo,conversion:tabConversion,causas:tabCausas,tolerancias:tabTolerancias}[M.tab]||tabConsumo;
+    const T=[['receta','Receta por línea'],['consumo','Todos los factores'],['conversion','Conversión de mermas'],['causas','Causas y etapas'],['tolerancias','Tolerancias']];
+    // «Receta por línea» (114b, rediseño 30/11/2026): línea + presentación, varios cambios con una fecha y un motivo.
+    const tabReceta=()=>W.glacialAdminReceta?W.glacialAdminReceta.html():tabConsumo();
+    const c={receta:tabReceta,consumo:tabConsumo,conversion:tabConversion,causas:tabCausas,tolerancias:tabTolerancias}[M.tab]||tabReceta;
     return tabsHtml(T)+msgHtml()+c()+(M.modal?modalConsumos():'');
   }
   const insumoPor=cod=>((AD()&&AD().cache.insumos)||[]).find(i=>i.codigo===cod)||{codigo:cod,nombre:cod};
