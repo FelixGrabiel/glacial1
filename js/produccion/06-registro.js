@@ -2810,7 +2810,10 @@ function siguienteProductoProgramado(excepto){
   const usados = new Set((draft?.cuadros || [])
     .filter((q, i) => i !== excepto && q && q.marca && !q.marcaPorDefecto)
     .map(q => clave(q.marca) + '|' + clave(q.presentacion)));
-  return productosProgramadosRegistro().find(p => !usados.has(clave(p.marca) + '|' + clave(p.presentacion))) || null;
+  // 01/12/2026: un producto ya FINALIZADO en otro reporte del mismo turno, sin producción nueva, no se vuelve a proponer (35-autollenado-registro.js).
+  const I = typeof window !== 'undefined' ? window.__autollenadoInternos : null;
+  const cubierto = p => { try{ return !!(I && I.yaReportado && I.paletasDe && I.yaReportado(p).hay && !(Number(I.paletasDe(p).total) > 0)); }catch(_){ return false; } };
+  return productosProgramadosRegistro().find(p => !usados.has(clave(p.marca) + '|' + clave(p.presentacion)) && !cubierto(p)) || null;
 }
 
 function ponerProductoEnCuadro(q, prod){
