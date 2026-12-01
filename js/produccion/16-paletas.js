@@ -738,9 +738,13 @@ function tramosSecuenciaTurnoPaletas(linea, fecha, turno){
 
     const tramos=Array.isArray(p.tramosSecuencia) ? p.tramosSecuencia : [];
 
-    tramos.forEach(t=>{
+    tramos.forEach((t,k)=>{
+      // 01/12/2026: tramos sin id (secuencia creada sin él: B7L 30/11 noche) se confundían entre sí: elegir SCALA en «Agregar paradas»
+      // dejaba BELLS (los dos «null»). Id estable sacado de la programación; idAntes guarda el valor viejo para las paradas ya guardadas.
+      const sinId=t.id===undefined||t.id===null||String(t.id).trim()==='';
       salida.push({
         ...t,
+        ...(sinId?{id:'tr_'+String(p.id||p.clave||'prog')+'_'+(t.orden||k+1),idAntes:t.id}:{}),
         linea:p.linea,
         fecha:p.fecha,
         turno:p.turno,

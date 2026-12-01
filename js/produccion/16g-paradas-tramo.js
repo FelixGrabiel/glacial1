@@ -64,7 +64,7 @@
   function tramoDeParada(p, V, o){
     o = o || {};
     if(!V || !V.length) return { i: -1, asignacion: 'SIN_SECUENCIA', porHora: false };
-    const porId = id => V.findIndex(t => String(t.id) === String(id));
+    const porId = id => { const k = V.findIndex(t => String(t.id) === String(id)); return k >= 0 ? k : V.findIndex(t => 'idAntes' in t && String(t.idAntes) === String(id)); };   // idAntes: paradas guardadas con el id vacío de antes
     if(p.asignacion === 'MANUAL' && p.tramoId && porId(p.tramoId) >= 0) return { i: porId(p.tramoId), asignacion: 'MANUAL', porHora: false };
     const conVentana = V.filter(t => t.inicioMs);
     const porHoraMs = ms => {
