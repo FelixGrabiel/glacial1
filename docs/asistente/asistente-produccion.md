@@ -215,3 +215,13 @@ Para pedir, contar y recibir exactamente lo que se usa, cada variante es su prop
 - Datos: `supabase/datos/2026-11-13_variantes_insumos.sql` (ensayo primero). Los factores viejos quedan inactivos con nota; nada se borra. **Aplicado en PRUEBAS**; PRODUCCIÓN pendiente de aprobación.
 - Cambia el cálculo: las preformas por caja pasan a la capacidad por gramaje del Inicio (antes el Nuevo registro usaba 18 750 para todo 625 ml, 21 500 para 380 ml, 14 250 para 1 L y 2 900 para B7L). Los reportes ya guardados conservan sus valores.
 - Por confirmar: 625 ml con gas o saborizada (el catálogo no ve el tipo; queda 15.7 g salvo que la presentación diga «sabor» o «gas»), qué líneas usan rollo de 2 kg, y la línea de B10L.
+
+## Reportes en Excel por turno (01/12/2026)
+«Previsualizar» y «Descargar Excel» (Resumen general y Resumen por línea) traen **solo el turno elegido** en el selector «Turno» del Asistente: **Mañana + Intermedio** o **Noche**. Antes juntaban los dos.
+- El turno filtra los cuadros (producción), las paradas, las mermas y el personal del Tareo.
+- La tarjeta dice qué turno se va a exportar.
+- El encabezado de cada hoja muestra «Turno …» y el archivo lleva `_Dia` o `_Noche` en el nombre.
+- Las correcciones guardadas en la vista previa se guardan con el nombre del archivo. Las que se hicieron antes en el archivo con los dos turnos juntos no pasan al archivo nuevo.
+- Para ver la noche, cambia «Turno» arriba a Noche.
+
+Código: `73-reporte-general.js` (opción `bloque`) y `83-asistente-reportes-pantalla.js`. Prueba: `tests/reporte-general.test.js`.

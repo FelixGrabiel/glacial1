@@ -20,7 +20,7 @@
   const N=()=>window.glacialAsistenteNucleo;
 
   /* Estado de la previsualización (se descarta al cerrarla). */
-  const PV={fecha:'',lineas:null,modelo:null,cargando:false,error:'',msg:null,linea:'',editMerma:'',titulo:'',carga:0};
+  const PV={fecha:'',bloque:'',lineas:null,modelo:null,cargando:false,error:'',msg:null,linea:'',editMerma:'',titulo:'',carga:0};
   const SEL={lineas:null};                                   // líneas marcadas para «Resumen por línea» (null = todas)
   const lineasElegidas=()=>SEL.lineas&&SEL.lineas.length?SEL.lineas:N().LINEAS.map(l=>l.codigo);
 
@@ -31,7 +31,8 @@
     if(!exp)return u.tarjeta('Reportes en Excel',u.vacio('Tu usuario no tiene permiso para los reportes.'));
     const el=lineasElegidas();
     const chk=N().LINEAS.map(l=>`<label class="ap-chk"><input type="checkbox" ${el.includes(l.codigo)?'checked':''} onchange="apRepLinea('${l.codigo}',this.checked)"> ${u.esc(l.nombre)}</label>`).join('');
-    return u.tarjeta('Reportes en Excel',`<p class="ap-sub">Día operativo <b>${u.esc(AP.fecha)}</b>. «Previsualizar» abre el Excel tal como se verá (con «✎ Revisar y corregir» para arreglar saldos y mermas); después «Descargar Excel».</p>
+    const turnoTxt=AP.bloque==='NOCHE'?'Noche':'Mañana + Intermedio';
+    return u.tarjeta('Reportes en Excel',`<p class="ap-sub">Día operativo <b>${u.esc(AP.fecha)}</b> · turno <b>${turnoTxt}</b> (el del selector «Turno» de arriba; el Excel trae solo ese turno). «Previsualizar» abre el Excel tal como se verá (con «✎ Revisar y corregir» para arreglar saldos y mermas); después «Descargar Excel».</p>
       <div class="ap-2 ap-2-rep">
         <div class="ap-rep"><h4>${u.ico('excel')} Resumen general</h4><p class="ap-mut">Todas las líneas en un solo archivo: resumen del día + una hoja por línea.</p>
           <div class="ap-acc"><button type="button" class="ap-btn ap-btn-o" onclick="apRepPrevia('general')">${u.ico('lista')} Previsualizar</button>
@@ -47,11 +48,11 @@
   window.apRepDescargar=modo=>{
     const u=U(),lineas=modo==='lineas'?lineasElegidas():null;
     if(modo==='lineas'&&!lineas.length){u.AP.msg={tipo:'error',texto:'Marca al menos una línea.'};u.pintar();return;}
-    u.ejecutar(()=>RG().exportar(u.AP.fecha,{lineas}),r=>'Excel generado: '+r);
+    u.ejecutar(()=>RG().exportar(u.AP.fecha,{lineas,bloque:u.AP.bloque}),r=>'Excel generado: '+r);
   };
   window.apRepDescargarPrevia=async()=>{
     const u=U();PV.msg=null;
-    try{PV.msg={tipo:'ok',texto:'Excel generado: '+await RG().exportar(PV.fecha,{lineas:PV.lineas})};}
+    try{PV.msg={tipo:'ok',texto:'Excel generado: '+await RG().exportar(PV.fecha,{lineas:PV.lineas,bloque:PV.bloque})};}
     catch(e){PV.msg={tipo:'error',texto:D().mensajeError(e)};}
     dibujar();
   };
@@ -61,7 +62,7 @@
      «✎ Revisar y corregir» abre la previsualización de siempre para corregir saldos y mermas. */
   function prepararPV(modo){
     const u=U();
-    PV.fecha=u.AP.fecha;PV.lineas=modo==='lineas'?lineasElegidas():null;PV.titulo=modo==='lineas'?'Resumen por línea':'Resumen general';PV.modo=modo;
+    PV.fecha=u.AP.fecha;PV.bloque=u.AP.bloque||'DIA';PV.lineas=modo==='lineas'?lineasElegidas():null;PV.titulo=(modo==='lineas'?'Resumen por línea':'Resumen general')+' · '+(PV.bloque==='NOCHE'?'Noche':'Mañana + Intermedio');PV.modo=modo;
     if(modo==='lineas'&&!PV.lineas.length){u.AP.msg={tipo:'error',texto:'Marca al menos una línea.'};u.pintar();return false;}
     return true;
   }
@@ -74,14 +75,14 @@
     const u=U();
     u.modal(`Vista previa · ${u.esc(PV.titulo)} · ${u.esc(PV.fecha)}`,u.pie('Armando el Excel con los datos del día…'),'ap-modal-xl');
     try{
-      const m=await RG().modeloDeFecha(PV.fecha,{lineas:PV.lineas});
+      const m=await RG().modeloDeFecha(PV.fecha,{lineas:PV.lineas,bloque:PV.bloque});
       const X=await RG().asegurarExcelJS();
       const wb=RG().escribir(X,m,{graficos:await RG().graficos(m)});
       if(typeof closeModal==='function')closeModal();
-      window.glacialVistaExcel.abrir(wb,{titulo:PV.titulo+' · '+PV.fecha,nombre:RG().nombreArchivo(PV.fecha,PV.lineas),
+      window.glacialVistaExcel.abrir(wb,{titulo:PV.titulo+' · '+PV.fecha,nombre:RG().nombreArchivo(PV.fecha,PV.lineas,PV.bloque),
         notas:'Es el mismo archivo que se descarga. Para corregir saldos de consumo o mermas pendientes, usa «✎ Revisar y corregir».',
         acciones:[{texto:'✎ Revisar y corregir',fn:()=>window.apRepCorregir(PV.modo)}],
-        alDescargar:async()=>{try{const n=await RG().exportar(PV.fecha,{lineas:PV.lineas});if(typeof mostrarAviso==='function')mostrarAviso('Excel generado: '+n);}catch(e){alert(D().mensajeError(e));}}});
+        alDescargar:async()=>{try{const n=await RG().exportar(PV.fecha,{lineas:PV.lineas,bloque:PV.bloque});if(typeof mostrarAviso==='function')mostrarAviso('Excel generado: '+n);}catch(e){alert(D().mensajeError(e));}}});
     }catch(e){u.modal(`Vista previa · ${u.esc(PV.titulo)}`,`<div class="ap-msg ap-msg-error" role="alert">${u.ico('alerta')}<span>${u.esc(D().mensajeError(e))}</span></div>`,'ap-modal-xl');}
   }
   window.apRepCorregir=async modo=>{
@@ -92,7 +93,7 @@
   async function recargar(abrir){
     const id=++PV.carga;PV.cargando=true;PV.error='';
     if(abrir)dibujar();
-    try{const m=await RG().modeloDeFecha(PV.fecha,{lineas:PV.lineas});if(id!==PV.carga)return;PV.modelo=m;}
+    try{const m=await RG().modeloDeFecha(PV.fecha,{lineas:PV.lineas,bloque:PV.bloque});if(id!==PV.carga)return;PV.modelo=m;}
     catch(e){if(id!==PV.carga)return;PV.error=D().mensajeError(e);}
     PV.cargando=false;dibujar();
   }
