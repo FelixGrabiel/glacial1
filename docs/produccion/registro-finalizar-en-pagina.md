@@ -12,3 +12,9 @@
 - El estado de la barra sigue a `actualizarIndicadorGuardado` (envuelta) y se refresca cada 10 s.
 - `kpisRegistroHtml(d)` dibuja los indicadores en el formulario y en `refreshKpisOnly`.
 - Prueba: `tests/registro-finalizar-en-pagina.test.js`.
+
+## Foto de la Hoja de Producto Terminado con la cámara (01/12/2026)
+- **«📷 Tomar foto»** abre directo la cámara trasera del celular o tablet (`capture="environment"`). Cada foto tomada se suma a las anteriores.
+- **«🖼️ Elegir de la galería»** funciona como antes: permite varias a la vez.
+- En la computadora, los dos botones abren el selector de archivos.
+- Las fotos se comprimen igual que antes. Prueba: `tests/registro-foto-camara.e2e.js`.

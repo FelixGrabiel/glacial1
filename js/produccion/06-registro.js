@@ -738,27 +738,45 @@ function renderEvidenciasPT(){
 
       <div class="panel-body">
 
+        <!-- 01/12/2026: «Tomar foto» abre la cámara del celular o tablet (capture); «Elegir de la galería» como antes. -->
+        <input
+          id="evidencias-pt-camara"
+          type="file"
+          accept="image/*"
+          capture="environment"
+          style="display:none;"
+          onchange="handleEvidenciasPT(event);this.value=''"
+        >
+
         <input
           id="evidencias-pt-input"
           type="file"
           accept="image/*"
           multiple
           style="display:none;"
-          onchange="handleEvidenciasPT(event)"
+          onchange="handleEvidenciasPT(event);this.value=''"
         >
 
 
-        <button
-          type="button"
-          class="btn btn-primary"
-          onclick="
-            document
-              .getElementById('evidencias-pt-input')
-              .click()
-          "
-        >
-          📷 Seleccionar fotografías
-        </button>
+        <div style="display:flex;flex-wrap:wrap;gap:8px;">
+
+          <button
+            type="button"
+            class="btn btn-primary"
+            onclick="document.getElementById('evidencias-pt-camara').click()"
+          >
+            📷 Tomar foto
+          </button>
+
+          <button
+            type="button"
+            class="btn btn-ghost"
+            onclick="document.getElementById('evidencias-pt-input').click()"
+          >
+            🖼️ Elegir de la galería
+          </button>
+
+        </div>
 
 
         <div
@@ -768,9 +786,9 @@ function renderEvidenciasPT(){
             color:#6b7780;
           "
         >
-          Puedes seleccionar una o varias fotos.
-          Las imágenes se comprimirán
-          automáticamente antes de subirlas.
+          «Tomar foto» abre la cámara del celular o tablet; puedes tomar otra
+          para agregar más. «Elegir de la galería» permite varias a la vez.
+          Las imágenes se comprimen automáticamente antes de subirlas.
         </div>
 
 
