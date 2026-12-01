@@ -10,6 +10,7 @@
    Lo que viene de otros módulos (programación, producción, paradas, personal) se ve pero no se edita aquí: se corrige donde nace.
    Al descargar, el Excel se arma otra vez con los datos vivos, así que sale con las correcciones.
    Usa los ayudantes de 72-asistente-pantalla.js (window.glacialAsistenteUI).
+   01/12/2026: al lado va «Reporte diario por línea» (83b-reporte-diario-asistente.js), el Reporte diario separado por marca.
    ============================================================= */
 (function instalarReportesAsistente(){
   'use strict';

@@ -977,7 +977,7 @@
         <p class="ap-mut">Verificado: ${esc(ultC.usuario||'—')} · ${hora(ultC.en)}</p>
         <p>${esc(insumoDe(ultC.insumo).nombre)}: ${fmt(ultC.cantidad)} ${esc(ultC.unidad||'')}<br>Ajuste vinculado al conteo<br>Versiones y correcciones conservadas</p>
         <button type="button" class="ap-link" onclick="apHistorialDoc('apMovimientos','${esc(ultC.opId)}')">Ver antes y después ${ico('flecha')}</button></div></div>`:vacio('Sin conteos en esta fecha.'));
-    const reportes=window.glacialAsistenteReportes?window.glacialAsistenteReportes.tarjeta():'';
+    const reportes=(window.glacialAsistenteReportes?window.glacialAsistenteReportes.tarjeta():'')+(window.glacialReporteDiarioAsistente?window.glacialReporteDiarioAsistente.tarjeta():'');   // + Reporte diario por línea (83b)
     return `<h2 class="ap-h2">Historial y reportes</h2>${reportes}${filtros}${tarjeta('Movimientos y decisiones',filas?tabla(['Hora','Evento','Insumo','Cantidad','Responsable','Estado'],filas):vacio('Sin movimientos en esta fecha.'))}
       <div class="ap-2 ap-2-hist">${det}${aud}</div>`;
   }

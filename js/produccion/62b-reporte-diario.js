@@ -19,6 +19,8 @@
      · Colores de los indicadores = metas configuradas (glacialMetasIndicadores).
      · Personal requerido por línea: sync/configIndicadores.personalRequerido (lo edita Administrador/jefatura).
    Solo presenta datos guardados: lo que no existe se muestra «—». Cargar DESPUÉS de 08-graficos.js y 62-reporte-registro.js.
+   01/12/2026 · POR MARCA: modelo.marcas[] (una por cuadro: indicadores, tiempos, mermas con % de SU efectiva, insumos, paradas) y
+   modelo.sinMarca (lo que no tiene marca, no se reparte); TOTAL = suma. Lo usan el Excel (62c) y el Asistente (83b).
    ============================================================= */
 (function instalarReporteDiario(raiz){
   'use strict';
@@ -95,6 +97,24 @@
       totalSemana:suma(totDia),totalSec:suma(totSec),totalDia:suma(prod['DÍA']),totalNoche:suma(prod.NOCHE)};
   }
 
+  /* ---------- POR MARCA (01/12/2026) ----------
+     Cada cuadro del registro es una marca/formato: sus mermas, insumos y paradas van con esa marca, nunca sumados a ojo.
+     Lo que está en un cuadro sin marca (o sin producción) va a «Sin marca». TOTAL del turno = suma de las marcas (+ sin marca). */
+  const COLORES_MARCA=['2563EB','EA7B1C','2E8B57','8E44AD','C0392B','16A085','B7950B','5D6D7E'];
+  const TINTES_MARCA=['DCE8FB','FDE7D4','E2F3DF','EFE2F7','FBE3E0','DDF3EF','F8F0CC','E5E8EB'];
+  /** Mermas de cada cuadro → [{item,peso,unidades}] por cuadro (misma regla que agruparMermas, aplicada a un cuadro). */
+  function agruparMermasPorCuadro(rec){
+    const ag=raiz.agruparMermas;if(typeof ag!=='function')return [];
+    return cuadrosDe(rec).map(c=>(ag({cuadros:[c||{}]})||{filas:[]}).filas||[]);
+  }
+  /** Insumos de cada cuadro (misma regla que agruparInsumos, aplicada a un cuadro). */
+  function agruparInsumosPorCuadro(rec){
+    const ag=raiz.agruparInsumos;if(typeof ag!=='function')return [];
+    return cuadrosDe(rec).map(c=>ag({cuadros:[c||{}]})||{});
+  }
+  /** Disposición del Excel y la vista: hasta 3 grupos lado a lado; 4 o más, apilados. */
+  const disposicionMarcas=n=>n<=3?'columnas':'apilado';
+
   /* ---------- modelo (puro, serializable) ---------- */
   function modelo(rec,d,todos){
     const linea=rec.linea||'',bloque=bloqueDe(rec),cs=cuadrosDe(rec),ds=(d&&d.cuadros)||[];
@@ -141,6 +161,50 @@
     }));});
     const mermasDetalle=mermas.map(k=>{const f=(am.filas||[]).find(x=>x.item===comp(k.item));return {item:k.item,peso:f?num(f.peso):0,unidades:f?num(f.unidades):0,pct:k.pct};});
     const personalLista=personal.filter(p=>p&&String(p.nombre||'').trim()).map(p=>({posicion:String(p.posicion||'').trim(),nombre:String(p.nombre).trim(),cargo:String(p.cargo||'').trim()}));
+    /* por marca */
+    const listaInsumos=ai=>linea==='B20L'?[['Planchas de cartón (und)',num(ai.planchasCarton)],['Stretch (kg)',num(ai.stretchFilmKg)]]
+      :[[linea==='C20L'?'Cajas (und)':'Cajas de preformas',num(ai.cajasPreformas)],['Planchas de cartón',num(ai.planchasCarton)],['Polietileno (kg)',num(ai.polietilenoKg)],['Stretch (kg)',num(ai.stretchFilmKg)]];
+    const itemsMerma=mermas.map(k=>k.item);
+    const mermasDe=filas=>itemsMerma.map(it=>{const f=(filas||[]).find(x=>x.item===comp(it));return {item:it,peso:f?num(f.peso):0,unidades:f?num(f.unidades):0};})
+      .concat((filas||[]).filter(f=>!itemsMerma.some(it=>comp(it)===f.item)).map(f=>({item:f.item,peso:num(f.peso),unidades:num(f.unidades)})));
+    const paradasDe=c=>{const out=[];[['P',c.paradasProgramadas],['NP',c.paradasNoProgramadas]].forEach(([tipo,l])=>(l||[]).forEach(x=>{
+      if(!x||x.eliminada||!(num(x.tiempoMin)>0))return;
+      out.push({hora:String(x.horaInicio||x.hora||'').slice(0,5),descripcion:String(x.descripcion||x.motivoCat||'').trim()||'—',tipo,causa:String(x.causa||'').trim(),minutos:num(x.tiempoMin)});}));
+      return out.sort((a,b)=>String(a.hora||'99').localeCompare(String(b.hora||'99')));};
+    const mpc=agruparMermasPorCuadro(rec),ipc=agruparInsumosPorCuadro(rec);
+    const marcas=[],sm={mermas:mermasDe([]).map(x=>Object.assign({},x)),insumos:listaInsumos({}).map(x=>x.slice()),paradas:[]};
+    const indDe=(dc,c,horas)=>{const prog=num(c.produccion&&c.produccion.programada),vel=num(dc.produccionNominal)>0;
+      return [['disponibilidad',pctOrNull(dc.disponibilidad,horas>0)],['rendimiento',pctOrNull(dc.rendimiento,vel)],
+        ['calidad',dc.calidad===null||dc.calidad===undefined||!LINEAS_SEC[linea]||linea==='B20L'?null:num(dc.calidad)*100],['oee',pctOrNull(dc.oee,vel)],
+        ['cumplimiento',pctOrNull(dc.cumplimiento,prog>0)],['eficiencia',pctOrNull(dc.eficiencia,vel)]].map(([k,v])=>({clave:k,valor:v,nivel:nivel(v,M[k]),meta:M[k]&&M[k].verde}));};
+    cs.forEach((c,i)=>{
+      const dc=ds[i]||{},filasM=mermasDe(mpc[i]),ins=listaInsumos(ipc[i]||{}),par=paradasDe(c||{});
+      const conMarca=activo(c)&&String(c.marca||'').trim();
+      if(!conMarca){
+        filasM.forEach((f,k)=>{sm.mermas[k]=sm.mermas[k]||{item:f.item,peso:0,unidades:0};sm.mermas[k].peso+=f.peso;sm.mermas[k].unidades+=f.unidades;});
+        ins.forEach(([n,v],k)=>{sm.insumos[k][1]+=v;});par.forEach(x=>sm.paradas.push(x));return;
+      }
+      const k=marcas.length,horas=num(c.horasTurno),efe=num(c.produccion&&c.produccion.efectiva);
+      marcas.push({clave:'c'+(i+1),cuadro:i+1,marca:String(c.marca).trim(),presentacion:pres(c.marca,c.presentacion)||'',color:COLORES_MARCA[k%COLORES_MARCA.length],tinte:TINTES_MARCA[k%TINTES_MARCA.length],
+        inicio:c.horaInicio||'',fin:c.horaFin||'',efectiva:efe,programada:num(c.produccion&&c.produccion.programada),horas,pProg:num(dc.pProg),pNoProg:num(dc.pNoProg),
+        horasEfectivas:num(dc.horasEfectivas),indicadores:indDe(dc,c,horas),
+        mermas:filasM.map(f=>Object.assign({},f,{pct:efe>0?f.unidades/efe*100:0})),insumos:ins,paradas:par});
+    });
+    // el mismo producto en dos cuadros: el nombre lleva el número de cuadro para distinguirlos
+    marcas.forEach(x=>{if(marcas.filter(y=>y.marca===x.marca&&y.presentacion===x.presentacion).length>1)x.presentacion=(x.presentacion+' · cuadro '+x.cuadro).trim();});
+    const hayM=sm.mermas.some(f=>f.unidades||f.peso),hayI=sm.insumos.some(x=>x[1]),hayP=sm.paradas.length>0;
+    const sinMarca=hayM||hayI||hayP?{mermas:sm.mermas,insumos:sm.insumos,paradas:sm.paradas}:null;
+    /* comprobación: marcas (+ sin marca) = total del turno */
+    const cuadre=[];const dif=(et,a,b,dec)=>{const x=Math.round((a-b)*Math.pow(10,dec))/Math.pow(10,dec);if(Math.abs(x)>0)cuadre.push(`Diferencia de ${x.toLocaleString('en-US')} en ${et} (marcas ${Math.round(a*100)/100} · total ${Math.round(b*100)/100})`);};
+    if(marcas.length){
+      dif('producción efectiva',marcas.reduce((a,x)=>a+x.efectiva,0),efectiva,0);
+      const uTot=(am.filas||[]).reduce((a,f)=>a+num(f.unidades),0),uM=marcas.reduce((a,x)=>a+x.mermas.reduce((s,f)=>s+f.unidades,0),0)+(sinMarca?sinMarca.mermas.reduce((s,f)=>s+f.unidades,0):0);
+      dif('unidades de merma',uM,uTot,2);
+      insumos.forEach(([n,v],k)=>dif(n,marcas.reduce((a,x)=>a+num(x.insumos[k]&&x.insumos[k][1]),0)+(sinMarca?num(sinMarca.insumos[k][1]):0),v,2));
+    }
+    const avisos=[];
+    if(sinMarca)avisos.push(`Hay ${[hayM?'mermas':'',hayI?'insumos':'',hayP?sm.paradas.length+' parada(s)':''].filter(Boolean).join(', ')} sin marca: van aparte en «Sin marca» (no se reparten).`);
+    cuadre.forEach(t=>avisos.push(t));
     const sw=semanaISO(rec.fecha),fd=fechaLocal(rec.fecha);
     const sem=semana(rec,todos);
     return JSON.parse(JSON.stringify({
@@ -154,6 +218,7 @@
         diferencia:ratioSin!==null&&ratioReal!==null?Math.max(0,ratioSin-ratioReal):null,
         horasHombre:personasDe(rec)>0?personasDe(rec)*horasProd:null},
       indicadores:ind,mermas,insumos,semana:sem,paradasDetalle,mermasDetalle,personalLista,requerido:personalRequerido(linea),
+      marcas,sinMarca,disposicion:disposicionMarcas(marcas.length+(sinMarca?1:0)),avisosMarca:avisos,
       observaciones:String(rec.observaciones||'').split(/\r?\n/).map(s=>s.trim()).filter(Boolean),
       firmas:{lider:lider?String(lider.nombre).trim():'—',supervisor:rec.registradoPor||'—'}
     },(k,v)=>v===undefined?null:v));
@@ -423,9 +488,9 @@
   }
   /* Enviar por WhatsApp: en el celular abre el menú de compartir del teléfono con el archivo (se elige WhatsApp y el chat);
      en el computador (o si el menú no está) descarga el archivo y abre WhatsApp con el resumen para adjuntarlo. Igual que Hielo. */
-  async function compartir(tipo){
+  async function compartir(tipo,mDado){                     // mDado: modelo ya armado (Asistente › Reporte diario por línea)
     try{
-      const m=modeloActual();if(!m)return;
+      const m=mDado||modeloActual();if(!m)return;
       const esExcel=tipo==='xlsx';
       const blob=esExcel?await raiz.glacialReporteDiarioExcel.blob(m,nombreArchivo(m,'xlsx')):await blobImagen(m);
       const nombre=nombreArchivo(m,esExcel?'xlsx':'png'),texto=resumenTexto(m);
@@ -484,7 +549,7 @@
     };
   }
 
-  const API={modelo,dibujar,partes,exportar,exportarExcel,vistaExcel,compartir,resumenTexto,editarRequerido,personalRequerido,puedeConfigurar,semanaDe,semanaISO,alto,REQUERIDO_INICIAL};
+  const API={nombreArchivo,agruparMermasPorCuadro,agruparInsumosPorCuadro,disposicionMarcas,COLORES_MARCA,modelo,dibujar,partes,exportar,exportarExcel,vistaExcel,compartir,resumenTexto,editarRequerido,personalRequerido,puedeConfigurar,semanaDe,semanaISO,alto,REQUERIDO_INICIAL};
   if(typeof module!=='undefined'&&module.exports)module.exports=API;
   raiz.glacialReporteDiario=API;
 })(typeof window!=='undefined'?window:globalThis);

@@ -44,3 +44,43 @@ En Registro › Gráficos:
 - **📑 Excel detallado**: el libro anterior de 7 hojas, sin cambios.
 
 Pruebas: `tests/reporte-diario-excel.test.js`. Con `GLX_LIBS` arma el libro con ExcelJS y revisa fórmulas, hojas e imagen; sin la librería, solo revisa la conexión con la página.
+
+## Reporte diario POR MARCA (01/12/2026)
+Cada parada, merma e insumo va **con su marca**, nunca todo junto. El total del turno es la **suma de las marcas**, con fórmulas vivas en el Excel.
+
+**Modelo** (`62b-reporte-diario.js › modelo`; el Excel, la imagen y la previsualización salen de él):
+- `marcas[]`: una por cuadro con marca y producción. Trae `{clave, marca, presentacion, color, tinte, inicio, fin, efectiva, programada, horas, pProg, pNoProg, horasEfectivas, indicadores[6], mermas[{item,peso,unidades,pct}], insumos[[nombre,valor]], paradas[{hora,descripcion,tipo P/NP,causa,minutos}]}`.
+- **% merma por marca** = und de la marca ÷ producción efectiva de esa marca.
+- **% total** = suma de und ÷ efectiva total.
+- `sinMarca`: lo que está en un cuadro sin marca o sin producción. No se reparte a ojo y se avisa en `avisosMarca`.
+- Comprobación interna: marcas + sin marca = total. Si no cuadra, aparece el aviso «Diferencia de X en …».
+- Se mantienen `indicadores`, `mermas`, `insumos`, `paradasDetalle`, `turno` y `total` como TOTAL, para la imagen de WhatsApp y los demás usos.
+- Funciones nuevas: `agruparMermasPorCuadro(rec)` y `agruparInsumosPorCuadro(rec)`. Aplican `agruparMermas` y `agruparInsumos` (08) a cada cuadro, sin duplicar conversiones. También `disposicionMarcas(n)`.
+
+**Excel** (`62c`):
+- Con 2 o más marcas, o algo «Sin marca», aparecen las secciones:
+  - **INDICADORES Y TIEMPOS POR MARCA**: el TOTAL lleva ✔ / ✖ / ● según la meta.
+  - **MERMAS POR MARCA**: kg · und · % con barra; el encabezado de cada marca muestra su producción; el polietileno va en rollos.
+  - **INSUMOS POR MARCA**.
+  - **PARADAS POR MARCA**: subtítulo por marca con horario y subtotal; TOTAL con «P x · NP y» calculado con SUMIF.
+- Hasta 3 grupos van lado a lado. Con 4 o más, van en bloques apilados («MARCA · …») más un bloque TOTAL.
+- Cada marca conserva un color fijo en todas las secciones; el TOTAL va en azul marino.
+- Los TOTALES son fórmulas `SUM`. El libro pide recalcular al abrir.
+- Con una sola marca, el Excel sale como siempre.
+- Hoja nueva **«Datos por marca»**: una fila por fecha · turno · línea · marca · tipo · concepto · valor, con filtros. La hoja «Datos» (una fila por formato) sigue igual.
+
+**Asistente › Historial › Reportes › «Reporte diario por línea»** (`js/asistente/83b-reporte-diario-asistente.js`, opción nueva; el Reporte General sigue igual):
+- Se elige la línea. El día y el turno son los del Asistente.
+- Botones: **Previsualizar**, **Descargar Excel** e **Imagen WhatsApp**.
+- Vista **Todas / Por marca / Total**:
+  - Una tarjeta plegable por marca, con su color: OEE, paradas, horas efectivas, cumplimiento, mermas (kg · und · %), insumos y paradas.
+  - Una tarjeta TOTAL y una tarjeta «SIN MARCA».
+  - Si hay algo sin marca, aviso con «Asignar marca», que abre el reporte en Nuevo registro.
+- Si hay 2 reportes del mismo turno, se elige cuál ver.
+- **Tiempo real:** con la vista abierta, el modelo se vuelve a armar con los datos vivos cada 2.5 s. Si algo cambió en este u otro equipo, la vista se repinta sola.
+- «✎ Mermas y saldos del Asistente» abre la corrección de siempre del Asistente. Lo demás se corrige donde nace.
+
+Pruebas:
+- `tests/reporte-diario-marca.test.js`: caso B7L 01/12 (SCALA 4,700 + BELLS 3,116), sin marca, una marca, 4 marcas y el libro con ExcelJS.
+- `tests/reporte-diario-asistente.e2e.js`: 390 y 1280 px.
+- El libro se verificó recalculado en LibreOffice: 72.6 / 78.2 / 74.9 %, 2.93 %, 1,004.32 y 176 min.
