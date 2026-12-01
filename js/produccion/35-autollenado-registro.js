@@ -49,6 +49,36 @@
   }
   const mismoProducto=(x,q)=>clave(x.marca)===clave(q.marca)&&mismaPresentacion(x.presentacion,q.presentacion);
 
+  /* ---------- lo ya reportado en OTRO reporte del mismo turno (01/12/2026) ----------
+     Un turno puede tener dos reportes de la misma línea (se finaliza uno a media jornada y se abre otro). Paletas, programación y
+     paradas de Avance son del TURNO: sin esto el segundo reporte volvía a cargar lo ya finalizado (PET2 30/11: Scala_Gas 25,740
+     repetido en las producciones 1, 3 y 4). Ahora se descuenta lo reportado en los otros reportes finalizados (o reabiertos). */
+  function otrosReportes(){
+    if(typeof draft==='undefined'||!draft)return [];
+    const lista=typeof loadRecords==='function'?(loadRecords()||[]):[];
+    return lista.filter(r=>r&&r.id!==draft.id&&!r.eliminado&&!r.eliminadoEn&&['FINALIZADO','REABIERTO'].includes(r.estadoRegistro)&&mismaLineaYFecha(r));
+  }
+  /** Lo que los otros reportes del turno ya tienen de este producto: {efectiva, programada, paletas, ids:Set}. */
+  function yaReportado(q){
+    const r={efectiva:0,programada:0,paletas:0,ids:new Set(),hay:false};
+    otrosReportes().forEach(x=>(Array.isArray(x.cuadros)&&x.cuadros.length?x.cuadros:[x]).forEach(c=>{
+      if(!c||!c.marca||!mismoProducto(c,q))return;
+      r.hay=true;r.efectiva+=num(c.produccion&&c.produccion.efectiva);r.programada+=num(c.produccion&&c.produccion.programada);
+      r.paletas+=num(c.autoPaletas?c.autoPaletas.paletas:c.produccion&&c.produccion.paletas);
+      (c.autoPaletas&&c.autoPaletas.ids||[]).forEach(id=>r.ids.add(id));
+    }));
+    return r;
+  }
+  /** Ids de paradas de Avance que ya están en otro reporte del turno. */
+  function paradasEnOtros(){
+    const ids=new Set();
+    otrosReportes().forEach(x=>{
+      Object.keys(x.asignacionParadasAvance||{}).forEach(k=>{const v=x.asignacionParadasAvance[k];if(v!==null&&v!==undefined&&v!==SIN_ASIGNAR)ids.add(k);});
+      (Array.isArray(x.cuadros)?x.cuadros:[x]).forEach(c=>[...(c&&c.paradasProgramadas||[]),...(c&&c.paradasNoProgramadas||[])].forEach(f=>{if(f&&f.origen==='AVANCE'&&f.origenId)ids.add(f.origenId);}));
+    });
+    return ids;
+  }
+
   const activo=()=>typeof draft!=='undefined'&&draft&&draft.autollenadoV1===true&&
     !(typeof reporteEstaBloqueado==='function'&&reporteEstaBloqueado());
 
@@ -61,11 +91,20 @@
     const turnos=grupo(draft.turno)==='NOCHE'?['NOCHE']:['DÍA','INTERMEDIO'];
     try{
       const r=resumenProgramacionCombinacionTurnos(draft.linea,draft.fecha,turnos,q.marca,q.presentacion);
-      return Math.round(num(r&&r.cantidadProgramada));
+      const ya=yaReportado(q);
+      return Math.max(0,Math.round(num(r&&r.cantidadProgramada)-ya.programada));
     }catch(_){return 0;}
   }
 
   function paletasDe(q){
+    const T=paletasDelTurno(q),ya=yaReportado(q);
+    if(!ya.hay)return T;
+    const total=Math.max(0,Math.round(T.total-ya.efectiva));
+    if(!(total>0))return {ids:[],total:0,paletas:0};
+    const ids=T.ids.filter(id=>!ya.ids.has(id));
+    return {ids:ids.length?ids:T.ids,total,paletas:Math.max(0,Math.round((T.paletas-ya.paletas)*100)/100)};
+  }
+  function paletasDelTurno(q){
     const lista=typeof loadPaletas==='function'?(loadPaletas()||[]):[];
     const ids=[];let suma=0;
     lista.forEach(p=>{
@@ -107,8 +146,8 @@
 
   function paradasAvance(){
     const lista=typeof paradasOperativasActuales==='function'?(paradasOperativasActuales()||[]):[];
-    const turno=canonAvance(draft.turno);
-    return lista.filter(p=>p&&!p.eliminada&&p.linea===draft.linea&&p.fecha===draft.fecha&&canonAvance(p.turno)===turno&&num(p.minutos)>0);
+    const turno=canonAvance(draft.turno),otros=paradasEnOtros();
+    return lista.filter(p=>p&&!p.eliminada&&p.linea===draft.linea&&p.fecha===draft.fecha&&canonAvance(p.turno)===turno&&num(p.minutos)>0&&!otros.has(p.id));
   }
 
   function cuadrosConProducto(){
@@ -170,7 +209,8 @@
   /* Llena el cuadro i. Devuelve true si algo cambió. forzar = también cuadros finalizados. */
   function llenarCuadro(i,forzar,campo){
     const q=normalizarCuadros(draft)[i];
-    if(!q||!q.marca||!q.presentacion)return false;
+    if(!q)return false;
+    if(!q.marca||!q.presentacion)return q.estadoCuadro==='FINALIZADO'?false:limpiarAutomatico(i);
     if(q.estadoCuadro==='FINALIZADO'&&!forzar)return false;
     let cambio=false;
 
@@ -241,6 +281,28 @@
     return cambio;
   }
 
+  /* Cuadro al que se le quitó la marca (01/12/2026): lo que puso el llenado automático (UND de Paletas, programada, paradas de Avance,
+     horas y la presentación puesta sola) se quita; lo escrito a mano queda. Antes quedaba con 25,740 UND y pedía «marca» para finalizar. */
+  function limpiarAutomatico(i,obj){
+    const w=obj||normalizarCuadros(draft)[i];if(!w)return false;   // obj: el cuadro ya en mano (no se vuelve a normalizar)
+    let cambio=false;w.produccion=w.produccion||{};
+    if(w.autoPaletas){if(num(w.produccion.paletas)===num(w.autoPaletas.paletas))w.produccion.paletas=0;w.produccion.efectiva=0;delete w.autoPaletas;cambio=true;}
+    if(w.autoPaletasDisponible!==undefined){delete w.autoPaletasDisponible;cambio=true;}
+    if(w.autoProgramada){w.produccion.programada=0;delete w.autoProgramada;cambio=true;}
+    if(w.autoProgramadaDisponible!==undefined){delete w.autoProgramadaDisponible;cambio=true;}
+    const autoP=[...(w.paradasProgramadas||[]),...(w.paradasNoProgramadas||[])].some(r=>r&&r.auto);
+    if(autoP||w.autoParadasSig!==undefined){
+      const bloqueVacio=esNP=>({id:generarIdParadaProduccion(),descripcion:'',tiempoMin:0,...(esNP?{causa:''}:{})});
+      w.paradasProgramadas=(w.paradasProgramadas||[]).filter(r=>r&&!r.auto);w.paradasNoProgramadas=(w.paradasNoProgramadas||[]).filter(r=>r&&!r.auto);
+      if(!w.paradasProgramadas.length)w.paradasProgramadas.push(bloqueVacio(false));
+      if(!w.paradasNoProgramadas.length)w.paradasNoProgramadas.push(bloqueVacio(true));
+      delete w.autoParadasSig;cambio=true;
+    }
+    if(w.autoHoras){if(w.horaInicio&&w.horaInicio===w.autoHoras.inicio)w.horaInicio='';if(w.horaFin&&w.horaFin===w.autoHoras.fin)w.horaFin='';delete w.autoHoras;cambio=true;}
+    if(w.autoMarca&&!w.marca){if(w.presentacion){w.presentacion='';w.ratioNominal=0;}delete w.autoMarca;cambio=true;}
+    return cambio;
+  }
+
   /* Llena todos los cuadros abiertos. */
   function autollenarRegistro(opts){
     const o=opts||{};
@@ -254,7 +316,7 @@
     return cambio;
   }
   window.autollenarRegistro=autollenarRegistro;
-  window.__autollenadoInternos={programadoDe,paradasBoton,paradasAvance,itemsLinea,paradasDeseadas,paletasDe,cuadroDeAvance,cuadrosConProducto,SIN_ASIGNAR};
+  window.__autollenadoInternos={yaReportado,otrosReportes,paradasEnOtros,limpiarAutomatico,programadoDe,paradasBoton,paradasAvance,itemsLinea,paradasDeseadas,paletasDe,cuadroDeAvance,cuadrosConProducto,SIN_ASIGNAR};
 
   /* ---------- enlaces "Editar en origen" ---------- */
   function editarEnOrigen(origen,i){

@@ -141,6 +141,17 @@
     return items;
   }
 
+  /** Algo escrito a mano en el cuadro (no lo puso el llenado automático). */
+  function tieneDatosManuales(q){
+    const p=q.produccion||{};
+    if(num(p.sopladas)>0||num(p.calidad)>0)return true;
+    if(num(p.efectiva)>0&&!q.autoPaletas)return true;
+    if((q.mermas||[]).some(m=>m&&m.ingresada&&(num(m.unidades)>0||num(m.peso)>0)))return true;
+    if([...(q.paradasProgramadas||[]),...(q.paradasNoProgramadas||[])].some(r=>r&&!r.auto&&num(r.tiempoMin)>0))return true;
+    const b=q.insumosBebida||{};if(String(b.co2Kg??'').trim()!==''||String(b.concentradoUnd??'').trim()!=='')return true;
+    return false;
+  }
+
   /* ---------- aplicar al registro abierto ---------- */
   /* Globales de otros archivos (algunas son let/const: no están en window) se leen por su nombre. */
   const draftActual=()=>typeof draft!=='undefined'?draft:null;
@@ -154,8 +165,18 @@
     const progs=typeof loadProgramaciones==='function'?loadProgramaciones():[];
     const productos=productosDelTurno(d,progs);
     const cs=typeof normalizarCuadros==='function'?normalizarCuadros(d):d.cuadros;
+    // 0) (01/12/2026) producto que ya está en OTRO reporte finalizado del mismo turno y no tiene producción nueva: no se agrega solo,
+    //    y si el llenado lo puso antes sin que nadie escribiera nada, se quita (antes se volvía a poner en otra pestaña al borrarlo).
+    const I=raiz.__autollenadoInternos;
+    const cubierto=p=>!!(I&&I.yaReportado&&I.paletasDe&&I.yaReportado(p).hay&&!(num(I.paletasDe(p).total)>0));
+    cs.forEach((q,i)=>{
+      if(!q||!q.autoMarca||!q.marca||q.estadoCuadro==='FINALIZADO'||!cubierto(q)||tieneDatosManuales(q))return;
+      q.marca='';q.presentacion='';q.ratioNominal=0;cambio=true;
+      if(I.limpiarAutomatico)I.limpiarAutomatico(i,q);
+      if(typeof actualizarCuadro==='function')actualizarCuadro(i);
+    });
     // 1) marcas iniciadas sin pestaña
-    marcasPorAgregar(d,productos).forEach(({i,producto})=>{
+    marcasPorAgregar(d,productos.filter(p=>!cubierto(p))).forEach(({i,producto})=>{
       const q=cs[i];if(!q)return;
       if(typeof ponerProductoEnCuadro==='function')ponerProductoEnCuadro(q,producto);
       else{q.marca=producto.marca;q.presentacion=producto.presentacion;q.marcaPorDefecto=false;}
