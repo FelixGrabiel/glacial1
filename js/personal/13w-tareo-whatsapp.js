@@ -7,7 +7,7 @@
    por cada uno nuevo (o vuelto a finalizar), le pide la imagen y la envía al grupo «Equipo Glacial producción».
 
    · finalizados(desdeMs, area) → [{id, fecha, turno, area, finalizadoEn, finalizadoPor, personas, asistieron, faltas, descansos, pendientes}]   (puro: se prueba con node)
-   · imagen(id) → {nombre, dataUrl, pie}   la misma imagen del botón «PNG» del Tareo (exportarTareoPNG), más un pie de foto con los totales.
+   · imagen(id) → {imagenes:[{nombre, dataUrl, titulo}], pie}   las mismas imágenes de «Imagen para WhatsApp» del Tareo (una por sección de personal y página), más un pie de foto con los totales.
    El bot solo LEE: no cambia nada del tareo.
    ============================================================= */
 (function(raiz){
@@ -41,14 +41,20 @@
   function imagen(id){
     const t=(typeof obtenerTareos==='function'?obtenerTareos():[]).find(x=>String(x.id)===String(id));
     if(!t)throw new Error('No encontré el tareo '+id);
-    if(typeof exportarTareoPNG!=='function')throw new Error('El tareo no está cargado en la página.');
-    const r=exportarTareoPNG(t.id,true);
-    if(!r||!r.dataUrl)throw new Error('No se pudo generar la imagen del tareo.');
+    // La «Imagen para WhatsApp» del Tareo (38-tareo-rrhh-exportacion.js › tareoGenerarImagenesRRHH): una imagen por sección de personal (y por página).
+    // Se usa el generador directo, sin el aviso de permisos de la pantalla (el bot solo lee; un alert() congelaría su página).
+    if(typeof tareoGenerarImagenesRRHH!=='function')throw new Error('El tareo no está cargado en la página.');
+    const area=typeof tareoAreaDe==='function'?tareoAreaDe(t):'Producción';
+    const cfg={fecha:t.fecha,turno:typeof normalizarTurno==='function'?normalizarTurno(t.turno):t.turno,area,titulo:area==='Producción'?'Tareo de producción':'Tareo de mantenimiento'};
+    const g=tareoGenerarImagenesRRHH(cfg);
+    if(!g||!(g.items||[]).length)throw new Error('No hay personal para generar la imagen del tareo.');
+    const base='Tareo_'+String(area).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9]/g,'_')+'_'+cfg.fecha+'_'+String(cfg.turno).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9]/g,'');
+    const imagenes=g.items.map(it=>({nombre:base+'_'+it.seccion+(it.paginas>1?'_p'+it.pagina:'')+'.png',dataUrl:it.url,titulo:it.titulo+(it.paginas>1?' · página '+it.pagina+' de '+it.paginas:'')}));
     const s=resumenDe(t),f=String(t.fecha||'').split('-');
     const pie='📋 *Tareo '+(typeof tareoAreaDe==='function'?tareoAreaDe(t):'')+' · '+(f.length===3?f[2]+'/'+f[1]+'/'+f[0]:t.fecha)+' · Turno '+t.turno+'*\n'+
       'Asistieron '+num(s.asistieron)+' · Faltas '+num(s.faltas)+' · Descansos '+num(s.descansos)+(num(s.otros)?' · Otros '+num(s.otros):'')+(num(s.pendientes)?' · Sin registrar '+num(s.pendientes):'')+
       (t.finalizadoPor?'\nFinalizado por '+t.finalizadoPor:'');
-    return {nombre:r.nombre,dataUrl:r.dataUrl,pie};
+    return {imagenes,pie};
   }
 
   const API={seleccionar,finalizados,imagen};
