@@ -62,4 +62,19 @@ else{
   ok(sin>=4,'prueba 21: la hoja de la línea sin producción muestra «Sin registros» en sus secciones');
   ok(wb.getWorksheet('PET1').views[0].state==='frozen'&&wb.getWorksheet('PET1').views[0].showGridLines===false&&wb.getWorksheet('PET1').pageSetup.orientation==='landscape','paneles fijos, sin cuadrícula y horizontal');
 }
+/* 01/12/2026: el Excel trae solo el turno elegido en el Asistente (Mañana + Intermedio o Noche), no los dos juntos. */
+{
+  const tN=tareos.concat([{fecha:F,turno:'NOCHE',area:'Producción',personal:[per('77','PET2')]}]);
+  const base={fecha:F,programaciones:progs,records,produccionAlCorte:()=>({encontrada:false}),mermas,conciliaciones,movimientos,factores,insumos,tareos:tN};
+  const dia=G.modelo(Object.assign({bloque:'DIA'},base)),noche=G.modelo(Object.assign({bloque:'NOCHE'},base)),todo=G.modelo(base);
+  const cod=(mm,c)=>mm.lineas.find(x=>x.codigo===c);
+  ok(cod(todo,'PET2').cuadros.length===1&&cod(dia,'PET2').cuadros.length===0&&cod(noche,'PET2').cuadros.length===1,'turno Día: no trae la producción de Noche de PET2; turno Noche sí (sin turno, como antes: los dos)');
+  ok(cod(dia,'PET1').cuadros.length===1&&cod(noche,'PET1').cuadros.length===0&&cod(noche,'B7L').cuadros.length===0,'turno Noche: no trae PET1 ni B7L de Día');
+  ok(!cod(dia,'PET2').personal.length&&cod(noche,'PET2').personal.length===1&&!cod(noche,'PET1').personal.length&&cod(dia,'PET1').personal.length===1,'personal: cada turno solo con su Tareo');
+  ok(cod(noche,'PET1').mermas.length===0&&cod(dia,'PET1').mermas.length===cod(todo,'PET1').mermas.length,'mermas: las de Día no salen en el de Noche');
+  ok(dia.turnoTexto==='Mañana + Intermedio'&&noche.turnoTexto==='Noche'&&todo.turnoTexto==='','el modelo dice de qué turno es');
+  ok(G.nombreArchivo(F,null,'DIA')==='GLACIAL_Reporte_General_'+F+'_Dia.xlsx'&&G.nombreArchivo(F,['PET2'],'NOCHE')==='GLACIAL_Resumen_PET2_'+F+'_Noche.xlsx','el nombre del archivo lleva el turno');
+  const pan=leer('js/asistente/83-asistente-reportes-pantalla.js');
+  ok(/exportar\(u\.AP\.fecha,\{lineas,bloque:u\.AP\.bloque\}\)/.test(pan)&&(pan.match(/bloque:PV\.bloque/g)||[]).length>=4,'la pantalla pasa el turno elegido a «Previsualizar» y «Descargar Excel»');
+}
 console.log(fallas?fallas+' fallas':'todo correcto');process.exit(fallas?1:0);

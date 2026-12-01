@@ -30,7 +30,10 @@
     const lineasCod=N.LINEAS.map(l=>l.codigo);
     const insumoDe=c=>(f.insumos||[]).find(i=>i.codigo===c)||{codigo:c,nombre:c==='PRODUCTO'?'Producto terminado':c,unidad:''};
     const cuadrosDia=[];
-    ['DIA','NOCHE'].forEach(b=>N.cuadrosDelBloque({fecha:f.fecha,bloque:b,lineas:lineasCod,programaciones:f.programaciones,records:f.records,
+    // f.bloque (01/12/2026): 'DIA' (Mañana + Intermedio) o 'NOCHE' → el Excel trae solo ese turno; sin él, los dos (como antes).
+    const BLQ=f.bloque?[N.bloqueDe(f.bloque)]:['DIA','NOCHE'];
+    const enBloque=b=>BLQ.includes(N.bloqueDe(b));
+    BLQ.forEach(b=>N.cuadrosDelBloque({fecha:f.fecha,bloque:b,lineas:lineasCod,programaciones:f.programaciones,records:f.records,
       produccionAlCorte:f.produccionAlCorte,unidadesPorPaleta:f.unidadesPorPaleta}).forEach(c=>cuadrosDia.push(c)));
     const observaciones=[];
     // f.lineas: códigos de las líneas a incluir (Resumen por línea); sin él, todas (Resumen general).
@@ -49,7 +52,7 @@
       cs.forEach(c=>{if(!c.reporte)return;
         c.reporte.paradasProgramadas.forEach(p=>paradas.push({cuadro:c.codigoDia,tipo:'Programada',equipo:p.equipo||'Línea',minutos:num(p.minutos),motivo:p.descripcion}));
         c.reporte.paradasNoProgramadas.forEach(p=>paradas.push({cuadro:c.codigoDia,tipo:'No programada',equipo:p.equipo||'—',minutos:num(p.minutos),motivo:p.descripcion||p.causa}));});
-      ['DIA','NOCHE'].forEach(b=>{
+      BLQ.forEach(b=>{
         const delBloque=cs.filter(c=>c.bloque===b);
         if(delBloque.some(c=>c.reporte)||typeof f.paradasAvance!=='function')return;
         let av=[];try{av=f.paradasAvance(L.codigo,f.fecha,b)||[];}catch(_){av=[];}
@@ -59,7 +62,7 @@
         av.forEach(p=>paradas.push({cuadro:destino,tipo:p.tipo==='PROGRAMADA'?'Programada':'No programada',equipo:p.equipo||'—',minutos:num(p.minutos),motivo:p.motivo||''}));
       });
       paradas.forEach((p,i)=>{p.evento='P'+String(i+1).padStart(2,'0');});
-      const mermas=(f.mermas||[]).filter(m=>m&&m.linea===L.codigo&&m.fecha===f.fecha&&m.estado!=='RECHAZADA').map((m,i)=>({evento:'M'+String(i+1).padStart(2,'0'),
+      const mermas=(f.mermas||[]).filter(m=>m&&m.linea===L.codigo&&m.fecha===f.fecha&&m.estado!=='RECHAZADA'&&(!f.bloque||(b=>!b||enBloque(b))(m.bloque||String(m.cuadro||'').split('|')[1]||''))).map((m,i)=>({evento:'M'+String(i+1).padStart(2,'0'),
         cuadro:codigoDe(m.cuadro)||'Sin cuadro',material:insumoDe(m.insumo).nombre,unidad:m.unidad,cantidad:num(m.cantidad),validacion:m.estado==='VALIDADA'?'Validada':'Pendiente',causa:m.causa,categoria:m.categoria,
         id:m.id,version:num(m.version),estadoRaw:m.estado,insumoCodigo:m.insumo,claveCuadro:m.cuadro,etapa:m.etapa||'',lote:m.lote||'',observaciones:m.observaciones||'',bloque:m.bloque,linea:m.linea,fecha:m.fecha}));
       mermas.filter(m=>m.cuadro==='Sin cuadro').forEach(m=>observaciones.push({nivel:'atencion',texto:`${L.nombre}: la merma ${m.evento} no corresponde a un cuadro del día.`}));
@@ -85,7 +88,7 @@
       });
       // Personal: Tareo de Producción del día con la línea del trabajador; sin línea → Resumen (apoyo / sin asignar).
       const personal=[];
-      (f.tareos||[]).filter(t=>t&&t.fecha===f.fecha&&String(t.area||'Producción')!=='Mantenimiento').forEach(t=>{
+      (f.tareos||[]).filter(t=>t&&t.fecha===f.fecha&&String(t.area||'Producción')!=='Mantenimiento'&&enBloque(t.turno)).forEach(t=>{
         const b=N.bloqueDe(t.turno);
         (t.personal||[]).forEach(p=>{if(N.codigoLinea(p.linea)!==L.codigo)return;personal.push(filaPersonal(p,b));});
       });
@@ -98,14 +101,14 @@
         supervisor:[...new Set(cuadros.map(c=>c.supervisor).filter(Boolean))].join(', ')};
     });
     const apoyo=[];
-    (f.tareos||[]).filter(t=>t&&t.fecha===f.fecha&&String(t.area||'Producción')!=='Mantenimiento').forEach(t=>{
+    (f.tareos||[]).filter(t=>t&&t.fecha===f.fecha&&String(t.area||'Producción')!=='Mantenimiento'&&enBloque(t.turno)).forEach(t=>{
       (t.personal||[]).forEach(p=>{if(!N.codigoLinea(p.linea))apoyo.push({...filaPersonal(p,N.bloqueDe(t.turno)),asignacion:String(p.linea||'').trim()?'Apoyo compartido':'Sin asignar'});});
     });
     // Una persona en varias filas (por ejemplo Día e Intermedio) se lista una vez por línea (no se duplica).
     lineas.forEach(l=>{l.personal=dedup(l.personal);});
     if(f.simulado)observaciones.push({nivel:'info',texto:'Factores, identidades y cantidades de este archivo son simulados.'});
     lineas.forEach(l=>l.insumos.filter(i=>i.conTransferencias).slice(0,1).forEach(()=>observaciones.push({nivel:'info',texto:`${l.nombre}: «Entregado» incluye transferencias netas entre líneas.`})));
-    return {fecha:f.fecha,simulado:!!f.simulado,lineas,apoyo:dedup(apoyo),observaciones};
+    return {fecha:f.fecha,bloque:f.bloque?N.bloqueDe(f.bloque):'',turnoTexto:f.bloque?BLOQUE_TXT[N.bloqueDe(f.bloque)]:'',simulado:!!f.simulado,lineas,apoyo:dedup(apoyo),observaciones};
   }
   function filaPersonal(p,bloque){
     return {codigo:String(p.trabajadorId||p.dni||p.codigo||'').trim()||'—',nombre:String(p.nombre||p.trabajador||'').trim(),puesto:String(p.cargo||p.puesto||'').trim(),
@@ -192,7 +195,7 @@
     const NC=17;
     [10,15,13,14,14,13,12,12,11,13,12,12,12,11,11,15,18].forEach((w,i)=>{ws.getColumn(i+1).width=w;});
     const marcas=[...new Set(l.cuadros.map(c=>c.marca+' '+c.presentacion))];
-    encabezado(ws,NC,'GLACIAL · Línea '+l.nombre,`Fecha operativa ${fechaTxt(m.fecha)}  ·  Cierre general de Producción`,
+    encabezado(ws,NC,'GLACIAL · Línea '+l.nombre,`Fecha operativa ${fechaTxt(m.fecha)}${m.turnoTexto?"  ·  Turno "+m.turnoTexto:""}  ·  Cierre general de Producción`,
       `Unidad: ${l.unidad}   ·   Bloque: ${l.bloques}   ·   ${marcas.length} marca${marcas.length===1?'':'s'}${marcas.length?': '+marcas.join(', '):''}${l.motivo?'   ·   '+l.motivo:''}`,m.simulado,{texto:'← Resumen general',destino:"#'Resumen general'!A1"});
     seccion(ws,6,NC,'RESUMEN DE LA LÍNEA '+l.nombre);
     // Posiciones (se calculan antes para que las tarjetas apunten a los totales).
@@ -345,7 +348,7 @@
     const NC=14;
     [14,20,16,11,18,13,12,13,12,12,14,14,22,20].forEach((w,i)=>{ws.getColumn(i+1).width=w;});
     const turnos=m.lineas.filter(l=>l.cuadros.length).reduce((acc,l)=>{(acc[l.bloques]=acc[l.bloques]||[]).push(l.nombre);return acc;},{});
-    encabezado(ws,NC,'GLACIAL · Resumen general de Producción',`Fecha operativa ${fechaTxt(m.fecha)}  ·  Cierre general de Producción`,
+    encabezado(ws,NC,'GLACIAL · Resumen general de Producción',`Fecha operativa ${fechaTxt(m.fecha)}${m.turnoTexto?"  ·  Turno "+m.turnoTexto:""}  ·  Cierre general de Producción`,
       'Turnos:  '+(Object.keys(turnos).map(k=>`${k} → ${turnos[k].join(' · ')}`).join('     |     ')||'sin producción registrada'),m.simulado,null);
     seccion(ws,6,NC,'RESUMEN DEL CIERRE');
     const L=m.lineas;
@@ -518,7 +521,7 @@
     let factores=D.cache.factores,insumos=D.cache.insumos;
     if(!D.cache.listo.factores){const [a,b]=await Promise.all([db.collection('apFactores').get(),db.collection('apInsumos').get()]);factores=a.docs.map(d=>d.data());insumos=b.docs.map(d=>d.data());}
     const I=global.glacialIncidencias;
-    return modelo({fecha,lineas:opc&&opc.lineas,programaciones:typeof loadProgramaciones==='function'?loadProgramaciones():[],records:typeof loadRecordsOficiales==='function'?loadRecordsOficiales():(typeof loadRecords==='function'?loadRecords():[]),
+    return modelo({fecha,lineas:opc&&opc.lineas,bloque:opc&&opc.bloque,programaciones:typeof loadProgramaciones==='function'?loadProgramaciones():[],records:typeof loadRecordsOficiales==='function'?loadRecordsOficiales():(typeof loadRecords==='function'?loadRecords():[]),
       produccionAlCorte:global.glacialProduccionPaletasAlCorte,unidadesPorPaleta:typeof obtenerUnidadesPorPalet==='function'?obtenerUnidadesPorPalet:null,
       mermas:extra.mermas,conciliaciones:extra.conciliaciones,movimientos:D.cache.movimientos.concat(extra.movimientos.filter(x=>!D.cache.movimientos.some(y=>y.opId===x.opId))),
       factores,insumos,tareos:typeof obtenerTareos==='function'?obtenerTareos():[],
@@ -526,17 +529,18 @@
         return (t&&t.paradasClasificadas||[]).filter(p=>p.minutos>0).map(p=>({tipo:p.clasif==='PROGRAMADA'?'PROGRAMADA':'NO_PROGRAMADA',minutos:Math.round(p.minutos),motivo:p.motivo,equipo:p.equipo}));},
       etiquetaBloque:(linea,f,b)=>{const H=global.glacialHorarios;if(!H||typeof H.resolver!=='function')return '';const r=H.resolver(linea,f,b==='NOCHE'?'NOCHE':'DÍA');
         return r&&r.origen==='REGLA'?`${r.etiqueta} ${r.horario}`:'';},
-      motivoSinProduccion:(linea,f)=>{if(!I||typeof I.doc!=='function')return '';const d=I.doc(f,'DIA',linea)||I.doc(f,'NOCHE',linea);return d&&d.motivo?'Sin producción: '+d.motivo+(d.descripcion?' ('+d.descripcion+')':''):'';}});
+      motivoSinProduccion:(linea,f)=>{if(!I||typeof I.doc!=='function')return '';const b=opc&&opc.bloque?N.bloqueDe(opc.bloque):'';const d=b?I.doc(f,b,linea):(I.doc(f,'DIA',linea)||I.doc(f,'NOCHE',linea));return d&&d.motivo?'Sin producción: '+d.motivo+(d.descripcion?' ('+d.descripcion+')':''):'';}});
   }
   /* Nombre del archivo: general (todas las líneas) o por línea. */
-  const nombreArchivo=(fecha,lineas)=>lineas&&lineas.length?`GLACIAL_Resumen_${lineas.map(l=>HOJA[l]||l).join('-').replace(/\s+/g,'')}_${fecha}.xlsx`:`GLACIAL_Reporte_General_${fecha}.xlsx`;
+  const nombreArchivo=(fecha,lineas,bloque)=>{const t=bloque?(N.bloqueDe(bloque)==='NOCHE'?'_Noche':'_Dia'):'';
+    return lineas&&lineas.length?`GLACIAL_Resumen_${lineas.map(l=>HOJA[l]||l).join('-').replace(/\s+/g,'')}_${fecha}${t}.xlsx`:`GLACIAL_Reporte_General_${fecha}${t}.xlsx`;};
   /* exportar(fecha, {lineas}) vuelve a leer los datos vivos, así que sale con las correcciones hechas en la previsualización. */
   async function exportar(fecha,opc){
     if(global.glacialVista&&global.glacialVista.activo&&global.glacialVista.activo()&&typeof tienePermiso==='function'&&!tienePermiso('exportarExcel'))throw new Error('El modo visualización no permite exportar.');
     const m=await modeloDeFecha(fecha,opc);
     const ExcelJS=await asegurarExcelJS();
     const wb=escribir(ExcelJS,m,{graficos:await graficos(m)});
-    const nombre=nombreArchivo(fecha,opc&&opc.lineas);
+    const nombre=nombreArchivo(fecha,opc&&opc.lineas,opc&&opc.bloque);
     if(global.glacialVistaExcel&&global.glacialVistaExcel.conCorrecciones)await global.glacialVistaExcel.conCorrecciones(wb,nombre);      // correcciones guardadas (glacial_71)
     const buf=await wb.xlsx.writeBuffer();
     const blob=new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
