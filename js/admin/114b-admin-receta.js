@@ -82,7 +82,29 @@
   /** Mañana (Lima) en AAAA-MM-DD. */
   // Aritmética de calendario sin zona horaria (como GlacialFecha.sumarDias): nunca toISOString sobre fechas de negocio.
   const manana=h=>{const [y,m,d]=String(h).split('-').map(Number);const t=new Date(Date.UTC(y,m-1,d+1));const p=n=>String(n).padStart(2,'0');return t.getUTCFullYear()+'-'+p(t.getUTCMonth()+1)+'-'+p(t.getUTCDate());};
-  const NUCLEO={presentaciones,nombrePres,tamano,receta,modoEdicion,valorDe,variacion,factorNuevo,plan,manana,normP};
+  /* ---------- «Por insumo» (01/12/2026): un insumo en todas las presentaciones de la línea ----------
+     Ej.: PET2 › Etiqueta RF 625 → las 8 presentaciones de 625 ml que la usan, cada una con su valor, y se cambian de una vez. */
+  /** Insumos que la línea usa hoy (con algún factor vigente), sin repetir. */
+  function insumosDeLinea(factores,linea,fecha){return [...new Set((factores||[]).filter(f=>f&&f.linea===linea&&vigenteEn(f,fecha)).map(f=>f.insumo))];}
+  /** Una fila por presentación (y marca) que usa el insumo: {pres, marca, factor, modo, alcance}. */
+  function filasInsumo(factores,linea,ins,fecha){
+    const out=[];
+    presentaciones(factores,linea).forEach(p=>receta(factores,linea,p,fecha).filter(r=>r.insumo===ins).forEach(r=>out.push(Object.assign({pres:p},r))));
+    return out;
+  }
+  /** Plan de guardado del modo «Por insumo»: cada cambio va a SU presentación. Si su valor de hoy es el general («*»), se crea uno propio. */
+  function planInsumo(factores,linea,fecha,cambios,desde){
+    const ops=[],errores=[];
+    (cambios||[]).forEach(c=>{
+      const f=c.factor,v=num(c.valor);
+      if(!(v>0)){errores.push('Valor no válido para '+c.nombre+'.');return;}
+      if(String(desde)<=String(f.vigenteDesde)){errores.push(c.nombre+': «Rige desde» debe ser posterior al '+f.vigenteDesde+'.');return;}
+      if(f.presentacion==='*'||!f.presentacion)ops.push({anteriorId:null,nuevo:factorNuevo(f,c.modo,v,desde,c.pres),de:f,pres:c.pres});
+      else ops.push({anteriorId:f.id,nuevo:factorNuevo(f,c.modo,v,desde),de:f,pres:c.pres});
+    });
+    return {ops,errores:[...new Set(errores)]};
+  }
+  const NUCLEO={presentaciones,nombrePres,tamano,receta,modoEdicion,valorDe,variacion,factorNuevo,plan,manana,normP,insumosDeLinea,filasInsumo,planInsumo};
   if(typeof module!=='undefined'&&module.exports){module.exports=NUCLEO;}
   if(typeof window==='undefined'||!window.document){global.glacialAdminRecetaNucleo=NUCLEO;return;}
 
@@ -92,7 +114,7 @@
   const esc=v=>String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const fmt=(n,d)=>{const x=Number(n);return Number.isFinite(x)?x.toLocaleString('es-PE',{maximumFractionDigits:d===undefined?3:d}):'—';};
   const hoy=()=>{try{return U().hoyLima();}catch(_){try{return GlacialFecha.fechaOperativa();}catch(__){return '';}}};
-  const R={linea:'PET1',pres:'',cambios:{},modal:null,guardando:false,msg:null};
+  const R={linea:'PET1',pres:'',cambios:{},modal:null,guardando:false,msg:null,modo:'pres',ins:'',cambiosI:{}};   // modo: 'pres' (por presentación) | 'insumo'
   // Se muestra en Administración › Mermas y consumos y en Asistente de Producción › «Receta por línea» (pedido del dueño 30/11/2026): repinta la pantalla donde está.
   const repintar=()=>{try{if(typeof state!=='undefined'&&state.currentTab==='asistente'&&W.glacialAsistentePantalla){W.glacialAsistentePantalla.pintar();return;}U().pintar();}catch(_){/* informativo */}};
   const FACT=()=>((AD()&&AD().cache.factores)||[]);
@@ -147,13 +169,41 @@
       <div class="rc-v">${pre}<input inputmode="decimal" value="${esc(val)}" aria-label="${esc(ins.nombre)}" data-rc-k="${esc(k)}" ${dis}><small>${esc(unidadTxt)}</small></div>
       <div class="rc-det" data-rc-det="${esc(k)}">${det}</div></div>`;
   }
+  /* ---------- modo «Por insumo» ---------- */
+  const claveI=r=>r.pres+'|'+r.marca+'|'+r.factor.id;
+  function insActual(){
+    const lista=insumosDeLinea(FACT(),R.linea,hoy()).map(insumo).sort((a,b)=>String(a.nombre).localeCompare(String(b.nombre),'es'));
+    if(!lista.some(i=>i.codigo===R.ins)){const et=lista.find(i=>/etiq/i.test(i.codigo+' '+i.nombre));R.ins=(et||lista[0]||{}).codigo||'';}
+    return lista;
+  }
+  function filasI(){return filasInsumo(FACT(),R.linea,R.ins,hoy());}
+  function htmlInsumo(){
+    const lista=insActual(),fs=filasI(),ins=insumo(R.ins),n=Object.keys(R.cambiosI).length,dis=puedeEditar()?'':'disabled';
+    const filaI=r=>{const k=claveI(r),c=R.cambiosI[k],val=c?c.valor:String(valorDe(r.factor,r.modo)),p=c?variacion(r.factor,r.modo,num(c.valor)):null;
+      const unidadTxt=r.modo==='cada'?'und':String(ins.unidad||'').toLowerCase()+' por '+(r.base==='PALETA'?'paleta':Number(r.factor.cantidadBase)>1?fmt(r.factor.cantidadBase,0)+' und':'und');
+      return `<div class="rc-fila ${c?'cambio':''}"><div><span class="rc-n">${esc(nombrePres(r.pres))}</span>${r.alcance==='PRESENTACION'?'':'<span class="rc-tag">valor general</span>'}${r.marca&&r.marca!=='*'?`<span class="rc-tag">marca ${esc(r.marca)}</span>`:''}</div>
+        <div class="rc-v">${r.modo==='cada'?`<small>1 ${esc(ins.unidad||'')} cada</small>`:''}<input inputmode="decimal" value="${esc(val)}" aria-label="${esc(nombrePres(r.pres))}" data-rc-ki="${esc(k)}" ${dis}><small>${esc(unidadTxt)}</small></div>
+        <div class="rc-det" data-rc-deti="${esc(k)}">${c?`Antes ${fmt(valorDe(r.factor,r.modo))} · <b class="${p>0?'up':'dn'}">${p===null?'—':(p>0?'+':'')+fmt(p,1)+' %'}</b>`:`Vigente desde ${esc(r.factor.vigenteDesde)}`}</div></div>`;};
+    return `<div class="rc-sel"><select data-rc-ins aria-label="Insumo">${lista.map(i=>`<option value="${esc(i.codigo)}" ${i.codigo===R.ins?'selected':''}>${esc(i.nombre)}</option>`).join('')}</select></div>
+      <div class="rc-card"><h3>${esc(ins.nombre)} en ${esc(R.linea)}</h3><p class="rc-sub">${fs.length} ${fs.length===1?'presentación lo usa':'presentaciones lo usan'} · cambia una, varias o todas y guarda una sola vez</p>
+        ${puedeEditar()&&fs.length>1?`<div class="rc-fila"><div><span class="rc-n">Poner el mismo valor en todas</span></div><div class="rc-v"><input inputmode="decimal" data-rc-todas placeholder="valor" aria-label="Valor para todas"><button type="button" class="adm-b" data-rc-todas-ok="1">Aplicar</button></div></div>`:''}
+        ${fs.map(filaI).join('')||'<p class="rc-sub">Ninguna presentación usa este insumo.</p>'}</div>
+      <div class="rc-barra" id="rc-barra" ${n?'':'hidden'}><p id="rc-cuenta">${n} ${n===1?'cambio':'cambios'} sin guardar · se guardan juntos con una fecha y un motivo</p>
+        <div class="rc-bot"><button type="button" data-rc-descartar="1">Descartar</button><button type="button" class="p" data-rc-revisar="1">Revisar y guardar (${n})</button></div></div>
+      ${R.modal?modalHtml():''}`;
+  }
+  const modoHtml=()=>`<div class="rc-chips" role="tablist" aria-label="Ver la receta"><button type="button" class="rc-chip ${R.modo==='pres'?'on':''}" data-rc-modo="pres" aria-selected="${R.modo==='pres'}">Por presentación</button><button type="button" class="rc-chip ${R.modo==='insumo'?'on':''}" data-rc-modo="insumo" aria-selected="${R.modo==='insumo'}">Por insumo (ej. etiquetas)</button></div>`;
+
   function html(){
     estilos();
+    if(R.modo==='insumo'){const err=AD()&&AD().cache.error&&(AD().cache.error.factores||AD().cache.error.insumos);
+      return `${R.msg?`<div class="adm-msg ${R.msg.t}" role="status">${esc(R.msg.x)}</div>`:''}${err?`<div class="adm-msg e">${esc(err)}</div>`:''}
+      <div class="rc-chips" role="tablist">${AN2().LINEAS.map(l=>`<button type="button" role="tab" aria-selected="${l===R.linea}" class="rc-chip ${l===R.linea?'on':''}" data-rc-linea="${l}">${l}</button>`).join('')}</div>${modoHtml()}${htmlInsumo()}`;}
     const ps=presActual(),fs=filas(),und=fs.filter(r=>r.base==='UND'),pal=fs.filter(r=>r.base==='PALETA'),pend=pendientes(),n=Object.keys(R.cambios).length;
     const err=AD()&&AD().cache.error&&(AD().cache.error.factores||AD().cache.error.insumos);
     return `${R.msg?`<div class="adm-msg ${R.msg.t}" role="status">${esc(R.msg.x)}</div>`:''}${err?`<div class="adm-msg e">${esc(err)}</div>`:''}
       <div class="rc-chips" role="tablist">${AN2().LINEAS.map(l=>`<button type="button" role="tab" aria-selected="${l===R.linea}" class="rc-chip ${l===R.linea?'on':''}" data-rc-linea="${l}">${l}</button>`).join('')}</div>
-      <div class="rc-sel"><select data-rc-pres aria-label="Presentación">${ps.map(p=>`<option value="${esc(p)}" ${normP(p)===normP(R.pres)?'selected':''}>${esc(nombrePres(p))}</option>`).join('')||'<option value="*">Todas las presentaciones</option>'}</select></div>
+      ${modoHtml()}<div class="rc-sel"><select data-rc-pres aria-label="Presentación">${ps.map(p=>`<option value="${esc(p)}" ${normP(p)===normP(R.pres)?'selected':''}>${esc(nombrePres(p))}</option>`).join('')||'<option value="*">Todas las presentaciones</option>'}</select></div>
       ${pend.length?`<div class="rc-aviso">⚠ <b>${pend.length} ${pend.length===1?'insumo':'insumos'} sin factor</b> en esta presentación (${R.linea} los usa en otras): ${esc(pend.slice(0,4).map(i=>i.nombre).join(' · '))}${pend.length>4?' y '+(pend.length-4)+' más':''} <button type="button" class="adm-b" style="min-height:36px" data-rc-completar="1">Completar</button></div>`:''}
       <div class="rc-card"><h3>Receta de ${esc(R.linea)} · ${esc(nombrePres(R.pres))}</h3><p class="rc-sub">Valor por unidad producida o por paleta · vigente hoy ${esc(hoy().split('-').reverse().slice(0,2).join('/'))}</p>
         ${und.map(filaHtml).join('')||'<p class="rc-sub">Sin insumos por unidad.</p>'}
@@ -169,7 +219,22 @@
     try{const ps=(typeof loadPaletas==='function'?loadPaletas():(W._paletasCache||[])).filter(p=>p&&p.linea===R.linea&&normP(p.presentacion)===normP(R.pres)&&p.tipoPaleta==='COMPLETA'&&Number(p.paletas)>0&&Number(p.totalUnidades)>0);
       const u=ps.length?ps[ps.length-1]:null;return u?Math.round(Number(u.totalUnidades)/Number(u.paletas)):0;}catch(_){return 0;}
   }
+  function modalInsumoHtml(){
+    const m=R.modal,cs=Object.values(R.cambiosI),ins=insumo(R.ins);
+    const filasT=cs.map(c=>{const p=variacion(c.factor,c.modo,num(c.valor));
+      return `<div class="rc-cb"><div><b>${esc(nombrePres(c.pres))}</b><small>${c.factor.presentacion==='*'?'hoy usa el valor general: quedará con su propio valor':'su propio valor'}</small></div><div class="rc-cv"><span>${fmt(valorDe(c.factor,c.modo))} → <b>${fmt(num(c.valor))}</b></span><b style="color:${p>0?'#b91c1c':'#15803d'}">${p===null?'—':(p>0?'+':'')+fmt(p,1)+' %'}</b></div></div>`;}).join('');
+    const pl=planInsumo(FACT(),R.linea,hoy(),cs.map(c=>Object.assign({nombre:nombrePres(c.pres)},c)),m.desde);
+    return `<div class="adm-mod" id="rc-mod" role="dialog" aria-modal="true"><div style="max-width:560px">
+      <small style="color:#587087;letter-spacing:.04em">CONFIRMAR CAMBIOS · ${esc(R.linea)}</small><h2 style="margin:2px 0 8px">${esc(ins.nombre)} · ${cs.length} ${cs.length===1?'presentación':'presentaciones'}</h2>
+      <div class="rc-cl"><div class="rc-ch"><span>Presentación</span><span>Antes → nuevo · cambio</span></div>${filasT}</div>
+      <label style="display:grid;gap:4px;font-weight:600;margin-top:8px">Rige desde<input type="date" data-rc-m="desde" value="${esc(m.desde)}" min="${esc(hoy())}" style="min-height:44px"></label>
+      <label style="display:grid;gap:4px;font-weight:600;margin-top:8px">Motivo (obligatorio)<textarea data-rc-m="motivo" maxlength="300" placeholder="Ej.: nueva etiqueta del proveedor">${esc(m.motivo)}</textarea></label>
+      <div class="rc-info">Los reportes <b>antes del ${esc(String(m.desde).split('-').reverse().join('/'))}</b> conservan su cálculo. Desde esa fecha, el Asistente y los Excel usan los nuevos valores.${pl.ops.length?` Se guardan <b>${pl.ops.length}</b> ${pl.ops.length===1?'factor':'factores'}.`:''}</div>
+      ${pl.errores.length||m.error?`<div class="adm-msg e" style="margin-top:8px">${esc([...pl.errores,m.error||''].filter(Boolean).join(' '))}</div>`:''}
+      <div class="rc-bot" style="margin-top:10px"><button type="button" data-rc-volver="1" ${R.guardando?'disabled':''}>Volver</button><button type="button" class="p" data-rc-guardar="1" ${R.guardando||pl.errores.length?'disabled':''}>${R.guardando?'Guardando…':'Guardar versión'}</button></div></div></div>`;
+  }
   function modalHtml(){
+    if(R.modo==='insumo')return modalInsumoHtml();
     const m=R.modal,cs=Object.values(R.cambios),prod=num(m.prod)||0,u=num(m.upp)||0,A=AN();
     const filasT=cs.map(c=>{const ins=insumo(c.factor.insumo),p=variacion(c.factor,c.modo,num(c.valor)),u2=c.modo==='cada'?'und':(ins.unidad||'');
       return `<div class="rc-cb"><div><b>${esc(ins.nombre)}</b><small>${c.factor.base==='PALETA'?'por paleta':'por unidad'}${c.modo==='cada'?' · 1 '+esc(ins.unidad||'')+' cada':''}</small></div><div class="rc-cv"><span>${fmt(valorDe(c.factor,c.modo))} → <b>${fmt(num(c.valor))} ${esc(u2)}</b></span><b style="color:${p>0?'#b91c1c':'#15803d'}">${p===null?'—':(p>0?'+':'')+fmt(p,1)+' %'}</b></div></div>`;}).join('');
@@ -191,7 +256,23 @@
       ${pl.errores.length||m.error?`<div class="adm-msg e" style="margin-top:8px">${esc([...pl.errores,m.error||''].filter(Boolean).join(' '))}</div>`:''}
       <div class="rc-bot" style="margin-top:10px"><button type="button" data-rc-volver="1" ${R.guardando?'disabled':''}>Volver</button><button type="button" class="p" data-rc-guardar="1" ${R.guardando||pl.errores.length?'disabled':''}>${R.guardando?'Guardando…':'Guardar versión'}</button></div></div></div>`;
   }
+  async function guardarInsumo(){
+    const m=R.modal,cs=Object.values(R.cambiosI),N2=AN2(),ins=insumo(R.ins);
+    const e=N2.validarMotivo(m.motivo);if(e.length){m.error=e.join(' ');repintarModal();return;}
+    const pl=planInsumo(FACT(),R.linea,hoy(),cs.map(c=>Object.assign({nombre:nombrePres(c.pres)},c)),m.desde);
+    if(pl.errores.length||!pl.ops.length){m.error=pl.errores.join(' ')||'Nada que guardar.';repintarModal();return;}
+    R.guardando=true;m.error='';repintarModal();
+    let hechos=0;
+    try{
+      for(const o of pl.ops){await AD().guardarFactor(o.nuevo,o.anteriorId);hechos++;}
+      try{await DA().registrar([{modulo:'Mermas y consumos',accion:'Cambió '+ins.nombre+' en '+R.linea+' ('+cs.length+' presentaciones)',
+        antes:cs.map(c=>({presentacion:c.pres,valor:valorDe(c.factor,c.modo),desde:c.factor.vigenteDesde})),despues:cs.map(c=>({presentacion:c.pres,valor:num(c.valor),desde:m.desde})),motivo:m.motivo}]);}catch(_){/* cola de reintento */}
+      R.cambiosI={};R.modal=null;R.msg={t:'k',x:ins.nombre+' guardado en '+hechos+' '+(hechos===1?'presentación':'presentaciones')+' desde el '+m.desde.split('-').reverse().join('/')+'. Los reportes anteriores conservan su cálculo.'};
+    }catch(err){m.error=(hechos?'Se guardaron '+hechos+' de '+pl.ops.length+'. ':'')+((err&&err.message)||String(err));}
+    R.guardando=false;if(R.modal)repintarModal();else{const a=document.activeElement;if(a&&a.blur)a.blur();repintar();}
+  }
   async function guardar(){
+    if(R.modo==='insumo')return guardarInsumo();
     const m=R.modal,cs=Object.values(R.cambios),N2=AN2();
     const e=N2.validarMotivo(m.motivo);if(e.length){m.error=e.join(' ');repintarModal();return;}
     const pl=plan(FACT(),R.linea,R.pres,hoy(),cs.map(c=>Object.assign({nombre:insumo(c.factor.insumo).nombre},c)),m.aplica,m.desde);
@@ -222,6 +303,12 @@
     if(d&&r){const p=c?variacion(r.factor,r.modo,num(c.valor)):null;d.innerHTML=c?`Antes ${fmt(valorDe(r.factor,r.modo))} · <b class="${p>0?'up':'dn'}">${p===null?'—':(p>0?'+':'')+fmt(p,1)+' %'}</b>`:`Vigente desde ${esc(r.factor.vigenteDesde)}`;const fila=d.closest('.rc-fila');if(fila)fila.classList.toggle('cambio',!!c);}
     const b=document.getElementById('rc-barra');if(b){b.hidden=!n;const t=document.getElementById('rc-cuenta');if(t)t.textContent=n+' '+(n===1?'cambio':'cambios')+' sin guardar · se guardan juntos con una fecha y un motivo';const g=b.querySelector('[data-rc-revisar]');if(g)g.textContent='Revisar y guardar ('+n+')';}
   }
+  function actualizarFilaI(k){
+    const c=R.cambiosI[k],d=document.querySelector(`[data-rc-deti="${CSS.escape(k)}"]`),n=Object.keys(R.cambiosI).length,r=filasI().find(x=>claveI(x)===k);
+    if(d&&r){const p=c?variacion(r.factor,r.modo,num(c.valor)):null;d.innerHTML=c?`Antes ${fmt(valorDe(r.factor,r.modo))} · <b class="${p>0?'up':'dn'}">${p===null?'—':(p>0?'+':'')+fmt(p,1)+' %'}</b>`:`Vigente desde ${esc(r.factor.vigenteDesde)}`;const fila=d.closest('.rc-fila');if(fila)fila.classList.toggle('cambio',!!c);}
+    const b=document.getElementById('rc-barra');if(b){b.hidden=!n;const t=document.getElementById('rc-cuenta');if(t)t.textContent=n+' '+(n===1?'cambio':'cambios')+' sin guardar · se guardan juntos con una fecha y un motivo';const g=b.querySelector('[data-rc-revisar]');if(g)g.textContent='Revisar y guardar ('+n+')';}
+  }
+  const hayCambios=()=>Object.keys(R.cambios).length+Object.keys(R.cambiosI).length>0;
   document.addEventListener('input',ev=>{
     const t=ev.target;if(!t||!t.hasAttribute)return;
     if(t.hasAttribute&&t.hasAttribute('data-rc-k')){
@@ -230,18 +317,28 @@
       if(t.value.trim()===''||v===valorDe(r.factor,r.modo))delete R.cambios[k];else R.cambios[k]={factor:r.factor,modo:r.modo,valor:t.value.trim()};
       actualizarFila(k);return;
     }
+    if(t.hasAttribute('data-rc-ki')){
+      const k=t.getAttribute('data-rc-ki'),r=filasI().find(x=>claveI(x)===k);if(!r)return;
+      const v=num(t.value);
+      if(t.value.trim()===''||v===valorDe(r.factor,r.modo))delete R.cambiosI[k];else R.cambiosI[k]={factor:r.factor,modo:r.modo,valor:t.value.trim(),pres:r.pres};
+      actualizarFilaI(k);return;
+    }
     if(t.hasAttribute&&t.hasAttribute('data-rc-m')&&R.modal){R.modal[t.getAttribute('data-rc-m')]=t.value;if(t.getAttribute('data-rc-m')!=='motivo')repintarModal();}
   });
   document.addEventListener('change',ev=>{
     const t=ev.target;if(!t)return;
+    if(t.hasAttribute&&t.hasAttribute('data-rc-ins')){if(Object.keys(R.cambiosI).length&&!confirmarSalir())return void(t.value=R.ins);R.ins=t.value;R.cambiosI={};R.msg=null;repintar();return;}
     if(t.hasAttribute&&t.hasAttribute('data-rc-pres')){if(Object.keys(R.cambios).length&&!confirmarSalir())return void(t.value=R.pres);R.pres=t.value;R.cambios={};R.msg=null;repintar();return;}
     if(t.name==='rc-ap'&&R.modal){R.modal.aplica=t.value;repintarModal();}
   });
   const confirmarSalir=()=>{try{return W.confirm('Hay cambios sin guardar en esta receta. ¿Descartarlos?');}catch(_){return false;}};
   document.addEventListener('click',ev=>{
     const g=s=>ev.target.closest&&ev.target.closest('['+s+']');let b;
-    if((b=g('data-rc-linea'))){const l=b.getAttribute('data-rc-linea');if(l===R.linea)return;if(Object.keys(R.cambios).length&&!confirmarSalir())return;R.linea=l;R.pres='';R.cambios={};R.msg=null;repintar();return;}
-    if(g('data-rc-descartar')){R.cambios={};R.msg=null;repintar();return;}
+    if((b=g('data-rc-linea'))){const l=b.getAttribute('data-rc-linea');if(l===R.linea)return;if(hayCambios()&&!confirmarSalir())return;R.linea=l;R.pres='';R.ins='';R.cambios={};R.cambiosI={};R.msg=null;repintar();return;}
+    if((b=g('data-rc-modo'))){const md=b.getAttribute('data-rc-modo');if(md===R.modo)return;if(hayCambios()&&!confirmarSalir())return;R.modo=md;R.cambios={};R.cambiosI={};R.msg=null;repintar();return;}
+    if(g('data-rc-todas-ok')){const inp=document.querySelector('[data-rc-todas]'),v=inp&&inp.value.trim();if(!v||!(num(v)>0))return;
+      filasI().forEach(r=>{const k=claveI(r);if(num(v)===valorDe(r.factor,r.modo))delete R.cambiosI[k];else R.cambiosI[k]={factor:r.factor,modo:r.modo,valor:v,pres:r.pres};});R.msg=null;repintar();return;}
+    if(g('data-rc-descartar')){R.cambios={};R.cambiosI={};R.msg=null;repintar();return;}
     if(g('data-rc-revisar')){const u=upp();R.modal={desde:manana(hoy()),aplica:'PRESENTACION',motivo:'',prod:'10000',upp:u?String(u):'',error:''};repintar();return;}
     if(g('data-rc-volver')){if(!R.guardando){R.modal=null;repintar();}return;}
     if(g('data-rc-guardar')){guardar();return;}

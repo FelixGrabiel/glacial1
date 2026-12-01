@@ -977,7 +977,7 @@
         <p class="ap-mut">Verificado: ${esc(ultC.usuario||'—')} · ${hora(ultC.en)}</p>
         <p>${esc(insumoDe(ultC.insumo).nombre)}: ${fmt(ultC.cantidad)} ${esc(ultC.unidad||'')}<br>Ajuste vinculado al conteo<br>Versiones y correcciones conservadas</p>
         <button type="button" class="ap-link" onclick="apHistorialDoc('apMovimientos','${esc(ultC.opId)}')">Ver antes y después ${ico('flecha')}</button></div></div>`:vacio('Sin conteos en esta fecha.'));
-    const reportes=(window.glacialAsistenteReportes?window.glacialAsistenteReportes.tarjeta():'')+(window.glacialReporteDiarioAsistente?window.glacialReporteDiarioAsistente.tarjeta():'');   // + Reporte diario por línea (83b)
+    const reportes=window.glacialAsistenteReportes?window.glacialAsistenteReportes.tarjeta():'';   // una sola tarjeta «Reportes del día» (83 + 83b)
     return `<h2 class="ap-h2">Historial y reportes</h2>${reportes}${filtros}${tarjeta('Movimientos y decisiones',filas?tabla(['Hora','Evento','Insumo','Cantidad','Responsable','Estado'],filas):vacio('Sin movimientos en esta fecha.'))}
       <div class="ap-2 ap-2-hist">${det}${aud}</div>`;
   }
@@ -1204,7 +1204,7 @@
 .ap-p-azul{background:#E8F7FE;color:#065F86}.ap-acc-agregar{display:flex;gap:8px;margin:10px 0}.ap-acc-agregar select{flex:1;padding:9px;border:1px solid var(--ap-linea);border-radius:8px}.ap-filtros-sol{display:flex;gap:6px;margin:6px 0 10px}
 .ap-modal-xl{max-width:1240px!important;width:96%!important}.ap-2-rep{display:grid;grid-template-columns:1fr 1fr;gap:14px}.ap-rep{border:1px solid var(--ap-linea);border-radius:12px;padding:14px}.ap-rep h4{margin:0 0 4px;display:flex;gap:8px;align-items:center}
 .ap-chks{display:flex;flex-wrap:wrap;gap:6px 14px;margin:6px 0 10px}.ap-chk{display:inline-flex;gap:6px;align-items:center;font-size:14px}.ap-in-s{width:110px;padding:6px 8px;border:1px solid var(--ap-linea);border-radius:8px;text-align:right}.ap-in-s:disabled{background:#f1f4f8;color:#6b7a8a}
-.ap-obs{list-style:none;margin:0 0 12px;padding:0;display:grid;gap:6px}.ap-obs li{font-size:14px}.ap-edit{border:2px solid #f0b429}@media(max-width:760px){.ap-2-rep{grid-template-columns:minmax(0,1fr)}}
+.ap-obs{list-style:none;margin:0 0 12px;padding:0;display:grid;gap:6px}.ap-obs li{font-size:14px}.ap-edit{border:2px solid #f0b429}.ap-rep-paso{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:10px 0 6px;color:#0b3a5c}.ap-rep-guia{margin-top:12px;border:1px solid var(--ap-linea);border-radius:12px;padding:10px 14px;background:#f7fafc}.ap-rep-guia summary{cursor:pointer;font-weight:800;color:#0877a6}.ap-rep-guia ul{margin:8px 0 0;padding-left:18px;display:grid;gap:4px}@media(max-width:760px){.ap-2-rep{grid-template-columns:minmax(0,1fr)}}
 .ap{--ap-azul:#0877A6;--ap-azul-o:#0877A6;--ap-linea:#dde6ef;--ap-mut:#5f7382;--ap-nar:#e8710a;color:#033350;font-size:15px}
 .ap [hidden]{display:none!important}
 .ap .ap-ico{width:20px;height:20px;flex:0 0 auto;vertical-align:middle}

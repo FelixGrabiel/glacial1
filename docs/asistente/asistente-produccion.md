@@ -225,3 +225,22 @@ Para pedir, contar y recibir exactamente lo que se usa, cada variante es su prop
 - Para ver la noche, cambia «Turno» arriba a Noche.
 
 Código: `73-reporte-general.js` (opción `bloque`) y `83-asistente-reportes-pantalla.js`. Prueba: `tests/reporte-general.test.js`.
+
+## Más fácil para el usuario (01/12/2026)
+**Receta por línea › «Por insumo»** (`114b-admin-receta.js`):
+- Además de «Por presentación», ahora se puede elegir un **insumo**, por ejemplo PET2 › Etiqueta RF 625. Se ven todas las presentaciones que lo usan, cada una con su valor.
+- **«Poner el mismo valor en todas»** cambia todas las presentaciones de una vez; también se puede cambiar cada una a mano.
+- Se confirma una sola vez, con fecha «Rige desde» y motivo.
+- Cada presentación guarda su propio factor nuevo y el anterior se cierra. Si una presentación usaba el valor general (`*`), se le crea uno propio y el general no se toca.
+- Funciones nuevas en el núcleo: `insumosDeLinea`, `filasInsumo` y `planInsumo`.
+
+**Historial › Reportes: una sola tarjeta «Reportes del día»** (`83` + `83b`). Reemplaza las tarjetas «Reportes en Excel» y «Reporte diario por línea»:
+1. **Líneas**: marcar todas o algunas.
+2. **¿Qué necesitas?**
+   - **Consumo e insumos** (el Reporte General): consumo, saldos, mermas validadas y personal. Con todas las líneas marcadas sale el archivo general; si no, solo las líneas marcadas. Lo envía el Asistente una vez al día.
+   - **Turno por marca** (el Reporte diario por marca): indicadores, tiempos, paradas, mermas e insumos de cada marca. Hay una pestaña por línea marcada en la vista, un Excel por línea, y la imagen de WhatsApp es de una línea. Lo envía el supervisor al cerrar su turno.
+- Guía plegable **«¿Qué reporte necesito?»**.
+
+Pruebas:
+- `tests/admin-receta.test.js` («Por insumo») y `tests/receta-por-insumo.e2e.js`.
+- `tests/reporte-diario-asistente.e2e.js` (tarjeta única, 2 líneas con pestañas).

@@ -42,4 +42,22 @@ ok(p.errores.some(e => /posterior al 2026-11-07/.test(e)), '«Rige desde» debe 
 p = R.plan(F, 'PET1', P625, HOY, [{ factor: st.factor, modo: st.modo, valor: '0', nombre: 'Stretch' }], 'PRESENTACION', '2026-12-01');
 ok(p.errores.length && !p.ops.length, 'valor 0 o vacío no se guarda');
 ok(R.manana('2026-11-30') === '2026-12-01' && R.manana('2026-12-31') === '2027-01-01', '«Rige desde» por defecto: mañana');
+/* «Por insumo» (01/12/2026): PET2 · Etiqueta RF 625 en varias presentaciones; una usa el valor general */
+{
+  const fx = (id, insumo, presentacion, factor) => ({ id, insumo, linea: 'PET2', marca: '*', presentacion, base: 'UND', cantidadBase: 1, factor, vigenteDesde: '2026-11-07', vigenteHasta: null, activo: true, version: 1 });
+  const F2 = [fx('e1', 'ETIQUETA_RF_625', 'pack_regular_625mlx15und/ln', 1), fx('e2', 'ETIQUETA_RF_625', 'pack_regular_625mlx6und/ln', 1), fx('e3', 'ETIQUETA_RF_380', 'pack_regular_380mlx24und/ln', 1),
+    fx('g', 'ETIQUETA', '*', 1), fx('p1', 'PREFORMA', 'pack_regular_625mlx15und/ln', 1)];
+  const ins = R.insumosDeLinea(F2, 'PET2', HOY);
+  ok(ins.includes('ETIQUETA_RF_625') && ins.includes('ETIQUETA_RF_380') && ins.includes('PREFORMA'), 'insumos que usa PET2: ' + ins.join(', '));
+  const fi = R.filasInsumo(F2, 'PET2', 'ETIQUETA_RF_625', HOY);
+  ok(fi.length === 2 && fi.every(r => r.insumo === 'ETIQUETA_RF_625') && fi.map(r => r.factor.id).join() === 'e1,e2', 'Etiqueta RF 625: las 2 presentaciones que la usan (y no la de 380)');
+  const gen = R.filasInsumo(F2, 'PET2', 'ETIQUETA', HOY);
+  ok(gen.length === 3 && gen.every(r => r.alcance === 'LINEA'), 'insumo con valor general: aparece en cada presentación como «valor general»');
+  let q = R.planInsumo(F2, 'PET2', HOY, fi.map(r => ({ factor: r.factor, modo: r.modo, valor: '1.02', pres: r.pres, nombre: r.pres })), '2026-12-02');
+  ok(!q.errores.length && q.ops.length === 2 && q.ops.every(o => o.anteriorId && o.nuevo.factor === 1.02 && o.nuevo.vigenteDesde === '2026-12-02'), 'cambiar las 2 de una vez: cierra cada factor y crea el nuevo desde la fecha');
+  q = R.planInsumo(F2, 'PET2', HOY, [{ factor: gen[0].factor, modo: gen[0].modo, valor: '2', pres: gen[0].pres, nombre: 'x' }], '2026-12-02');
+  ok(q.ops.length === 1 && q.ops[0].anteriorId === null && q.ops[0].nuevo.presentacion === gen[0].pres, 'una presentación con valor general: se le crea su propio valor (el general no se toca)');
+  q = R.planInsumo(F2, 'PET2', HOY, [{ factor: fi[0].factor, modo: fi[0].modo, valor: '0', pres: fi[0].pres, nombre: 'x' }, { factor: fi[1].factor, modo: fi[1].modo, valor: '1.1', pres: fi[1].pres, nombre: 'y' }], '2026-11-01');
+  ok(q.errores.length >= 2, 'valor 0 o «Rige desde» anterior a la vigencia: no se guarda');
+}
 console.log(fallas ? fallas + ' fallas' : 'todo correcto'); process.exit(fallas ? 1 : 0);

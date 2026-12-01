@@ -16,7 +16,7 @@
   if(typeof document==='undefined')return;
   const U=()=>W.glacialAsistenteUI,RD=()=>W.glacialReporteDiario,RX=()=>W.glacialReporteDiarioExcel;
   const LINEAS=[['PET1','PET 1'],['PET2','PET 2'],['B7L','B7L'],['C20L','Cajas 20L'],['B20L','B20L']];
-  const S={linea:'',id:'',vista:'marca',abiertas:new Set(),firma:'',reloj:null,msg:null};
+  const S={lineas:[],linea:'',id:'',vista:'marca',abiertas:new Set(),firma:'',reloj:null,msg:null};
   const num=v=>{const n=Number(v);return Number.isFinite(n)?n:0;};
   const f2=v=>num(v).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
   const f0=v=>Math.round(num(v)).toLocaleString('en-US');
@@ -109,8 +109,11 @@
   }
   function cuerpo(){
     const u=U(),{rs,rec,m}=actual();
-    if(!rec)return `<div class="rd-ok">No hay reporte de ${u.esc(S.linea)} el ${u.esc(u.AP.fecha)} en el turno ${turnoTxt()}.</div>`;
+    if(!rec){const tl=S.lineas.length>1?`<div class="rd-regs">${S.lineas.map(c=>`<button type="button" class="rd-tab ${c===S.linea?'sel':''}" onclick="rdVerLinea('${c}')">${u.esc((LINEAS.find(x=>x[0]===c)||[c,c])[1])}</button>`).join('')}</div>`:'';
+      return `<div class="rd" id="rd-prev">${tl}<div class="rd-ok">No hay reporte de ${u.esc(S.linea)} el ${u.esc(u.AP.fecha)} en el turno ${turnoTxt()}.</div></div>`;}
     const regs=rs.length>1?`<div class="rd-regs">${rs.map((r,i)=>`<button type="button" class="rd-tab ${r.id===rec.id?'sel':''}" onclick="rdRegistro('${u.esc(r.id)}')">Reporte ${i+1} · ${u.esc(r.registradoPor||'')}${r.estadoRegistro==='FINALIZADO'?' ✓':''}</button>`).join('')}</div>`:'';
+    const nombreL=c=>(LINEAS.find(x=>x[0]===c)||[c,c])[1];
+    const tabsL=S.lineas.length>1?`<div class="rd-regs" aria-label="Línea">${S.lineas.map(c=>`<button type="button" class="rd-tab ${c===S.linea?'sel':''}" onclick="rdVerLinea('${c}')">${u.esc(nombreL(c))}</button>`).join('')}</div>`:'';
     const tabs=[['todas','Todas'],['marca','Por marca'],['total','Total']].map(([k,t])=>`<button type="button" class="rd-tab ${S.vista===k?'sel':''}" onclick="rdVista('${k}')" aria-pressed="${S.vista===k}">${t}</button>`).join('');
     const marcas=S.vista==='total'?'':(m.marcas||[]).map((x,k)=>tarjetaMarca(x,u,k)).join('')+
       (m.sinMarca?`<details class="rd-card rd-sin" open><summary><b>SIN MARCA</b><small>no se reparte entre las marcas</small></summary><div class="rd-in"><div class="rd-sec">MERMAS</div>${tablaMermas(m.sinMarca.mermas,u)}<div class="rd-sec">INSUMOS</div>${tablaInsumos(m.sinMarca.insumos.filter(x=>x[1]),u)}<div class="rd-sec">PARADAS</div>${tablaParadas(m.sinMarca.paradas,u)}</div></details>`:'');
@@ -120,7 +123,7 @@
     const msg=S.msg?`<div class="ap-msg ap-msg-${S.msg.tipo==='error'?'error':'ok'}" role="status"><span>${u.esc(S.msg.texto)}</span></div>`:'';
     return `<div class="rd" id="rd-prev">${msg}
       <div class="rd-cab"><div><small>ASISTENTE › HISTORIAL › REPORTES</small><b>Previsualizar · ${u.esc(m.nombre)}</b><small>${u.esc(m.fechaTexto)} · ${turnoTxt()} · ${(m.marcas||[]).length} marca${(m.marcas||[]).length===1?'':'s'} · ${u.esc(m.estado)}</small></div><span class="rd-igual">igual al Excel</span></div>
-      ${regs}<div class="rd-tabs">${tabs}</div>${marcas}${total}${aviso}
+      ${tabsL}${regs}<div class="rd-tabs">${tabs}</div>${marcas}${total}${aviso}
       <div class="rd-pie"><button type="button" class="ap-btn ap-btn-excel" onclick="rdExcel()">Descargar Excel</button><button type="button" class="ap-btn" onclick="rdImagen()">Imagen WhatsApp</button>
         <button type="button" class="ap-btn ap-btn-o" onclick="rdCorregirAsistente()">✎ Mermas y saldos del Asistente</button></div>
       <div class="rd-nota">Se actualiza solo con los datos vivos. ✎ = lo que se corrige en el Asistente (mermas pendientes y saldos, con motivo). Lo demás se corrige donde nace (Nuevo registro, Agregar paradas, Paletas).</div></div>`;
@@ -142,19 +145,35 @@
       if(f!==S.firma){S.firma=f;S.msg={tipo:'ok',texto:'Actualizado con los últimos datos.'};pintar();setTimeout(()=>{S.msg=null;},4000);}
     },2500);
   }
-  W.rdPrevia=()=>{S.msg=null;S.abiertas.clear();pintar();vigilar();};
+  /* lineas: las marcadas en «Reportes del día» (83). Con varias, la vista tiene una pestaña por línea. */
+  const fijarLineas=lineas=>{if(Array.isArray(lineas)&&lineas.length){S.lineas=lineas.slice();if(!S.lineas.includes(S.linea)){S.linea=S.lineas[0];S.id='';}}else if(!S.linea)S.linea='PET1';};
+  W.rdPrevia=lineas=>{fijarLineas(lineas);if(Array.isArray(lineas)&&!lineas.length){avisar('error','Marca al menos una línea.');return;}S.msg=null;S.abiertas.clear();pintar();vigilar();};
+  W.rdVerLinea=c=>{S.linea=c;S.id='';S.abiertas.clear();S.msg=null;pintar();S.firma=JSON.stringify(actual().m||null);};
   W.rdVista=v=>{S.vista=v;if(v!=='todas')S.abiertas.add('*');else S.abiertas.delete('*');pintar();};
   W.rdRegistro=id=>{S.id=id;S.abiertas.clear();pintar();S.firma=JSON.stringify(actual().m||null);};
   W.rdPlegar=(k,abierta)=>{if(abierta)S.abiertas.add(k);else S.abiertas.delete(k);};
   W.rdAsignar=id=>{if(typeof W.closeModal==='function')W.closeModal();if(typeof W.cargarReporteParaCorreccion==='function')W.cargarReporteParaCorreccion(id);};
   W.rdCorregirAsistente=()=>{const R=W.glacialAsistenteReportes;if(R&&R.SEL)R.SEL.lineas=[S.linea];if(typeof W.apRepCorregir==='function')W.apRepCorregir('lineas');};
   const avisar=(tipo,texto)=>{S.msg={tipo,texto};if(document.getElementById('rd-prev'))pintar();else{const u=U();if(u){u.AP.msg={tipo,texto};u.pintar();}}};
-  W.rdExcel=async()=>{
-    const {m}=actual();if(!m)return avisar('error',`No hay reporte de ${S.linea} en este día y turno.`);
-    try{const nombre=RD().nombreArchivo(m,'xlsx');const b=await RX().blob(m,nombre);if(typeof W.descargarArchivo==='function')W.descargarArchivo(b,nombre);avisar('ok','Excel generado: '+nombre);}
-    catch(e){avisar('error','No se pudo generar el Excel: '+((e&&e.message)||e));}
+  /** Desde la tarjeta (lineas = las marcadas): un Excel por línea con reporte. Desde la vista: el de la línea que se ve. */
+  W.rdExcel=async lineas=>{
+    const lista=Array.isArray(lineas)?lineas:[S.linea];
+    if(!lista.length)return avisar('error','Marca al menos una línea.');
+    const hechos=[],sin=[];
+    for(const c of lista){
+      const rs=registros(c),rec=c===S.linea&&rs.find(r=>r.id===S.id)||rs[rs.length-1];
+      if(!rec){sin.push(c);continue;}
+      try{const m=modeloDe(rec),nombre=RD().nombreArchivo(m,'xlsx');const b=await RX().blob(m,nombre);if(typeof W.descargarArchivo==='function')W.descargarArchivo(b,nombre);hechos.push(nombre);}
+      catch(e){return avisar('error','No se pudo generar el Excel de '+c+': '+((e&&e.message)||e));}
+    }
+    avisar(hechos.length?'ok':'error',(hechos.length?'Excel generado: '+hechos.join(', ')+'.':'')+(sin.length?' Sin reporte en este día y turno: '+sin.join(', ')+'.':''));
   };
-  W.rdImagen=async()=>{
+  W.rdImagen=async lineas=>{
+    if(Array.isArray(lineas)){
+      if(!lineas.length)return avisar('error','Marca al menos una línea.');
+      if(lineas.length>1){fijarLineas(lineas);S.msg={tipo:'ok',texto:'Elige la línea y toca «Imagen WhatsApp»: la imagen es de una línea.'};S.abiertas.clear();pintar();vigilar();return;}
+      fijarLineas(lineas);
+    }
     const {m}=actual();if(!m)return avisar('error',`No hay reporte de ${S.linea} en este día y turno.`);
     try{await RD().compartir('png',m);}catch(e){avisar('error','No se pudo preparar la imagen: '+((e&&e.message)||e));}
   };
