@@ -1363,7 +1363,18 @@ function tareoGuardarEnNube(tareo) {
     const ejecutarGuardado = () =>
         window.TareoNube.modificar([copia.id], ctx => {
             const actual = ctx.obtener(copia.id);
-            ctx.guardar(actual ? tareoFusionar(actual, copia) : copia);
+            const fusion = actual ? tareoFusionar(actual, copia) : copia;
+
+            // «Finalizar tareo» (30/11/2026): la marca de finalizado más reciente se conserva aunque la fusión haya elegido la otra copia.
+            if (actual) {
+                const a = Number(actual.finalizadoEn || 0), b = Number(copia.finalizadoEn || 0);
+                if (Math.max(a, b) > 0) {
+                    fusion.finalizadoEn = Math.max(a, b);
+                    fusion.finalizadoPor = (b >= a ? copia : actual).finalizadoPor || '';
+                }
+            }
+
+            ctx.guardar(fusion);
         }, { etiqueta: 'tareo ' + copia.id });
 
     /*
@@ -4354,6 +4365,14 @@ function renderTareoFormulario(tareo) {
                 Guardar Tareo
             </button>
 
+            <button
+                class="btn btn-primary"
+                onclick="finalizarTareoActual()"
+                title="Guarda el tareo y lo marca como finalizado: el bot de WhatsApp envía su imagen al grupo"
+            >
+                ✅ Finalizar tareo
+            </button>
+
         </div>
 
     `;
@@ -6532,6 +6551,61 @@ function guardarTareoActual() {
     );
 
     renderTareoPrincipal();
+}
+
+
+/* =========================================================
+   FINALIZAR TAREO (30/11/2026)
+   Guarda el tareo (igual que «Guardar Tareo») y lo marca como finalizado: finalizadoEn / finalizadoPor.
+   El bot de WhatsApp (js/personal/13w-tareo-whatsapp.js) detecta ese momento y envía la imagen del tareo al grupo de producción.
+   Si se vuelve a finalizar después de corregir algo, la marca cambia y el bot envía la imagen actualizada.
+   ========================================================= */
+
+function finalizarTareoActual() {
+
+    const tareo =
+        tareoObtenerActual();
+
+    if (!tareo) {
+
+        alert(
+            'No se encontró el tareo.'
+        );
+
+        return;
+    }
+
+    if (!tareoPuedeEditar(tareo)) {
+
+        alert(
+            'No tienes permiso para modificar este tareo.'
+        );
+
+        return;
+    }
+
+    const pendientes =
+        tareoResumenAsistencia(
+            tareo.personal || []
+        ).sinRegistrar;
+
+    if (
+        pendientes > 0 &&
+        !confirm(
+            `Hay ${pendientes} persona(s) sin marcar. ¿Finalizar el tareo de todos modos?`
+        )
+    ) {
+        return;
+    }
+
+    tareo.finalizadoEn =
+        Date.now();
+
+    tareo.finalizadoPor =
+        (typeof state !== 'undefined' && state.user &&
+            (state.user.nombre || state.user.username)) || '';
+
+    guardarTareoActual();
 }
 
 
@@ -11306,7 +11380,7 @@ function aplicarEstiloExcelTareo(
    EXPORTAR PNG
    ========================================================= */
 
-function exportarTareoPNG(id) {
+function exportarTareoPNG(id, soloDatos) {
 
     const tareo =
         obtenerTareos().find(
@@ -11543,13 +11617,25 @@ function exportarTareoPNG(id) {
         }
     );
 
+    const nombreArchivo =
+        `Tareo_${tareoNormalizarTexto(tareoAreaDe(tareo))}_${tareo.fecha}_${tareo.turno}.png`;
+
+    /* soloDatos: devuelve la imagen en vez de descargarla (lo usa el bot de WhatsApp: js/personal/13w-tareo-whatsapp.js). */
+    if (soloDatos) {
+
+        return {
+            nombre: nombreArchivo,
+            dataUrl: canvas.toDataURL('image/png')
+        };
+    }
+
     const enlace =
         document.createElement(
             'a'
         );
 
     enlace.download =
-        `Tareo_${tareoNormalizarTexto(tareoAreaDe(tareo))}_${tareo.fecha}_${tareo.turno}.png`;
+        nombreArchivo;
 
     enlace.href =
         canvas.toDataURL(
@@ -11755,6 +11841,9 @@ window.renderTareoPrincipal =
 
 window.guardarTareoActual =
     guardarTareoActual;
+
+window.finalizarTareoActual =
+    finalizarTareoActual;
 
 window.verTareo =
     verTareo;
