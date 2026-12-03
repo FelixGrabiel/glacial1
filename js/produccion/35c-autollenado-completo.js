@@ -66,7 +66,9 @@
     const usados=cs.filter(q=>q&&q.marca&&!q.marcaPorDefecto);
     const libres=cs.map((q,i)=>({q,i})).filter(({q})=>q&&q.estadoCuadro!=='FINALIZADO'&&(!String(q.marca||'').trim()||q.marcaPorDefecto)&&!num(q.produccion&&q.produccion.efectiva));
     const res=[];
-    (productos||[]).filter(p=>p.iniciado&&!usados.some(q=>mismoProducto(q,p))).forEach(p=>{const l=libres.shift();if(l)res.push({i:l.i,producto:p});});
+    // 03/12/2026: una marca que el supervisor quitó con «Quitar esta producción» no se vuelve a agregar sola (p. ej. iniciada por error en otro turno).
+    const quitadas=Array.isArray(d&&d.marcasQuitadas)?d.marcasQuitadas:[];
+    (productos||[]).filter(p=>p.iniciado&&!usados.some(q=>mismoProducto(q,p))&&!quitadas.some(x=>mismoProducto(x,p))).forEach(p=>{const l=libres.shift();if(l)res.push({i:l.i,producto:p});});
     return res;
   }
   /** Horas a escribir en un cuadro: {horaInicio?, horaFin?}. No pisa lo que el supervisor cambió a mano. */
@@ -325,7 +327,7 @@
     raiz.renderFormTab=function(){const r=rf.apply(this,arguments);try{pintarPanel();}catch(e){console.warn('Para cerrar el turno:',e);}try{pintarCuadros();}catch(e){console.warn('Avisos del registro:',e);}return r;};
   }
 
-  const API={filaMermaLlena,mermasSinLlenar,horasEfectivasReales,obligatoriosCierre,vencimiento,vidaUtilMeses,productosDelTurno,marcasPorAgregar,horasPorPoner,pendientesCierre,completar,panelHtml,VIDA_UTIL_INICIAL};
+  const API={tieneDatosManuales,filaMermaLlena,mermasSinLlenar,horasEfectivasReales,obligatoriosCierre,vencimiento,vidaUtilMeses,productosDelTurno,marcasPorAgregar,horasPorPoner,pendientesCierre,completar,panelHtml,VIDA_UTIL_INICIAL};
   raiz.glacialAutollenadoCompleto=API;
   if(typeof module!=='undefined'&&module.exports)module.exports=API;
 })(typeof window!=='undefined'?window:globalThis);

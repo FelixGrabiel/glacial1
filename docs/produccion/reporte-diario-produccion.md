@@ -127,3 +127,10 @@ Pruebas:
   - Revisado con los turnos reales desde el 25/11: ningún turno cambia (las marcas finalizadas ya se contaban en esos casos); la regla cubre el caso de un reporte finalizado más otro «en registro» con marcas finalizadas.
 - El Reporte General ya usaba la producción de cierre de una marca finalizada («Confirmado»).
 - Pruebas: `tests/marcas-finalizadas-reportes.test.js` y `tests/marca-finalizada-reporte.e2e.js`.
+
+## Quitar una marca que se llenó sola (03/12/2026)
+
+- **Caso real:** Fontlife se inició por error en Programación en el turno NOCHE del 02/12 de PET1 (era del turno DÍA). El llenado automático la ponía en el reporte de la noche; «Quitar esta producción» la borraba, pero volvía sola al instante.
+- **Ahora:** al quitarla, el reporte la recuerda (`marcasQuitadas`) y el llenado automático no la vuelve a agregar. Lo que llenó el sistema (horas, programado, paradas de Avance/Cierre, Paletas) no impide quitarla; lo escrito a mano (producción, sopladas, calidad, mermas, paradas manuales) sí. Pide confirmación.
+- La marca iniciada por error sigue **en Programación** de ese turno: hay que corregirla allí (cancelarla o moverla al turno correcto) para que tampoco salga en Producción actual ni en el Reporte General.
+- Prueba: `tests/quitar-marca-auto.test.js`.

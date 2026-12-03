@@ -2896,11 +2896,22 @@ function quitarMarcaRegistro(i){
   const visibles = cuadrosVisiblesRegistro();
   if(i !== visibles - 1 || i === 0) return;
   const q = cuadros[i];
-  const conDatos = !q || q.estadoCuadro === 'FINALIZADO' || num(q.produccion?.efectiva) > 0 ||
-    [...(q.paradasProgramadas || []), ...(q.paradasNoProgramadas || [])].some(p => num(p?.tiempoMin) > 0);
-  if(conDatos) {
-    mostrarToastReporte('Esta producción ya tiene datos: no se puede quitar.');
+  /* 03/12/2026: lo que llenó el sistema solo (marca iniciada en Programación, horas, paradas de Avance/Cierre, Paletas) no impide quitarla:
+     antes una marca iniciada por error en este turno no se podía quitar y además volvía sola. Lo escrito a mano sí la protege. */
+  const A = window.glacialAutollenadoCompleto;
+  const manual = q && (A && typeof A.tieneDatosManuales === 'function'
+    ? A.tieneDatosManuales(q)
+    : (num(q.produccion?.efectiva) > 0 || [...(q.paradasProgramadas || []), ...(q.paradasNoProgramadas || [])].some(p => num(p?.tiempoMin) > 0)));
+  if(!q || q.estadoCuadro === 'FINALIZADO' || manual) {
+    mostrarToastReporte('Esta producción tiene datos escritos a mano: bórralos primero para quitarla.');
     return;
+  }
+  const marcaQ = String(q.marca || '').trim();
+  if(marcaQ && !confirm(`¿Quitar ${marcaQ} de este reporte?\n\nNo se volverá a agregar sola. Si fue iniciada por error en este turno, corrígela también en Programación.`)) return;
+  if(marcaQ && q.autoMarca){
+    draft.marcasQuitadas = Array.isArray(draft.marcasQuitadas) ? draft.marcasQuitadas : [];
+    if(!draft.marcasQuitadas.some(x => String(x.marca).trim().toUpperCase() === marcaQ.toUpperCase() && String(x.presentacion || '') === String(q.presentacion || '')))
+      draft.marcasQuitadas.push({marca: marcaQ, presentacion: q.presentacion || '', quitadaEn: Date.now(), quitadaPor: state.user?.nombre || ''});
   }
   cuadros[i] = blankCuadro(draft.linea, i + 1, draft.turno);
   _vistaCuadros.abiertos = i;
