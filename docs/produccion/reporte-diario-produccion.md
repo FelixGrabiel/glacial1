@@ -116,3 +116,14 @@ Pruebas:
 - **Reporte General:** en Observaciones, con línea, turno y supervisor («PET 2 (Mañana + Intermedio) · Observación del supervisor …: texto»), y en la hoja Datos con tipo «Observación del supervisor».
 - Las observaciones que se perdieron antes de esta corrección no se pueden recuperar (no se guardaron).
 - Prueba: `tests/observaciones-reportes.test.js`.
+
+## «Finalizar marca» ya da el reporte, sin «Finalizar reporte» (03/12/2026)
+
+- **Al finalizar una marca** (y quedar guardada) aparece una ventana con el Reporte diario del turno con lo registrado hasta ahora: **Descargar Excel**, **Descargar imagen**, **Enviar Excel por WhatsApp** y **Enviar imagen por WhatsApp**. No hace falta «Finalizar reporte». Si el guardado falla, la marca vuelve a quedar abierta y no se ofrece el reporte.
+- El reporte junta los reportes del mismo turno (62b · `modeloDesdeRegistro`); la versión guardada del mismo reporte no se suma dos veces. Si todas sus marcas están finalizadas, sale **CERRADO**.
+- **Qué reportes cuentan** (62b, Asistente/Reporte General 70 y `registrosOficiales` de 45): una marca finalizada cuenta aunque su reporte siga «en registro».
+  - Si el turno tiene un reporte finalizado, se suman también las marcas finalizadas de los otros reportes (no sus marcas abiertas).
+  - Sin reportes finalizados: el reporte más reciente con producción, más las marcas finalizadas de los otros; ante un repetido gana la finalizada.
+  - Revisado con los turnos reales desde el 25/11: ningún turno cambia (las marcas finalizadas ya se contaban en esos casos); la regla cubre el caso de un reporte finalizado más otro «en registro» con marcas finalizadas.
+- El Reporte General ya usaba la producción de cierre de una marca finalizada («Confirmado»).
+- Pruebas: `tests/marcas-finalizadas-reportes.test.js` y `tests/marca-finalizada-reporte.e2e.js`.

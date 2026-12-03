@@ -84,9 +84,12 @@
   const efeDe=c=>num(c&&c.produccion&&c.produccion.efectiva);
   const conDatos=c=>!!c&&String(c.marca||'').trim()&&(efeDe(c)>0||num(c.produccion&&c.produccion.sopladas)>0);
   const fechaAct=r=>num(r&&(r.actualizadoEn||r.finalizadoEn||r.creadoEn));
-  function sinRepetidos(rs){
+  // 03/12/2026: una marca FINALIZADA cuenta en los reportes aunque el supervisor no haya pulsado «Finalizar reporte».
+  const marcaFin=c=>!!c&&!!String(c.marca||'').trim()&&String(c.estadoCuadro||'').toUpperCase()==='FINALIZADO';
+  function sinRepetidos(rs,prio){
     if(rs.length<=1)return rs;
-    const orden=rs.slice().sort((a,b)=>fechaAct(b)-fechaAct(a)),tomados=[],out=[];
+    const pr=r=>prio&&prio.has(r)?1:0;   // prio: reportes que ganan ante un repetido (marcas finalizadas frente a copias abiertas)
+    const orden=rs.slice().sort((a,b)=>pr(b)-pr(a)||fechaAct(b)-fechaAct(a)),tomados=[],out=[];
     const k=c=>String(c.marca||'').trim().toUpperCase()+'|'+String(c.presentacion||'').trim().toUpperCase();
     orden.forEach(r=>{
       const cs=Array.isArray(r.cuadros)?r.cuadros:null;
@@ -99,11 +102,17 @@
     return out.sort((a,b)=>fechaAct(a)-fechaAct(b));
   }
   function elegirVigentes(l){
-    const f=l.filter(esFinal);
-    if(f.length)return sinRepetidos(f);
     if(!l.length)return [];
-    const rec=l.slice().sort((a,b)=>fechaAct(b)-fechaAct(a)),con=rec.find(r=>(r.cuadros||[]).some(conDatos));
-    return [con||rec[0]];
+    // Marcas finalizadas de reportes que siguen «en registro»: cuentan solas (sin las marcas abiertas de ese reporte).
+    const parcial=r=>Object.assign({},r,{cuadros:r.cuadros.filter(marcaFin),__marcasFinalizadas:true});
+    const conFin=r=>!esFinal(r)&&Array.isArray(r.cuadros)&&r.cuadros.some(marcaFin);
+    const f=l.filter(esFinal);
+    if(f.length)return sinRepetidos(f.concat(l.filter(conFin).map(parcial)));
+    const rec=l.slice().sort((a,b)=>fechaAct(b)-fechaAct(a)),con=rec.find(r=>(r.cuadros||[]).some(conDatos)),ultimo=con||rec[0];
+    // Sin reportes finalizados: el más reciente con producción, más las marcas finalizadas de los otros (estas ganan ante un repetido).
+    const otros=l.filter(r=>r!==ultimo&&conFin(r)).map(parcial);
+    if(!otros.length)return [ultimo];
+    return sinRepetidos(otros.concat([ultimo]),new Set(otros));
   }
   function vigentes(lista){
     return elegirVigentes((lista||[]).filter(r=>r&&!r.eliminado&&!r.eliminadoEn));
@@ -119,7 +128,7 @@
     rs.forEach(r=>(r.personal||[]).forEach(p=>{const k=String(p&&p.nombre||'').trim().toUpperCase();if(!k||vistos.has(k))return;vistos.add(k);personal.push(p);}));
     const base=rs[0],uniq=a=>[...new Set(a.filter(Boolean))];
     return Object.assign({},base,{id:'comb:'+rs.map(r=>r.id).join('+'),__combinado:true,__ids:rs.map(r=>r.id),cuadros,personal,
-      estadoRegistro:rs.every(esFinal)?'FINALIZADO':'EN_REGISTRO',registradoPor:uniq(rs.map(r=>r.registradoPor)).join(', '),
+      estadoRegistro:rs.every(r=>esFinal(r)||r.__marcasFinalizadas)?'FINALIZADO':'EN_REGISTRO',registradoPor:uniq(rs.map(r=>r.registradoPor)).join(', '),
       observaciones:uniq(rs.map(r=>String(r.observaciones||'').trim())).join('\n'),
       stretchFilm:{rollos2kg:rs.reduce((a,r)=>a+num(r.stretchFilm&&r.stretchFilm.rollos2kg),0),rollos17kg:rs.reduce((a,r)=>a+num(r.stretchFilm&&r.stretchFilm.rollos17kg),0)}});
   }
@@ -286,7 +295,7 @@
     return JSON.parse(JSON.stringify({
       version:1,linea,nombre:NOMBRE[linea]||linea,unidad:UNIDAD[linea]||'unidades',unidadRatio:linea==='C20L'?'C/H':'B/H',
       fecha:rec.fecha,fechaTexto:ddmmaaaa(rec.fecha),diaSemana:fd?DIAS_LARGO[(fd.getDay()+6)%7]:'',bloque,numeroSemana:sw.semana,juliano:rec.diaJuliano||sw.juliano,
-      estado:rec.estadoRegistro==='FINALIZADO'?'CERRADO':'EN REGISTRO',
+      estado:rec.estadoRegistro==='FINALIZADO'||(cuadrosDe(rec).filter(activo).length>0&&cuadrosDe(rec).filter(activo).every(marcaFin))?'CERRADO':'EN REGISTRO',   // todas sus marcas finalizadas = cerrado
       turno:{rollos2kg:num(rec.stretchFilm&&rec.stretchFilm.rollos2kg),rollos17kg:num(rec.stretchFilm&&rec.stretchFilm.rollos17kg),paletas:(cuadrosDe(rec).filter(activo).reduce((t,c)=>t+num(c.produccion&&c.produccion.paletas),0)),ingreso:hor?hhmm(hor.inicio):'—',salida:hor?hhmm(hor.fin):'—',personas:personasDe(rec)||null,horasProduccion:horasProd,horasEfectivas:hEf,
         pProg:num(d.pProg),pNoProg:num(d.pNoProg),registradoPor:rec.registradoPor||'—'},
       columnas,secundaria:LINEAS_SEC[linea]||null,calidadTitulo:CAL[linea]||'Calidad',
@@ -625,7 +634,29 @@
     };
   }
 
-  const API={vigentes,combinarReportes,textoParada,paradasFueraDelReporte,nombreArchivo,agruparMermasPorCuadro,agruparInsumosPorCuadro,disposicionMarcas,COLORES_MARCA,modelo,dibujar,partes,exportar,exportarExcel,vistaExcel,compartir,resumenTexto,editarRequerido,personalRequerido,puedeConfigurar,semanaDe,semanaISO,alto,REQUERIDO_INICIAL};
+  /* 03/12/2026: reporte del turno desde un registro que se está llenando (al «Finalizar marca», sin «Finalizar reporte»).
+     rec: el reporte tal como está (con la marca recién finalizada). Se junta con los otros reportes del mismo turno (vigentes). */
+  function modeloDesdeRegistro(rec,todosDados){
+    if(!rec)return null;
+    const base=Array.isArray(todosDados)?todosDados:(typeof raiz.loadRecords==='function'?(raiz.loadRecords()||[]):[]);
+    const todos=base.filter(r=>r&&r.id!==rec.id).concat([rec]);
+    const mismos=todos.filter(r=>r&&!r.eliminado&&!r.eliminadoEn&&r.linea===rec.linea&&r.fecha===rec.fecha&&bloqueDe(r)===bloqueDe(rec));
+    const comb=combinarReportes(mismos)||rec;
+    const d=typeof raiz.calcDerived==='function'?raiz.calcDerived(comb):{};
+    return modelo(comb,d,todos);
+  }
+  /** tipo: 'xlsx' (descargar Excel), 'png' (descargar imagen), 'wa-xlsx' / 'wa-img' (enviar por WhatsApp). */
+  async function exportarDesdeRegistro(rec,tipo){
+    try{
+      const m=modeloDesdeRegistro(rec);if(!m)return;
+      if(tipo==='wa-xlsx'||tipo==='wa-img')return compartir(tipo==='wa-xlsx'?'xlsx':'img',m);
+      if(tipo==='png')return raiz.descargarArchivo(await blobImagen(m),nombreArchivo(m,'png'));
+      if(!raiz.glacialReporteDiarioExcel)throw new Error('falta el módulo del Excel');
+      raiz.descargarArchivo(await raiz.glacialReporteDiarioExcel.blob(m,nombreArchivo(m,'xlsx')),nombreArchivo(m,'xlsx'));
+    }catch(e){console.error(e);alert('No se pudo generar el reporte: '+((e&&e.message)||e));}
+  }
+
+  const API={vigentes,combinarReportes,modeloDesdeRegistro,exportarDesdeRegistro,textoParada,paradasFueraDelReporte,nombreArchivo,agruparMermasPorCuadro,agruparInsumosPorCuadro,disposicionMarcas,COLORES_MARCA,modelo,dibujar,partes,exportar,exportarExcel,vistaExcel,compartir,resumenTexto,editarRequerido,personalRequerido,puedeConfigurar,semanaDe,semanaISO,alto,REQUERIDO_INICIAL};
   if(typeof module!=='undefined'&&module.exports)module.exports=API;
   raiz.glacialReporteDiario=API;
 })(typeof window!=='undefined'?window:globalThis);

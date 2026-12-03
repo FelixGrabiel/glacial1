@@ -3224,6 +3224,35 @@ async function finalizarCuadroProduccion(i){
     alert('No se pudo guardar la finalización de Producción '+(i+1)+' · '+q.marca+'.\n\nSigue abierta y no se perdió nada. Inténtalo de nuevo en un momento.');
   }
   renderFormTab();
+  if(q.estadoCuadro==='FINALIZADO') ofrecerReportesMarcaFinalizada(q,i);
+}
+
+/* 03/12/2026: al finalizar una marca ya se puede sacar el Reporte diario del turno (imagen y Excel), sin «Finalizar reporte».
+   El reporte junta lo registrado hasta ahora en el turno (62b · modeloDesdeRegistro); la marca finalizada va con su producción de cierre. */
+let _registroMarcaFinalizada=null;
+function ofrecerReportesMarcaFinalizada(q,i){
+  if(!draft || !window.glacialReporteDiario || typeof window.glacialReporteDiario.exportarDesdeRegistro!=='function') return;
+  _registroMarcaFinalizada=JSON.parse(JSON.stringify(draft));
+  const previo=document.getElementById('reg-marca-fin');if(previo)previo.remove();
+  const f=document.createElement('div');f.id='reg-marca-fin';
+  f.style.cssText='position:fixed;inset:0;background:rgba(10,30,50,.55);z-index:10080;display:flex;align-items:center;justify-content:center;padding:14px';
+  const n=num(q.numero)||i+1;
+  const btn=(tipo,txt,cls)=>`<button type="button" class="btn ${cls||'btn-ghost'}" style="justify-content:flex-start" onclick="exportarReporteMarcaFinalizada('${tipo}')">${txt}</button>`;
+  f.innerHTML=`<div role="dialog" aria-modal="true" aria-labelledby="reg-marca-fin-t" style="background:#fff;border-radius:14px;padding:18px;max-width:420px;width:100%;box-shadow:0 20px 50px rgba(0,0,0,.3)">
+    <h3 id="reg-marca-fin-t" style="margin:0 0 6px;color:#033350">✓ Producción ${n} · ${escaparHtml(q.marca||'')} finalizada</h3>
+    <p style="font-size:13px;margin:0 0 12px;color:#33475b">Ya puedes sacar el Reporte diario del turno con lo registrado hasta ahora. No hace falta «Finalizar reporte»; si después finalizas otra marca, el reporte la incluye.</p>
+    <div style="display:grid;gap:8px">${btn('xlsx','📊 Descargar Excel','btn-primary')}${btn('png','🖼️ Descargar imagen')}${btn('wa-xlsx','📲 Enviar Excel por WhatsApp')}${btn('wa-img','📲 Enviar imagen por WhatsApp')}</div>
+    <div style="display:flex;justify-content:flex-end;margin-top:12px"><button type="button" class="btn btn-ghost" onclick="cerrarReportesMarcaFinalizada()">Cerrar</button></div></div>`;
+  f.addEventListener('click',e=>{if(e.target===f)cerrarReportesMarcaFinalizada();});
+  document.body.appendChild(f);
+}
+function cerrarReportesMarcaFinalizada(){
+  const f=document.getElementById('reg-marca-fin');if(f)f.remove();
+  _registroMarcaFinalizada=null;
+}
+async function exportarReporteMarcaFinalizada(tipo){
+  if(!_registroMarcaFinalizada) return;
+  await window.glacialReporteDiario.exportarDesdeRegistro(_registroMarcaFinalizada,tipo);
 }
 
 async function reabrirCuadroProduccion(i){

@@ -115,9 +115,12 @@
   const efeDe=c=>num(c&&c.produccion&&c.produccion.efectiva);
   const conDatos=c=>!!c&&String(c.marca||'').trim()&&(efeDe(c)>0||num(c.produccion&&c.produccion.sopladas)>0);
   const fechaAct=r=>num(r&&(r.actualizadoEn||r.finalizadoEn||r.creadoEn));
-  function sinRepetidos(rs){
+  // 03/12/2026: una marca FINALIZADA cuenta en los reportes aunque el supervisor no haya pulsado «Finalizar reporte».
+  const marcaFin=c=>!!c&&!!String(c.marca||'').trim()&&String(c.estadoCuadro||'').toUpperCase()==='FINALIZADO';
+  function sinRepetidos(rs,prio){
     if(rs.length<=1)return rs;
-    const orden=rs.slice().sort((a,b)=>fechaAct(b)-fechaAct(a)),tomados=[],out=[];
+    const pr=r=>prio&&prio.has(r)?1:0;   // prio: reportes que ganan ante un repetido (marcas finalizadas frente a copias abiertas)
+    const orden=rs.slice().sort((a,b)=>pr(b)-pr(a)||fechaAct(b)-fechaAct(a)),tomados=[],out=[];
     const k=c=>String(c.marca||'').trim().toUpperCase()+'|'+String(c.presentacion||'').trim().toUpperCase();
     orden.forEach(r=>{
       const cs=Array.isArray(r.cuadros)?r.cuadros:null;
@@ -130,11 +133,17 @@
     return out.sort((a,b)=>fechaAct(a)-fechaAct(b));
   }
   function elegirVigentes(l){
-    const f=l.filter(esFinal);
-    if(f.length)return sinRepetidos(f);
     if(!l.length)return [];
-    const rec=l.slice().sort((a,b)=>fechaAct(b)-fechaAct(a)),con=rec.find(r=>(r.cuadros||[]).some(conDatos));
-    return [con||rec[0]];
+    // Marcas finalizadas de reportes que siguen «en registro»: cuentan solas (sin las marcas abiertas de ese reporte).
+    const parcial=r=>Object.assign({},r,{cuadros:r.cuadros.filter(marcaFin),__marcasFinalizadas:true});
+    const conFin=r=>!esFinal(r)&&Array.isArray(r.cuadros)&&r.cuadros.some(marcaFin);
+    const f=l.filter(esFinal);
+    if(f.length)return sinRepetidos(f.concat(l.filter(conFin).map(parcial)));
+    const rec=l.slice().sort((a,b)=>fechaAct(b)-fechaAct(a)),con=rec.find(r=>(r.cuadros||[]).some(conDatos)),ultimo=con||rec[0];
+    // Sin reportes finalizados: el más reciente con producción, más las marcas finalizadas de los otros (estas ganan ante un repetido).
+    const otros=l.filter(r=>r!==ultimo&&conFin(r)).map(parcial);
+    if(!otros.length)return [ultimo];
+    return sinRepetidos(otros.concat([ultimo]),new Set(otros));
   }
   // Texto de una parada: la descripción; si quedó vacía, «categoría — comentario» (el comentario a veces solo estaba en «detalle»).
   const textoParadaN=p=>String(p&&p.descripcion||'').trim()||[p&&p.motivoCat,p&&p.detalle].map(v=>String(v||'').trim()).filter(Boolean).join(' — ')||String(p&&p.causa||'').trim();
