@@ -113,7 +113,7 @@
     const u=U(),{rs,rec,m}=actual();
     if(!rec){const tl=S.lineas.length>1?`<div class="rd-regs">${S.lineas.map(c=>`<button type="button" class="rd-tab ${c===S.linea?'sel':''}" onclick="rdVerLinea('${c}')">${u.esc((LINEAS.find(x=>x[0]===c)||[c,c])[1])}</button>`).join('')}</div>`:'';
       return `<div class="rd" id="rd-prev">${tl}<div class="rd-ok">No hay reporte de ${u.esc(S.linea)} el ${u.esc(u.AP.fecha)} en el turno ${turnoTxt()}.</div></div>`;}
-    const regs=rec.__combinado?`<div class="rd-ok">Este turno tiene ${rec.__ids.length} reportes finalizados: se muestran juntos.</div>`:'';
+    const regs=rec.__combinado?`<div class="rd-ok">Este turno tiene ${rec.__ids.length} reportes (finalizados o con marcas finalizadas): se muestran juntos.</div>`:'';
     const nombreL=c=>(LINEAS.find(x=>x[0]===c)||[c,c])[1];
     const tabsL=S.lineas.length>1?`<div class="rd-regs" aria-label="Línea">${S.lineas.map(c=>`<button type="button" class="rd-tab ${c===S.linea?'sel':''}" onclick="rdVerLinea('${c}')">${u.esc(nombreL(c))}</button>`).join('')}</div>`:'';
     const tabs=[['todas','Todas'],['marca','Por marca'],['total','Total']].map(([k,t])=>`<button type="button" class="rd-tab ${S.vista===k?'sel':''}" onclick="rdVista('${k}')" aria-pressed="${S.vista===k}">${t}</button>`).join('');

@@ -713,7 +713,7 @@
      ---------------------------------------------------------
      Puede haber varios registros para la misma línea, fecha y turno (dos supervisores abrieron el formulario a la vez, borradores viejos).
      Para no sumarlos dos o más veces, por cada línea + fecha + turno (Día, Intermedio o Noche; los reportes antiguos de Día e Intermedio
-     separados siguen contando los dos) cuenta UNO: el último FINALIZADO si lo hay; si no, el último actualizado (el que se está llenando).
+     separados siguen contando los dos) cuenta UNO: el último FINALIZADO si lo hay; si no, el último con marcas finalizadas; si no, el último actualizado (el que se está llenando).
      El Historial y el formulario siguen viendo todos; esto es solo para Resumen, indicadores, Cierre, Producción actual, gráficos y reportes.
      Conserva el orden original de la lista. */
   function registrosOficiales(lista){
@@ -721,9 +721,12 @@
     const momento=r=>num(r&&(r.finalizadoEn||r.actualizadoEn))||Date.parse(r&&r.timestamp)||num(r&&r.creadoEn)||0;
     const turnoDe=r=>String(r&&(r.turno||r.grupoTurno)||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().trim();
     const elegido=new Map();
+    // 03/12/2026: un reporte con marcas FINALIZADAS cuenta aunque no se haya pulsado «Finalizar reporte» (va después del finalizado).
+    const marcaFin=q=>!!q&&!!String(q.marca||'').trim()&&String(q.estadoCuadro||'').toUpperCase()==='FINALIZADO';
+    const rango=r=>r.estadoRegistro==='FINALIZADO'?2:(Array.isArray(r.cuadros)&&r.cuadros.some(marcaFin)?1:0);
     const mejor=(a,b)=>{
-      const fa=a.estadoRegistro==='FINALIZADO',fb=b.estadoRegistro==='FINALIZADO';
-      if(fa!==fb)return fb?b:a;
+      const fa=rango(a),fb=rango(b);
+      if(fa!==fb)return fb>fa?b:a;
       return momento(b)>=momento(a)?b:a;
     };
     const grupos=new Map();
@@ -740,10 +743,10 @@
        p. ej. un reporte con 4 marcas y otro con la 5.ª, porque un reporte admite 4 cuadros. */
     grupos.forEach((lista,k)=>{
       const base=elegido.get(k);
-      if(!base||base.estadoRegistro!=='FINALIZADO'||lista.length<2)return;
+      if(!base||rango(base)<1||lista.length<2)return;
       const noche=/NOCHE/.test(k.split('|')[2]||'');
       const contados=[base];
-      lista.filter(r=>r!==base&&r.estadoRegistro==='FINALIZADO').sort((a,b)=>momento(b)-momento(a)).forEach(r=>{
+      lista.filter(r=>r!==base&&rango(r)>=1).sort((a,b)=>rango(b)-rango(a)||momento(b)-momento(a)).forEach(r=>{
         if(contados.every(c=>reportesComplementarios(c,r,noche))){contados.push(r);quedan.add(r);}
       });
     });

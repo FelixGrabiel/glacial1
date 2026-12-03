@@ -79,7 +79,7 @@ const ok = (c, t) => { console.log((c ? '✔ ' : '✘ FALLA ') + t); if (!c) fal
       rdPrevia(['PET2']); });
     await P.waitForTimeout(300);
     const v2 = await P.evaluate(() => document.getElementById('rd-prev').innerText.replace(/\s+/g, ' '));
-    ok(/Scala/.test(v2) && /Fontlife/.test(v2) && /2 reportes finalizados/.test(v2) && /16,764 und/.test(v2) && !/99,999/.test(v2), `${ancho} px: el turno con 2 reportes finalizados muestra Scala + Fontlife juntos (16,764 und) y no cuenta la copia en registro`);
+    ok(/Scala/.test(v2) && /Fontlife/.test(v2) && /2 reportes \(finalizados o con marcas finalizadas\)/.test(v2) && /16,764 und/.test(v2) && !/99,999/.test(v2), `${ancho} px: el turno con 2 reportes finalizados muestra Scala + Fontlife juntos (16,764 und) y no cuenta la copia en registro`);
     ok(/Producción efectiva \(PT\)/.test(v2) && /12,348 und/.test(v2) && /4,416 und/.test(v2), `${ancho} px: cada marca muestra su producción efectiva (PT)`);
     ok(await P.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), `${ancho} px: sin desborde lateral`);
     ok(await P.evaluate(() => [...document.querySelectorAll('#rd-prev .rd-t, #rd-prev .rd-kpis')].every(e => e.getBoundingClientRect().right <= document.getElementById('rd-prev').getBoundingClientRect().right + 1)), `${ancho} px: tablas y cifras caben en la tarjeta (no se recortan)`);
