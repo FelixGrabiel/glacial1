@@ -116,7 +116,7 @@
     estilos();
     try{if(CV()&&!CV().listo())CV().escuchar();}catch(_){/* sin lectura */}
     const fs=filas(),n=Object.keys(S.cambios).length;
-    return `${S.msg?`<div class="adm-msg ${S.msg.t}" role="status">${esc(S.msg.x)}</div>`:''}
+    return `${global.glacialGuia?`<div style="display:flex;justify-content:flex-end;margin-bottom:8px">${global.glacialGuia.boton('asistente')}</div>`:''}${S.msg?`<div class="adm-msg ${S.msg.t}" role="status">${esc(S.msg.x)}</div>`:''}
       <div class="rc-chips" role="tablist">${AN2().LINEAS.map(l=>`<button type="button" role="tab" aria-selected="${l===S.linea}" class="rc-chip ${l===S.linea?'on':''}" data-mr-linea="${l}">${l}</button>`).join('')}</div>
       <div class="rc-card"><h3>Componentes de merma de ${esc(S.linea)} (${fs.length})</h3><p class="rc-sub">Cómo se pesa cada componente en el Registro y cuánto pesa una unidad</p>
         ${fs.map(filaHtml).join('')||'<p class="rc-sub">Esta línea no tiene componentes de merma.</p>'}

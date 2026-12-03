@@ -23,26 +23,42 @@
   /* Estado de la previsualización (se descarta al cerrarla). */
   const PV={fecha:'',bloque:'',lineas:null,modelo:null,cargando:false,error:'',msg:null,linea:'',editMerma:'',titulo:'',carga:0};
   const SEL={lineas:null};                                   // líneas marcadas para «Resumen por línea» (null = todas)
-  const lineasElegidas=()=>SEL.lineas&&SEL.lineas.length?SEL.lineas:N().LINEAS.map(l=>l.codigo);
+  const lineasElegidas=()=>Array.isArray(SEL.lineas)?SEL.lineas:N().LINEAS.map(l=>l.codigo);   // null = todas (al inicio); [] = ninguna
 
-  /* ---------- tarjeta del Historial ---------- */
+  /* ---------- tarjeta del Historial (01/12/2026: UNA sola tarjeta «Reportes del día», pedido del dueño) ----------
+     1) Líneas (todas o algunas)  2) ¿Qué necesitas?
+        · «Consumo e insumos» (antes Resumen general / por línea): todas marcadas → archivo general; algunas → solo esas.
+        · «Turno por marca» (antes Reporte diario por línea, 83b-reporte-diario-asistente.js): una vista/Excel por línea marcada.
+     Y una guía corta «¿Qué reporte necesito?». */
   function tarjeta(){
     const u=U();if(!u||!RG())return '';
     const AP=u.AP,exp=u.puede('reporteGeneral');
-    if(!exp)return u.tarjeta('Reportes en Excel',u.vacio('Tu usuario no tiene permiso para los reportes.'));
-    const el=lineasElegidas();
+    if(!exp)return u.tarjeta('Reportes del día',u.vacio('Tu usuario no tiene permiso para los reportes.'));
+    const el=lineasElegidas(),todas=el.length===N().LINEAS.length,turno=AP.bloque==='NOCHE'?'Noche':'Mañana + Intermedio';
     const chk=N().LINEAS.map(l=>`<label class="ap-chk"><input type="checkbox" ${el.includes(l.codigo)?'checked':''} onchange="apRepLinea('${l.codigo}',this.checked)"> ${u.esc(l.nombre)}</label>`).join('');
-    const turnoTxt=AP.bloque==='NOCHE'?'Noche':'Mañana + Intermedio';
-    return u.tarjeta('Reportes en Excel',`<p class="ap-sub">Día operativo <b>${u.esc(AP.fecha)}</b> · turno <b>${turnoTxt}</b> (el del selector «Turno» de arriba; el Excel trae solo ese turno). «Previsualizar» abre el Excel tal como se verá (con «✎ Revisar y corregir» para arreglar saldos y mermas); después «Descargar Excel».</p>
+    const RD=window.glacialReporteDiarioAsistente;
+    return u.tarjeta('Reportes del día',`<p class="ap-sub">Día operativo <b>${u.esc(AP.fecha)}</b> · turno <b>${turno}</b> (cámbialos arriba).</p>
+      <div class="ap-rep-paso"><b>1. Líneas</b> <button type="button" class="ap-btn ap-btn-o ap-btn-s" onclick="apRepTodas(${todas?'false':'true'})">${todas?'Quitar todas':'Marcar todas'}</button></div>
+      <div class="ap-chks">${chk}</div>
+      <div class="ap-rep-paso"><b>2. ¿Qué necesitas?</b></div>
       <div class="ap-2 ap-2-rep">
-        <div class="ap-rep"><h4>${u.ico('excel')} Resumen general</h4><p class="ap-mut">Todas las líneas en un solo archivo: resumen del día + una hoja por línea.</p>
-          <div class="ap-acc"><button type="button" class="ap-btn ap-btn-o" onclick="apRepPrevia('general')">${u.ico('lista')} Previsualizar</button>
-          <button type="button" class="ap-btn ap-btn-excel" onclick="apRepDescargar('general')">${u.ico('excel')} Descargar Excel</button></div></div>
-        <div class="ap-rep"><h4>${u.ico('excel')} Resumen por línea</h4><p class="ap-mut">Elige las líneas del archivo:</p><div class="ap-chks">${chk}</div>
-          <div class="ap-acc"><button type="button" class="ap-btn ap-btn-o" onclick="apRepPrevia('lineas')">${u.ico('lista')} Previsualizar</button>
-          <button type="button" class="ap-btn ap-btn-excel" onclick="apRepDescargar('lineas')">${u.ico('excel')} Descargar Excel</button></div></div>
-      </div>`,{icono:'excel'});
+        <div class="ap-rep"><h4>${u.ico('excel')} Consumo e insumos</h4><p class="ap-mut">Cuánto insumo se usó y si cuadra: consumo, saldos, mermas validadas y personal. ${todas?'Todas las líneas en un archivo (Reporte General).':'Solo las líneas marcadas.'} <i>Lo envía el Asistente una vez al día.</i></p>
+          <div class="ap-acc"><button type="button" class="ap-btn ap-btn-o" onclick="apRepPrevia(apRepModo())">${u.ico('lista')} Previsualizar</button>
+          <button type="button" class="ap-btn ap-btn-excel" onclick="apRepDescargar(apRepModo())">${u.ico('excel')} Descargar Excel</button></div></div>
+        ${RD?`<div class="ap-rep"><h4>${u.ico('lista')} Turno por marca</h4><p class="ap-mut">Cómo le fue al turno en cada línea: indicadores (OEE…), tiempos, paradas, mermas e insumos <b>separados por marca</b>. Un reporte por línea marcada. <i>Lo envía el supervisor al cerrar su turno.</i></p>
+          <div class="ap-acc"><button type="button" class="ap-btn ap-btn-o" onclick="rdPrevia(apRepLineas())">${u.ico('lista')} Previsualizar</button>
+          <button type="button" class="ap-btn ap-btn-excel" onclick="rdExcel(apRepLineas())">${u.ico('excel')} Descargar Excel</button>
+          <button type="button" class="ap-btn" onclick="rdImagen(apRepLineas())">Imagen WhatsApp</button></div></div>`:''}
+      </div>
+      <details class="ap-rep-guia"><summary>¿Qué reporte necesito?</summary><ul>
+        <li><b>Control de insumos</b> (cuánto se usó, saldos, mermas validadas) → <b>Consumo e insumos</b>.</li>
+        <li><b>Cómo le fue a una línea en el turno</b> (OEE, paradas, mermas por marca) → <b>Turno por marca</b>.</li>
+        <li><b>Todas las líneas del día en un solo archivo</b> → marca todas y usa <b>Consumo e insumos</b>.</li>
+        <li>Para WhatsApp de un turno → <b>Turno por marca › Imagen WhatsApp</b> (una línea).</li></ul></details>`,{icono:'excel'});
   }
+  window.apRepModo=()=>lineasElegidas().length===N().LINEAS.length?'general':'lineas';
+  window.apRepLineas=()=>lineasElegidas().slice();
+  window.apRepTodas=on=>{SEL.lineas=on?N().LINEAS.map(l=>l.codigo):[];const u=U();if(u)u.pintar();};
   window.apRepLinea=(cod,marcada)=>{const s=new Set(lineasElegidas());if(marcada)s.add(cod);else s.delete(cod);SEL.lineas=[...s];};
 
   /* ---------- descarga ---------- */

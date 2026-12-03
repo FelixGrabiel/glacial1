@@ -37,9 +37,17 @@ const ok = (c, t) => { console.log((c ? '✔ ' : '✘ FALLA ') + t); if (!c) fal
     await P.evaluate(() => glacialAsistentePantalla.pintar());
     const main = () => P.evaluate(() => document.getElementById('main').innerText.replace(/\s+/g, ' '));
     let t = await main();
-    ok(/Reporte diario por línea/.test(t) && /Reportes en Excel/.test(t), `${ancho} px: tarjeta nueva «Reporte diario por línea» junto al Reporte General (no lo reemplaza)`);
-    await P.evaluate(() => rdLinea('B7L'));
-    await P.click('button[onclick="rdPrevia()"]'); await P.waitForSelector('#rd-prev');
+    ok(/Reportes del día/.test(t) && /1\. Líneas/.test(t) && /2\. ¿Qué necesitas\?/.test(t) && /Consumo e insumos/.test(t) && /Turno por marca/.test(t), `${ancho} px: una sola tarjeta «Reportes del día»: líneas y «¿Qué necesitas?» (Consumo e insumos / Turno por marca)`);
+    ok(/¿Qué reporte necesito\?/.test(t) && /Lo envía el supervisor al cerrar su turno/.test(t) && /Lo envía el Asistente una vez al día/.test(t), `${ancho} px: cada opción dice para qué sirve y quién la envía, con la guía «¿Qué reporte necesito?»`);
+    ok(!/Reporte diario por línea/.test(t) && !/Reportes en Excel/.test(t), `${ancho} px: ya no hay tarjetas repetidas`);
+    if (process.env.GLX_CAPTURAS) { await P.evaluate(() => { const g = document.querySelector('.ap-rep-guia'); if (g) g.open = true; }); const card = P.locator('section,div.ap-card,div[class*="tarjeta"]').filter({ hasText: 'Reportes del día' }).filter({ hasText: '¿Qué reporte necesito?' }).last(); await card.screenshot({ path: process.env.GLX_CAPTURAS + `/reportes-del-dia-${ancho}.png` }).catch(() => {}); }
+    // dos líneas marcadas: la vista trae una pestaña por línea
+    await P.evaluate(() => { apRepTodas(false); apRepLinea('PET1', true); apRepLinea('B7L', true); glacialAsistentePantalla.pintar(); });
+    await P.click('button[onclick="rdPrevia(apRepLineas())"]'); await P.waitForSelector('#rd-prev');
+    const tabsL = await P.evaluate(() => [...document.querySelectorAll('#rd-prev .rd-regs .rd-tab')].map(b => b.innerText.trim()).join('|'));
+    ok(/PET 1/.test(tabsL) && /B7L/.test(tabsL), `${ancho} px: con 2 líneas marcadas, una pestaña por línea (${tabsL})`);
+    ok(/No hay reporte de PET1/.test(await P.evaluate(() => document.getElementById('rd-prev').innerText)), `${ancho} px: una línea sin reporte lo dice claro`);
+    await P.click('#rd-prev .rd-regs .rd-tab >> text=B7L'); await P.waitForTimeout(200);
     const vista = () => P.evaluate(() => document.getElementById('rd-prev').innerText.replace(/\s+/g, ' '));
     let v = await vista();
     ok(/igual al Excel/.test(v) && /SCALA 7 Litros/.test(v) && /BELLS 7 Litros/.test(v) && /2 marcas/.test(v), `${ancho} px: vista previa con una tarjeta por marca`);
@@ -58,7 +66,7 @@ const ok = (c, t) => { console.log((c ? '✔ ' : '✘ FALLA ') + t); if (!c) fal
     v = await vista();
     ok(/SIN MARCA/.test(v) && /Actualizado con los últimos datos/.test(v), `${ancho} px: se actualiza sola cuando cambia un dato (sin tocar nada)`);
     ok(/sin marca/.test(v) && /Asignar marca/.test(v), `${ancho} px: aviso de lo «sin marca» con «Asignar marca»`);
-    await P.click('#rd-prev button[onclick="rdExcel()"]');
+    await P.click('#rd-prev .rd-pie button[onclick="rdExcel()"]');
     await P.waitForFunction(() => window.__bajadas.length > 0, null, { timeout: 20000 }).catch(() => {});
     const hojas = await P.evaluate(async () => { const x = window.__bajadas[0]; if (!x) return null; const wb = new ExcelJS.Workbook(); await wb.xlsx.load(await x.b.arrayBuffer()); const ws = wb.getWorksheet('Reporte diario'); let tx = []; ws.eachRow(r => r.eachCell(c => tx.push(String(c.value && c.value.formula ? '' : (c.value && c.value.richText ? '' : c.value))))); return { n: x.n, hojas: wb.worksheets.map(w => w.name), tx: tx.join(' ') }; });
     ok(hojas && /Reporte_Diario_B7L/.test(hojas.n) && hojas.hojas.includes('Datos por marca') && /MERMAS POR MARCA/.test(hojas.tx) && /SIN MARCA/.test(hojas.tx), `${ancho} px: «Descargar Excel» baja el Excel por marca (mismo modelo): ` + (hojas && hojas.hojas.join(', ')));
