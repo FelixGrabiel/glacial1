@@ -850,7 +850,7 @@
         <div class="ap-campo ap-ancho"><span>Adjuntar foto o documento</span>${evidenciaHTML('ap-m-evid')}</div>
         ${campo('Estado','<span class="ap-ctl-ico"><i class="ap-dot ap-d-gris"></i><select disabled><option>Pendiente de validación</option></select></span>','ap-ancho')}
         <button type="button" class="ap-btn ap-btn-full" onclick="apGuardarMerma()">Guardar registro</button>`):'';
-    return `<div class="ap-tit-acc"><h2 class="ap-h2">Mermas y material observado</h2>${ed?`<button type="button" class="ap-btn" onclick="apEnfocar('ap-m-cant')">${ico('mas')} Registrar merma</button>`:''}</div>
+    return `<div class="ap-tit-acc"><h2 class="ap-h2">Mermas y material observado</h2><span style="display:flex;gap:8px;flex-wrap:wrap">${window.glacialGuia?window.glacialGuia.boton('asistente'):''}${ed?`<button type="button" class="ap-btn" onclick="apEnfocar('ap-m-cant')">${ico('mas')} Registrar merma</button>`:''}</span></div>
       <div class="ap-kpis ap-kpis-3">${kpi('doc','naranja','Mermas pendientes',m.filter(x=>x.estado==='PENDIENTE').length)}${kpi('check','verde','Mermas validadas',m.filter(x=>x.estado==='VALIDADA').length)}
         ${kpi('alerta','ambar','Material observado',`${obs.length} <em>registro${obs.length===1?'':'s'}</em>`)}</div>
       <div class="ap-2 ${form?'ap-2-merma':''}"><div>${tarjeta('Registro del turno',(filas?tabla(['Línea','Insumo','#Cantidad','Motivo','Estado'],filas):vacio('Sin mermas en este bloque.'))

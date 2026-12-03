@@ -4976,8 +4976,9 @@ function renderFormTab(){
 
               <div class="panel-head">
 
-                <h4 style="margin:0;">
+                <h4 style="margin:0;display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap">
                   Mermas
+                  ${window.glacialGuia?window.glacialGuia.botonTarea('merma-registro','Guía'):''}
                 </h4>
 
               </div>
