@@ -370,14 +370,15 @@
     /* Hoja 3: datos en tabla (una fila por formato) */
     const wd=wb.addWorksheet('Datos',{properties:{tabColor:{argb:'FF'+C.gris}},views:[{state:'frozen',ySplit:1}],pageSetup:{paperSize:9,orientation:'landscape',fitToPage:true,fitToWidth:1,fitToHeight:0}});
     const enc=['Fecha','Turno','Línea','Marca','Presentación','Lote','Vencimiento','Inicio','Fin','Horas producción','Paradas prog. (h)','Paradas no prog. (h)','Horas efectivas',
-      'Programada','Efectiva',m.secundaria||'Sopladas','Calidad','Ratio nominal','Ratio real','Ratio sin paradas','Pérdida de ratio por paradas','No producido por paradas','No cumplida','Paletas','Stretch rollos 2 kg (turno)','Stretch rollos 17 kg (turno)'];
+      'Programada','Efectiva',m.secundaria||'Sopladas','Calidad','Ratio nominal','Ratio real','Ratio sin paradas','Pérdida de ratio por paradas','No producido por paradas','No cumplida','Paletas','Stretch rollos 2 kg (turno)','Stretch rollos 17 kg (turno)','Observaciones del supervisor'];
     const filasD=(m.columnas||[]).map(c=>[isoAFecha(m.fecha),m.bloque,m.linea,c.marca,c.presentacion,c.lote,c.vencimiento,c.inicio,c.fin,c.horas,c.pProg,c.pNoProg,c.horasEfectivas,
-      c.programada,c.efectiva,c.secundaria===null?'':c.secundaria,c.calidad,c.ratioNominal,c.ratioReal,c.ratioSin,c.diferencia,c.noHechaParadas===undefined?'':c.noHechaParadas,c.noCumplida,c.paletas,num(m.turno.rollos2kg),num(m.turno.rollos17kg)]);
+      c.programada,c.efectiva,c.secundaria===null?'':c.secundaria,c.calidad,c.ratioNominal,c.ratioReal,c.ratioSin,c.diferencia,c.noHechaParadas===undefined?'':c.noHechaParadas,c.noCumplida,c.paletas,num(m.turno.rollos2kg),num(m.turno.rollos17kg),(m.observaciones||[]).join(' · ')]);
     wd.addTable({name:'DatosReporte',ref:'A1',headerRow:true,style:{theme:'TableStyleMedium2',showRowStripes:true},columns:enc.map(n=>({name:n,filterButton:true})),rows:filasD.length?filasD:[enc.map(()=>'')]});
     enc.forEach((n,i)=>{wd.getColumn(i+1).width=Math.max(11,n.length+2);
       const h=wd.getCell(1,i+1);h.font={name:'Arial',bold:true,size:10,color:{argb:'FFFFFFFF'}};h.fill=fill(C.navy);h.alignment={vertical:'middle',horizontal:'center',wrapText:true};h.border=borde;
       for(let k=0;k<filasD.length;k++){const c=wd.getCell(k+2,i+1);c.border=borde;c.font={name:'Arial',size:10};if(k%2)c.fill=fill(C.fila);c.alignment={horizontal:i<9&&i!==0?'left':'center'};}});
     wd.getRow(1).height=32;
+    wd.getColumn(enc.length).width=50;for(let k=0;k<filasD.length;k++)wd.getCell(k+2,enc.length).alignment={horizontal:'left',wrapText:true,vertical:'top'};
     wd.getColumn(1).numFmt='dd/mm/yyyy';[10,11,12,13].forEach(i=>wd.getColumn(i).numFmt='0.00');[14,15,16,19,20,21,22,23].forEach(i=>wd.getColumn(i).numFmt='#,##0');
 
     /* Hoja 4 (01/12/2026): una fila por fecha · turno · línea · marca · tipo · concepto · valor (para tablas dinámicas). */

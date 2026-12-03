@@ -107,3 +107,12 @@ Pruebas:
     filas en «Datos por marca». **No cambian los indicadores** del reporte: para que cuenten, asígnalas en el registro (Agregar paradas).
   - Reporte General: en la tabla de paradas con cuadro «Fuera del reporte», en la hoja «Datos» y con una observación.
 - Prueba: `tests/paradas-fuera-reporte.test.js`.
+
+## Observaciones generales del supervisor (03/12/2026)
+
+- **Problema:** lo que el supervisor escribía en «Observaciones generales» (Nuevo registro) se borraba al guardar: la rutina que copia los datos del cuadro 1 al reporte copiaba también las observaciones del cuadro 1, que siempre están vacías. Por eso en la base no había ninguna observación desde el 25/11 y no salían en los Excel.
+- **Corrección:** al guardar se conservan las observaciones del reporte. Solo un reporte antiguo sin observaciones toma la del cuadro 1.
+- **Reporte diario por línea:** sección OBSERVACIONES (las del reporte y las de cada cuadro, sin repetir; si se juntan varios reportes del turno, las de todos) y columna «Observaciones del supervisor» en la hoja Datos.
+- **Reporte General:** en Observaciones, con línea, turno y supervisor («PET 2 (Mañana + Intermedio) · Observación del supervisor …: texto»), y en la hoja Datos con tipo «Observación del supervisor».
+- Las observaciones que se perdieron antes de esta corrección no se pueden recuperar (no se guardaron).
+- Prueba: `tests/observaciones-reportes.test.js`.

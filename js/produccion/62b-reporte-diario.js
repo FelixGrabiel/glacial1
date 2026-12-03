@@ -295,7 +295,7 @@
         horasHombre:personasDe(rec)>0?personasDe(rec)*horasProd:null},
       indicadores:ind,mermas,insumos,semana:sem,paradasDetalle,paradasFuera,mermasDetalle,personalLista,requerido:personalRequerido(linea),
       marcas,sinMarca,disposicion:disposicionMarcas(marcas.length+(sinMarca?1:0)),avisosMarca:avisos,
-      observaciones:String(rec.observaciones||'').split(/\r?\n/).map(s=>s.trim()).filter(Boolean),
+      observaciones:[...new Set([rec.observaciones].concat((rec.cuadros||[]).map(c=>c&&c.observaciones)).flatMap(t=>String(t||'').split(/\r?\n/)).map(s=>s.trim()).filter(Boolean))],   // del reporte y de cada cuadro
       firmas:{lider:lider?String(lider.nombre).trim():'—',supervisor:rec.registradoPor||'—'}
     },(k,v)=>v===undefined?null:v));
   }
