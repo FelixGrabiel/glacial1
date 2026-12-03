@@ -74,10 +74,39 @@
   /* Reportes que cuentan en un turno (03/12/2026): los FINALIZADOS (o reabiertos) si hay; si no, el más reciente. Las copias «en registro»
      de un turno ya finalizado no se suman (antes inflaban la semana). */
   const esFinal=r=>['FINALIZADO','REABIERTO'].includes(String(r&&r.estadoRegistro||''));
-  function vigentes(lista){
-    const l=(lista||[]).filter(r=>r&&!r.eliminado&&!r.eliminadoEn);
+
+  /* 03/12/2026 (datos reales): un turno puede tener reportes finalizados REPETIDOS (B7L 02/12: 4 finalizados con Aro, Scala y Bells
+     repetidos) → cada producto cuenta UNA vez: se toma la versión más reciente; otra con la misma marca y presentación es repetida si
+     su horario se cruza o tiene la misma producción. Sin finalizados: el más reciente CON producción (no la copia vacía). */
+  const minDe=h=>{const m=/^(\d{1,2}):(\d{2})/.exec(String(h||''));return m?(+m[1])*60+(+m[2]):null;};
+  const rangoDe=c=>{const a=minDe(c&&c.horaInicio),b=minDe(c&&c.horaFin);if(a===null||b===null)return null;return [a,b<=a?b+1440:b];};
+  const cruza=(x,y)=>{const a=rangoDe(x),b=rangoDe(y);if(!a||!b)return true;return [-1440,0,1440].some(d=>a[0]<b[1]+d&&b[0]+d<a[1]);};
+  const efeDe=c=>num(c&&c.produccion&&c.produccion.efectiva);
+  const conDatos=c=>!!c&&String(c.marca||'').trim()&&(efeDe(c)>0||num(c.produccion&&c.produccion.sopladas)>0);
+  const fechaAct=r=>num(r&&(r.actualizadoEn||r.finalizadoEn||r.creadoEn));
+  function sinRepetidos(rs){
+    if(rs.length<=1)return rs;
+    const orden=rs.slice().sort((a,b)=>fechaAct(b)-fechaAct(a)),tomados=[],out=[];
+    const k=c=>String(c.marca||'').trim().toUpperCase()+'|'+String(c.presentacion||'').trim().toUpperCase();
+    orden.forEach(r=>{
+      const cs=Array.isArray(r.cuadros)?r.cuadros:null;
+      if(!cs){out.push(r);return;}
+      const quedan=cs.filter(c=>{if(!c||!String(c.marca||'').trim())return false;
+        const rep=tomados.some(t=>k(t)===k(c)&&(cruza(t,c)||(efeDe(t)>0&&efeDe(t)===efeDe(c))));
+        if(!rep)tomados.push(c);return !rep;});
+      if(quedan.length)out.push(quedan.length===cs.filter(c=>c&&String(c.marca||'').trim()).length?r:Object.assign({},r,{cuadros:quedan,__depurado:true}));
+    });
+    return out.sort((a,b)=>fechaAct(a)-fechaAct(b));
+  }
+  function elegirVigentes(l){
     const f=l.filter(esFinal);
-    return f.length?f:l.length?[l.slice().sort((a,b)=>num(b.actualizadoEn||b.creadoEn)-num(a.actualizadoEn||a.creadoEn))[0]]:[];
+    if(f.length)return sinRepetidos(f);
+    if(!l.length)return [];
+    const rec=l.slice().sort((a,b)=>fechaAct(b)-fechaAct(a)),con=rec.find(r=>(r.cuadros||[]).some(conDatos));
+    return [con||rec[0]];
+  }
+  function vigentes(lista){
+    return elegirVigentes((lista||[]).filter(r=>r&&!r.eliminado&&!r.eliminadoEn));
   }
   /** Junta los reportes de una línea, fecha y turno en uno solo (PET2 01/12: Scala en un reporte y Fontlife en otro). */
   function combinarReportes(lista){
@@ -237,7 +266,7 @@
       version:1,linea,nombre:NOMBRE[linea]||linea,unidad:UNIDAD[linea]||'unidades',unidadRatio:linea==='C20L'?'C/H':'B/H',
       fecha:rec.fecha,fechaTexto:ddmmaaaa(rec.fecha),diaSemana:fd?DIAS_LARGO[(fd.getDay()+6)%7]:'',bloque,numeroSemana:sw.semana,juliano:rec.diaJuliano||sw.juliano,
       estado:rec.estadoRegistro==='FINALIZADO'?'CERRADO':'EN REGISTRO',
-      turno:{ingreso:hor?hhmm(hor.inicio):'—',salida:hor?hhmm(hor.fin):'—',personas:personasDe(rec)||null,horasProduccion:horasProd,horasEfectivas:hEf,
+      turno:{rollos2kg:num(rec.stretchFilm&&rec.stretchFilm.rollos2kg),rollos17kg:num(rec.stretchFilm&&rec.stretchFilm.rollos17kg),paletas:(cuadrosDe(rec).filter(activo).reduce((t,c)=>t+num(c.produccion&&c.produccion.paletas),0)),ingreso:hor?hhmm(hor.inicio):'—',salida:hor?hhmm(hor.fin):'—',personas:personasDe(rec)||null,horasProduccion:horasProd,horasEfectivas:hEf,
         pProg:num(d.pProg),pNoProg:num(d.pNoProg),registradoPor:rec.registradoPor||'—'},
       columnas,secundaria:LINEAS_SEC[linea]||null,calidadTitulo:CAL[linea]||'Calidad',
       total:{programada,efectiva,nominal:num(d.produccionNominal),noCumplida:Math.max(0,programada-efectiva),ratioSin,ratioReal,

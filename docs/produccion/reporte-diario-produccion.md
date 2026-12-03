@@ -84,3 +84,15 @@ Pruebas:
 - `tests/reporte-diario-marca.test.js`: caso B7L 01/12 (SCALA 4,700 + BELLS 3,116), sin marca, una marca, 4 marcas y el libro con ExcelJS.
 - `tests/reporte-diario-asistente.e2e.js`: 390 y 1280 px.
 - El libro se verificó recalculado en LibreOffice: 72.6 / 78.2 / 74.9 %, 2.93 %, 1,004.32 y 176 min.
+
+## Qué reportes del turno se usan (03/12/2026, revisado con datos reales)
+
+- **Con reportes finalizados**: se usan los finalizados (o reabiertos). Si dos o más repiten el mismo producto (misma marca y
+  presentación, con horario que se cruza o con la misma producción), ese producto cuenta **una sola vez**: la versión más reciente.
+  Así, un turno con 4 reportes rehechos ya no suma la producción 2 o 3 veces. Marcas distintas (Scala y Fontlife) se suman.
+- **Sin reportes finalizados** (turnos de noche que nunca se cerraron como reporte, aunque cada producto sí esté finalizado):
+  se usa el reporte más reciente **que tenga producción**, no la copia vacía que se abrió después.
+- **Stretch film en rollos** (2 kg y 17 kg, que anota el supervisor): sale en «Datos del turno» del reporte diario, en su hoja
+  «Datos», y en el Reporte General (bajo Insumos de cada línea y en la hoja «Datos»).
+- La regla es la misma en el Reporte diario por línea (62b `vigentes`) y en el Reporte General / Asistente (70 `registrosVigentes`).
+  Prueba: `tests/reportes-repetidos.test.js`.

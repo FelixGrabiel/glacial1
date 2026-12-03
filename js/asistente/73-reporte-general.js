@@ -105,12 +105,17 @@
         BLQ.forEach(b=>N.registrosVigentes((f.records||[]).filter(r=>r&&r.fecha===f.fecha&&r.linea===L.codigo&&grupoDe(r)===b)).forEach(r=>
           (r.personal||[]).filter(p=>p&&String(p.nombre||'').trim()).forEach(p=>personal.push(Object.assign(filaPersonal({nombre:p.nombre,cargo:p.cargo||p.posicion||'',asistencia:'ASISTIÓ'},b),{fuente:'Reporte del supervisor'})))));
       }
+      // 03/12/2026: stretch film en rollos (2 kg y 17 kg) que anota el supervisor en su reporte (antes no salía en ningún Excel).
+      const stretch={rollos2kg:0,rollos17kg:0};
+      if(N.registrosVigentes){const grupoS=r=>N.bloqueDe(r.grupoTurno==='NOCHE'?'NOCHE':r.turno);
+        BLQ.forEach(b=>N.registrosVigentes((f.records||[]).filter(r=>r&&r.fecha===f.fecha&&r.linea===L.codigo&&grupoS(r)===b)).forEach(r=>{
+          stretch.rollos2kg+=num(r.stretchFilm&&r.stretchFilm.rollos2kg);stretch.rollos17kg+=num(r.stretchFilm&&r.stretchFilm.rollos17kg);}));}
       const motivo=cs.some(c=>c.producido>0)?'':(typeof f.motivoSinProduccion==='function'?(f.motivoSinProduccion(L.codigo,f.fecha)||'Sin producción registrada'):'Sin producción registrada');
       if(motivo)observaciones.push({nivel:'critico',texto:`${L.nombre}: ${motivo.charAt(0).toLowerCase()+motivo.slice(1)}.`});
       const bloques=[...new Set(cs.map(c=>c.bloque))];
       // Etiqueta del bloque: la del horario configurado de la línea (p. ej. «Intermedio 14:00–22:00»), o la general del bloque.
       const etq=b=>{let t='';try{t=typeof f.etiquetaBloque==='function'?f.etiquetaBloque(L.codigo,f.fecha,b):'';}catch(_){t='';}return t||BLOQUE_TXT[b];};
-      return {...L,hoja:HOJA[L.codigo],cuadros,paradas,mermas,insumos,personal,motivo,bloques:bloques.length?bloques.map(etq).join(' / '):'—',
+      return {...L,hoja:HOJA[L.codigo],cuadros,paradas,mermas,insumos,personal,stretch,motivo,bloques:bloques.length?bloques.map(etq).join(' / '):'—',
         supervisor:[...new Set(cuadros.map(c=>c.supervisor).filter(Boolean))].join(', ')};
     });
     const apoyo=[];
@@ -165,6 +170,7 @@
       l.insumos.forEach(x=>{const c=cod(x.cuadro);const teo=x.factorPorUnd!==null&&c?N.red(c.producido*x.factorPorUnd,4):null;
         if(teo!==null)add(l,c,'Insumo','Teórico · '+x.insumo,teo,x.unidad);
         if(x.saldoInicial!==null&&x.saldoFinal!==null)add(l,c,'Insumo','Real · '+x.insumo,N.red(x.saldoInicial+x.entregado-x.devuelto-x.saldoFinal,4),x.unidad);});
+      if(l.stretch){add(l,null,'Insumo','Stretch film · rollos de 2 kg (supervisor)',N.red(l.stretch.rollos2kg,2),'rollos');add(l,null,'Insumo','Stretch film · rollos de 17 kg (supervisor)',N.red(l.stretch.rollos17kg,2),'rollos');}
       add(l,null,'Personal','Presentes',l.personal.filter(p=>p.asistencia==='Asistió').length,'personas');
     });
     return out;
@@ -351,6 +357,8 @@
       if(i>0&&l.insumos[i-1].cuadro!==x.cuadro)for(let c=1;c<=16;c++)ws.getCell(f,c).border={...ws.getCell(f,c).border,top:borde(C.acento,'medium')};
     });
     cf(ws,`P${ia}:P${ib}`,[regla(`AND(ISNUMBER(P${ia}),ABS(P${ia})>0.0001)`,C.ambar,C.ambarTx,11)]);
+    if(l.stretch&&(l.stretch.rollos2kg||l.stretch.rollos17kg)){const cs=ws.getCell(P.insFin+1,1);
+      cs.value=`Stretch film del reporte del supervisor: ${N.red(l.stretch.rollos2kg,2)} rollos de 2 kg · ${N.red(l.stretch.rollos17kg,2)} rollos de 17 kg`;cs.font=font({size:9,bold:true,color:C.marino});}
 
     // PERSONAL
     seccion(ws,P.perTit,NC,'PERSONAL');

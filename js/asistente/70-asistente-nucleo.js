@@ -106,11 +106,41 @@
   /* Reportes que cuentan en un turno (03/12/2026): por línea, los FINALIZADOS (o reabiertos) si hay; si no, el más reciente.
      Un turno puede tener 2 reportes finalizados (PET2 01/12: Scala y Fontlife) y copias «en registro» que no deben sumar. */
   const esFinal=r=>['FINALIZADO','REABIERTO'].includes(String(r&&r.estadoRegistro||''));
+  /* 03/12/2026 (datos reales): un turno puede tener reportes finalizados REPETIDOS (B7L 02/12: 4 finalizados con Aro, Scala y Bells
+     repetidos) → cada producto cuenta UNA vez: se toma la versión más reciente; otra con la misma marca y presentación es repetida si
+     su horario se cruza o tiene la misma producción. Sin finalizados: el más reciente CON producción (no la copia vacía). */
+  const minDe=h=>{const m=/^(\d{1,2}):(\d{2})/.exec(String(h||''));return m?(+m[1])*60+(+m[2]):null;};
+  const rangoDe=c=>{const a=minDe(c&&c.horaInicio),b=minDe(c&&c.horaFin);if(a===null||b===null)return null;return [a,b<=a?b+1440:b];};
+  const cruza=(x,y)=>{const a=rangoDe(x),b=rangoDe(y);if(!a||!b)return true;return [-1440,0,1440].some(d=>a[0]<b[1]+d&&b[0]+d<a[1]);};
+  const efeDe=c=>num(c&&c.produccion&&c.produccion.efectiva);
+  const conDatos=c=>!!c&&String(c.marca||'').trim()&&(efeDe(c)>0||num(c.produccion&&c.produccion.sopladas)>0);
+  const fechaAct=r=>num(r&&(r.actualizadoEn||r.finalizadoEn||r.creadoEn));
+  function sinRepetidos(rs){
+    if(rs.length<=1)return rs;
+    const orden=rs.slice().sort((a,b)=>fechaAct(b)-fechaAct(a)),tomados=[],out=[];
+    const k=c=>String(c.marca||'').trim().toUpperCase()+'|'+String(c.presentacion||'').trim().toUpperCase();
+    orden.forEach(r=>{
+      const cs=Array.isArray(r.cuadros)?r.cuadros:null;
+      if(!cs){out.push(r);return;}
+      const quedan=cs.filter(c=>{if(!c||!String(c.marca||'').trim())return false;
+        const rep=tomados.some(t=>k(t)===k(c)&&(cruza(t,c)||(efeDe(t)>0&&efeDe(t)===efeDe(c))));
+        if(!rep)tomados.push(c);return !rep;});
+      if(quedan.length)out.push(quedan.length===cs.filter(c=>c&&String(c.marca||'').trim()).length?r:Object.assign({},r,{cuadros:quedan,__depurado:true}));
+    });
+    return out.sort((a,b)=>fechaAct(a)-fechaAct(b));
+  }
+  function elegirVigentes(l){
+    const f=l.filter(esFinal);
+    if(f.length)return sinRepetidos(f);
+    if(!l.length)return [];
+    const rec=l.slice().sort((a,b)=>fechaAct(b)-fechaAct(a)),con=rec.find(r=>(r.cuadros||[]).some(conDatos));
+    return [con||rec[0]];
+  }
   function registrosVigentes(recs){
     const por=new Map();
     (recs||[]).forEach(r=>{if(!r||r.eliminado||r.eliminadoEn)return;const k=String(r.linea||'');if(!por.has(k))por.set(k,[]);por.get(k).push(r);});
     const out=[];
-    por.forEach(l=>{const f=l.filter(esFinal);if(f.length)f.forEach(x=>out.push(x));else out.push(l.slice().sort((a,b)=>num(b.actualizadoEn||b.creadoEn)-num(a.actualizadoEn||a.creadoEn))[0]);});
+    por.forEach(l=>elegirVigentes(l).forEach(x=>out.push(x)));
     return out;
   }
   function cuadrosDelBloque(e){
