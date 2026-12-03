@@ -173,8 +173,8 @@
     const ws=wb.addWorksheet('Datos',{properties:{tabColor:{argb:'FF5E6D78'}},views:[{state:'frozen',ySplit:1}]});
     const enc=['Fecha','Turno','Línea','Cuadro','Marca','Presentación','Tipo','Concepto','Valor','Unidad'],filas=filasDatos(m);
     ws.addTable({name:'DatosGeneral',ref:'A1',headerRow:true,style:{theme:'TableStyleMedium2',showRowStripes:true},columns:enc.map(n=>({name:n,filterButton:true})),rows:filas.length?filas:[enc.map(()=>'')]});
-    [12,16,12,8,14,26,22,34,12,9].forEach((w,i)=>{ws.getColumn(i+1).width=w;const h=ws.getCell(1,i+1);h.font=font({size:10,bold:true,color:C.blanco});h.fill=fill(C.marino);});
-    ws.getColumn(1).numFmt='dd/mm/yyyy';ws.getColumn(9).numFmt='#,##0.##';
+    [12,22,12,8,14,26,22,34,12,9].forEach((w,i)=>{ws.getColumn(i+1).width=w;const h=ws.getCell(1,i+1);h.font=font({size:10,bold:true,color:C.blanco});h.fill=fill(C.marino);});
+    ws.getColumn(1).numFmt='dd/mm/yyyy';ws.getColumn(9).numFmt='#,##0.##';ws.pageSetup={orientation:'landscape',fitToPage:true,fitToWidth:1,fitToHeight:0,paperSize:9};
   }
 
   /* Utilidades de hoja */

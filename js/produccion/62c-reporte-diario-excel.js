@@ -190,7 +190,7 @@
     /* 2) cifras (6 tarjetas de 2 columnas) */
     r++;
     const cifras=[['PRODUCCIÓN EFECTIVA',t.efectiva,U,C.rojo],['PRODUCCIÓN SEMANA',m.semana.totalSemana,U,C.navy],['RATIO REAL (CON PARADAS)',t.ratioReal,UR,C.navy],
-      ['RATIO SIN PARADAS',t.ratioSin,UR,C.navy],['PÉRDIDA DE RATIO POR PARADAS',t.diferencia,UR+' menos',C.rojo],['CUMPLIMIENTO',t.programada>0?t.efectiva/t.programada:null,'del programado',C.verde]];
+      ['RATIO SIN PARADAS',t.ratioSin,UR,C.navy],['PÉRDIDA POR PARADAS',t.diferencia,UR+' menos (ratio)',C.rojo],['CUMPLIMIENTO',t.programada>0?t.efectiva/t.programada:null,'del programado',C.verde]];
     cifras.forEach(([et,v,u,col],i)=>{const a=COLS[i*2],b=COLS[i*2+1];
       unir(a+r,b+r,et,{neg:true,tam:8,color:C.gris,fondo:C.blanco,al:'center',bordeado:true});
       unir(a+(r+1),b+(r+1),v===null||v===undefined?'—':v,{neg:true,tam:16,color:col,fondo:C.blanco,al:'center',fmt:i===5?'0.0%':'#,##0',bordeado:true});
