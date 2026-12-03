@@ -54,9 +54,21 @@
         c.reporte.paradasNoProgramadas.forEach(p=>paradas.push({cuadro:c.codigoDia,tipo:'No programada',equipo:p.equipo||'—',minutos:num(p.minutos),motivo:p.descripcion||p.causa}));});
       BLQ.forEach(b=>{
         const delBloque=cs.filter(c=>c.bloque===b);
-        if(delBloque.some(c=>c.reporte)||typeof f.paradasAvance!=='function')return;
+        if(typeof f.paradasAvance!=='function')return;
         let av=[];try{av=f.paradasAvance(L.codigo,f.fecha,b)||[];}catch(_){av=[];}
         if(!av.length)return;
+        if(delBloque.some(c=>c.reporte)){
+          // 03/12/2026 (datos reales): con reporte, se agregan las paradas de Avance/Cierre que el supervisor NO puso en ningún producto
+          // (antes se perdían con su comentario). Van con cuadro «Fuera del reporte» y una observación.
+          const grupoP=r=>N.bloqueDe(r.grupoTurno==='NOCHE'?'NOCHE':r.turno),ids=new Set();
+          (N.registrosVigentes?N.registrosVigentes((f.records||[]).filter(r=>r&&r.fecha===f.fecha&&r.linea===L.codigo&&grupoP(r)===b)):[]).forEach(r=>(r.cuadros||[]).forEach(c=>
+            [].concat((c&&c.paradasProgramadas)||[],(c&&c.paradasNoProgramadas)||[]).forEach(x=>{if(x&&x.origenId)ids.add(String(x.origenId));})));
+          const fuera=av.filter(p=>p.id&&!ids.has(String(p.id)));
+          if(!fuera.length)return;
+          observaciones.push({nivel:'atencion',texto:`${L.nombre}: ${fuera.length} parada(s) de Avance/Cierre (${fuera.reduce((t,p)=>t+num(p.minutos),0)} min) no están en el reporte del supervisor (${BLOQUE_TXT[b]}).`});
+          fuera.forEach(p=>paradas.push({cuadro:'Fuera del reporte',tipo:p.tipo==='PROGRAMADA'?'Programada':'No programada',equipo:p.equipo||'—',minutos:num(p.minutos),motivo:p.motivo||'',fueraDelReporte:true}));
+          return;
+        }
         const destino=delBloque.length===1?delBloque[0].codigoDia:'Sin asignar';
         if(destino==='Sin asignar')observaciones.push({nivel:'atencion',texto:`${L.nombre}: ${av.length} parada(s) de Avance/Cierre sin asignar a un cuadro (${BLOQUE_TXT[b]}).`});
         av.forEach(p=>paradas.push({cuadro:destino,tipo:p.tipo==='PROGRAMADA'?'Programada':'No programada',equipo:p.equipo||'—',minutos:num(p.minutos),motivo:p.motivo||''}));
@@ -66,6 +78,13 @@
         cuadro:codigoDe(m.cuadro)||'Sin cuadro',material:insumoDe(m.insumo).nombre,unidad:m.unidad,cantidad:num(m.cantidad),validacion:m.estado==='VALIDADA'?'Validada':'Pendiente',causa:m.causa,categoria:m.categoria,
         id:m.id,version:num(m.version),estadoRaw:m.estado,insumoCodigo:m.insumo,claveCuadro:m.cuadro,etapa:m.etapa||'',lote:m.lote||'',observaciones:m.observaciones||'',bloque:m.bloque,linea:m.linea,fecha:m.fecha}));
       mermas.filter(m=>m.cuadro==='Sin cuadro').forEach(m=>observaciones.push({nivel:'atencion',texto:`${L.nombre}: la merma ${m.evento} no corresponde a un cuadro del día.`}));
+      // 03/12/2026: también las mermas que escribió el SUPERVISOR en su reporte (Nuevo registro), por cuadro (antes salía «Sin registros»).
+      cs.forEach(c=>(c.reporte&&c.reporte.mermas||[]).forEach(mm=>{
+        const poli=/polietileno/i.test(mm.item);
+        mermas.push({evento:'M'+String(mermas.length+1).padStart(2,'0'),cuadro:c.codigoDia,material:mm.item,unidad:poli?'rollos':'und',cantidad:N.red(num(mm.unidades),4),
+          validacion:'Supervisor',causa:'Reporte del supervisor · '+N.red(num(mm.peso),3)+' kg',categoria:'REGISTRO',estadoRaw:'REGISTRO',kg:num(mm.peso),
+          id:'reg:'+c.clave+':'+mm.item,version:0,insumoCodigo:'',claveCuadro:c.clave,etapa:'',lote:'',observaciones:'',bloque:c.bloque,linea:L.codigo,fecha:f.fecha});
+      }));
       // Insumos y consumo: cada cuadro × insumo con factor (≠ 0) o con datos del Asistente.
       const insumos=[];
       cs.forEach(c=>{
@@ -92,12 +111,31 @@
         const b=N.bloqueDe(t.turno);
         (t.personal||[]).forEach(p=>{if(N.codigoLinea(p.linea)!==L.codigo)return;personal.push(filaPersonal(p,b));});
       });
+      // 03/12/2026: sin Tareo con esta línea, el personal sale del reporte del supervisor (antes «Sin registros» aunque el reporte tenía 7 personas).
+      if(!personal.length&&N.registrosVigentes){
+        const grupoDe=r=>N.bloqueDe(r.grupoTurno==='NOCHE'?'NOCHE':r.turno);
+        BLQ.forEach(b=>N.registrosVigentes((f.records||[]).filter(r=>r&&r.fecha===f.fecha&&r.linea===L.codigo&&grupoDe(r)===b)).forEach(r=>
+          (r.personal||[]).filter(p=>p&&String(p.nombre||'').trim()).forEach(p=>personal.push(Object.assign(filaPersonal({nombre:p.nombre,cargo:p.cargo||p.posicion||'',asistencia:'ASISTIÓ'},b),{fuente:'Reporte del supervisor'})))));
+      }
+      // 03/12/2026: stretch film en rollos (2 kg y 17 kg) que anota el supervisor en su reporte (antes no salía en ningún Excel).
+      const stretch={rollos2kg:0,rollos17kg:0};
+      if(N.registrosVigentes){const grupoS=r=>N.bloqueDe(r.grupoTurno==='NOCHE'?'NOCHE':r.turno);
+        BLQ.forEach(b=>N.registrosVigentes((f.records||[]).filter(r=>r&&r.fecha===f.fecha&&r.linea===L.codigo&&grupoS(r)===b)).forEach(r=>{
+          stretch.rollos2kg+=num(r.stretchFilm&&r.stretchFilm.rollos2kg);stretch.rollos17kg+=num(r.stretchFilm&&r.stretchFilm.rollos17kg);}));}
+      // 03/12/2026: «Observaciones generales» que escribe el supervisor (del reporte y de cada cuadro); antes no salían en el Excel.
+      const obsSup=[];
+      if(N.registrosVigentes){const grupoO=r=>N.bloqueDe(r.grupoTurno==='NOCHE'?'NOCHE':r.turno);
+        BLQ.forEach(b=>{const vistos=new Set();
+          N.registrosVigentes((f.records||[]).filter(r=>r&&r.fecha===f.fecha&&r.linea===L.codigo&&grupoO(r)===b)).forEach(r=>
+            [r.observaciones].concat((r.cuadros||[]).map(c=>c&&c.observaciones)).forEach(t=>String(t||'').split(/\r?\n/).map(x=>x.trim()).filter(Boolean).forEach(x=>{
+              if(vistos.has(x))return;vistos.add(x);obsSup.push({bloque:b,texto:x,supervisor:r.registradoPor||''});})));});}
+      obsSup.forEach(o=>observaciones.push({nivel:'supervisor',texto:`${L.nombre} (${BLOQUE_TXT[o.bloque]}) · Observación del supervisor${o.supervisor?' '+o.supervisor:''}: ${o.texto}`}));
       const motivo=cs.some(c=>c.producido>0)?'':(typeof f.motivoSinProduccion==='function'?(f.motivoSinProduccion(L.codigo,f.fecha)||'Sin producción registrada'):'Sin producción registrada');
       if(motivo)observaciones.push({nivel:'critico',texto:`${L.nombre}: ${motivo.charAt(0).toLowerCase()+motivo.slice(1)}.`});
       const bloques=[...new Set(cs.map(c=>c.bloque))];
       // Etiqueta del bloque: la del horario configurado de la línea (p. ej. «Intermedio 14:00–22:00»), o la general del bloque.
       const etq=b=>{let t='';try{t=typeof f.etiquetaBloque==='function'?f.etiquetaBloque(L.codigo,f.fecha,b):'';}catch(_){t='';}return t||BLOQUE_TXT[b];};
-      return {...L,hoja:HOJA[L.codigo],cuadros,paradas,mermas,insumos,personal,motivo,bloques:bloques.length?bloques.map(etq).join(' / '):'—',
+      return {...L,hoja:HOJA[L.codigo],cuadros,paradas,mermas,insumos,personal,stretch,obsSup,motivo,bloques:bloques.length?bloques.map(etq).join(' / '):'—',
         supervisor:[...new Set(cuadros.map(c=>c.supervisor).filter(Boolean))].join(', ')};
     });
     const apoyo=[];
@@ -134,7 +172,36 @@
     const pos={};
     m.lineas.forEach(l=>{pos[l.codigo]=hojaLinea(hojas[l.codigo],l,m);});
     hojaResumen(res,m,pos,opc);
+    hojaDatos(wb,m);
     return wb;
+  }
+  /* Hoja «Datos» (03/12/2026, como el Reporte diario): una fila por fecha · turno · línea · cuadro · tipo · concepto · valor, con filtros,
+     para tablas dinámicas y comparar días, semanas o meses. */
+  const isoAFecha=t=>{const x=/^(\d{4})-(\d{2})-(\d{2})$/.exec(String(t||''));return x?new Date(Date.UTC(+x[1],+x[2]-1,+x[3])):t;};
+  function filasDatos(m){
+    const out=[],F=isoAFecha(m.fecha),T=m.turnoTexto||'Día y noche';
+    const add=(l,c,tipo,concepto,valor,unidad,fecha)=>out.push([fecha||F,c&&c.bloque?BLOQUE_TXT[c.bloque]:T,l.nombre,c?c.codigo:'',c?c.marca:'',c?c.presentacion:'',tipo,concepto,valor===null||valor===undefined?'':valor,unidad||'']);
+    m.lineas.forEach(l=>{
+      const cod=k=>l.cuadros.find(c=>c.codigo===k)||null;
+      l.cuadros.forEach(c=>{add(l,c,'Producción','Programado',c.programado,l.unidad);add(l,c,'Producción','Producido',c.producido,l.unidad);
+        if(c.programado>0)add(l,c,'Producción','Cumplimiento',Math.round(c.producido/c.programado*1000)/10,'%');});
+      l.paradas.forEach(p=>add(l,cod(p.cuadro),'Parada '+(p.tipo||'').toLowerCase(),p.motivo||'—',p.minutos,'min'));
+      l.mermas.forEach(x=>add(l,cod(x.cuadro),'Merma ('+x.validacion+')',x.material,x.cantidad,x.unidad));
+      l.insumos.forEach(x=>{const c=cod(x.cuadro);const teo=x.factorPorUnd!==null&&c?N.red(c.producido*x.factorPorUnd,4):null;
+        if(teo!==null)add(l,c,'Insumo','Teórico · '+x.insumo,teo,x.unidad);
+        if(x.saldoInicial!==null&&x.saldoFinal!==null)add(l,c,'Insumo','Real · '+x.insumo,N.red(x.saldoInicial+x.entregado-x.devuelto-x.saldoFinal,4),x.unidad);});
+      if(l.stretch){add(l,null,'Insumo','Stretch film · rollos de 2 kg (supervisor)',N.red(l.stretch.rollos2kg,2),'rollos');add(l,null,'Insumo','Stretch film · rollos de 17 kg (supervisor)',N.red(l.stretch.rollos17kg,2),'rollos');}
+      (l.obsSup||[]).forEach(o=>add(l,{bloque:o.bloque,codigo:'',marca:'',presentacion:''},'Observación del supervisor',o.texto,'',''));
+      add(l,null,'Personal','Presentes',l.personal.filter(p=>p.asistencia==='Asistió').length,'personas');
+    });
+    return out;
+  }
+  function hojaDatos(wb,m){
+    const ws=wb.addWorksheet('Datos',{properties:{tabColor:{argb:'FF5E6D78'}},views:[{state:'frozen',ySplit:1}]});
+    const enc=['Fecha','Turno','Línea','Cuadro','Marca','Presentación','Tipo','Concepto','Valor','Unidad'],filas=filasDatos(m);
+    ws.addTable({name:'DatosGeneral',ref:'A1',headerRow:true,style:{theme:'TableStyleMedium2',showRowStripes:true},columns:enc.map(n=>({name:n,filterButton:true})),rows:filas.length?filas:[enc.map(()=>'')]});
+    [12,22,12,8,14,26,22,34,12,9].forEach((w,i)=>{ws.getColumn(i+1).width=w;const h=ws.getCell(1,i+1);h.font=font({size:10,bold:true,color:C.blanco});h.fill=fill(C.marino);});
+    ws.getColumn(1).numFmt='dd/mm/yyyy';ws.getColumn(9).numFmt='#,##0.##';ws.pageSetup={orientation:'landscape',fitToPage:true,fitToWidth:1,fitToHeight:0,paperSize:9};
   }
 
   /* Utilidades de hoja */
@@ -311,6 +378,8 @@
       if(i>0&&l.insumos[i-1].cuadro!==x.cuadro)for(let c=1;c<=16;c++)ws.getCell(f,c).border={...ws.getCell(f,c).border,top:borde(C.acento,'medium')};
     });
     cf(ws,`P${ia}:P${ib}`,[regla(`AND(ISNUMBER(P${ia}),ABS(P${ia})>0.0001)`,C.ambar,C.ambarTx,11)]);
+    if(l.stretch&&(l.stretch.rollos2kg||l.stretch.rollos17kg)){const cs=ws.getCell(P.insFin+1,1);
+      cs.value=`Stretch film del reporte del supervisor: ${N.red(l.stretch.rollos2kg,2)} rollos de 2 kg · ${N.red(l.stretch.rollos17kg,2)} rollos de 17 kg`;cs.font=font({size:9,bold:true,color:C.marino});}
 
     // PERSONAL
     seccion(ws,P.perTit,NC,'PERSONAL');
@@ -442,7 +511,7 @@
       celda(ws,r,0,x.material);celda(ws,r,1,x.unidad,{align:'center'});
       const suma=estado=>L.map(l=>`SUMIFS(${rango(l,'G','merIni','merFin')},${rango(l,'E','merIni','merFin')},$A${r},${rango(l,'F','merIni','merFin')},$B${r},${rango(l,'H','merIni','merFin')},"${estado}")`).join('+');
       const fm=x.unidad==='kg'?FMT.kg:FMT.dec2;
-      celda(ws,r,2,{f:suma('Validada')},{fmt:fm});celda(ws,r,3,{f:suma('Pendiente')},{fmt:fm});celda(ws,r,4,{f:`C${r}+D${r}`},{fmt:fm,bold:true});alterna(ws,r,5,i);
+      celda(ws,r,2,{f:suma('Validada')},{fmt:fm});celda(ws,r,3,{f:suma('Pendiente')},{fmt:fm});celda(ws,r,4,{f:`C${r}+D${r}+${suma('Supervisor')}`},{fmt:fm,bold:true});alterna(ws,r,5,i);   // + las del reporte del supervisor
     });
     const obs=m.observaciones.length?m.observaciones:[{nivel:'info',texto:'Sin observaciones.'}];
     obs.forEach((o,i)=>{
@@ -525,7 +594,12 @@
       produccionAlCorte:global.glacialProduccionPaletasAlCorte,unidadesPorPaleta:typeof obtenerUnidadesPorPalet==='function'?obtenerUnidadesPorPalet:null,
       mermas:extra.mermas,conciliaciones:extra.conciliaciones,movimientos:D.cache.movimientos.concat(extra.movimientos.filter(x=>!D.cache.movimientos.some(y=>y.opId===x.opId))),
       factores,insumos,tareos:typeof obtenerTareos==='function'?obtenerTareos():[],
-      paradasAvance:(linea,f,b)=>{if(typeof global.calcularTiemposLinea!=='function')return [];const t=global.calcularTiemposLinea(linea,b==='NOCHE'?'NOCHE':'DÍA',f,{});
+      paradasAvance:(linea,f,b)=>{
+        // 03/12/2026: las paradas de Avance/Cierre con su id y su comentario («categoría — comentario»).
+        if(typeof global.paradasOperativasActuales==='function'){const RD=global.glacialReporteDiario,tx=p=>RD&&RD.textoParada?RD.textoParada(p):(p.descripcion||p.causa||'');
+          return (global.paradasOperativasActuales()||[]).filter(p=>p&&!p.eliminada&&p.linea===linea&&p.fecha===f&&N.bloqueDe(String(p.turno||'').toUpperCase().includes('NOCHE')?'NOCHE':'DIA')===N.bloqueDe(b)&&num(p.minutos)>0)
+            .map(p=>({id:p.id,tipo:p.tipo==='PROGRAMADA'?'PROGRAMADA':'NO_PROGRAMADA',minutos:Math.round(num(p.minutos)),motivo:(p.horaInicio?String(p.horaInicio).slice(0,5)+' · ':'')+tx(p),equipo:p.equipo||''}));}
+        if(typeof global.calcularTiemposLinea!=='function')return [];const t=global.calcularTiemposLinea(linea,b==='NOCHE'?'NOCHE':'DÍA',f,{});
         return (t&&t.paradasClasificadas||[]).filter(p=>p.minutos>0).map(p=>({tipo:p.clasif==='PROGRAMADA'?'PROGRAMADA':'NO_PROGRAMADA',minutos:Math.round(p.minutos),motivo:p.motivo,equipo:p.equipo}));},
       etiquetaBloque:(linea,f,b)=>{const H=global.glacialHorarios;if(!H||typeof H.resolver!=='function')return '';const r=H.resolver(linea,f,b==='NOCHE'?'NOCHE':'DÍA');
         return r&&r.origen==='REGLA'?`${r.etiqueta} ${r.horario}`:'';},

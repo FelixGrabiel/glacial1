@@ -1497,8 +1497,16 @@ function syncLegacyFromCuadro1(){
   draft.mermas =
     c.mermas;
 
-  draft.observaciones =
-    c.observaciones;
+  /* Las «Observaciones generales» son del reporte, no del cuadro 1: antes se copiaban
+     aquí desde el cuadro 1 (siempre vacío) y se borraba lo escrito al guardar. Solo se toma
+     la del cuadro si el reporte no tiene ninguna (reportes antiguos). */
+  if(
+    !String(draft.observaciones||'').trim() &&
+    String(c.observaciones||'').trim()
+  ){
+    draft.observaciones =
+      c.observaciones;
+  }
 
 }
 

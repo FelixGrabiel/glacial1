@@ -37,9 +37,9 @@ const ok = (c, t) => { console.log((c ? '✔ ' : '✘ FALLA ') + t); if (!c) fal
     await P.evaluate(() => glacialAsistentePantalla.pintar());
     const main = () => P.evaluate(() => document.getElementById('main').innerText.replace(/\s+/g, ' '));
     let t = await main();
-    ok(/Reportes del día/.test(t) && /1\. Líneas/.test(t) && /2\. ¿Qué necesitas\?/.test(t) && /Consumo e insumos/.test(t) && /Turno por marca/.test(t), `${ancho} px: una sola tarjeta «Reportes del día»: líneas y «¿Qué necesitas?» (Consumo e insumos / Turno por marca)`);
+    ok(/Reportes del día/.test(t) && /1\. Líneas/.test(t) && /2\. ¿Qué necesitas\?/.test(t) && /Reporte General/.test(t) && /Reporte diario por línea/.test(t), `${ancho} px: una sola tarjeta «Reportes del día» con 2 reportes: «Reporte General» y «Reporte diario por línea»`);
     ok(/¿Qué reporte necesito\?/.test(t) && /Lo envía el supervisor al cerrar su turno/.test(t) && /Lo envía el Asistente una vez al día/.test(t), `${ancho} px: cada opción dice para qué sirve y quién la envía, con la guía «¿Qué reporte necesito?»`);
-    ok(!/Reporte diario por línea/.test(t) && !/Reportes en Excel/.test(t), `${ancho} px: ya no hay tarjetas repetidas`);
+    ok(!/Reportes en Excel/.test(t) && !/Resumen por línea/.test(t) && (t.match(/Reporte diario por línea/g) || []).length === 1, `${ancho} px: ya no hay tarjetas ni reportes repetidos (Resumen por línea)`);
     if (process.env.GLX_CAPTURAS) { await P.evaluate(() => { const g = document.querySelector('.ap-rep-guia'); if (g) g.open = true; }); const card = P.locator('section,div.ap-card,div[class*="tarjeta"]').filter({ hasText: 'Reportes del día' }).filter({ hasText: '¿Qué reporte necesito?' }).last(); await card.screenshot({ path: process.env.GLX_CAPTURAS + `/reportes-del-dia-${ancho}.png` }).catch(() => {}); }
     // dos líneas marcadas: la vista trae una pestaña por línea
     await P.evaluate(() => { apRepTodas(false); apRepLinea('PET1', true); apRepLinea('B7L', true); glacialAsistentePantalla.pintar(); });
@@ -70,6 +70,17 @@ const ok = (c, t) => { console.log((c ? '✔ ' : '✘ FALLA ') + t); if (!c) fal
     await P.waitForFunction(() => window.__bajadas.length > 0, null, { timeout: 20000 }).catch(() => {});
     const hojas = await P.evaluate(async () => { const x = window.__bajadas[0]; if (!x) return null; const wb = new ExcelJS.Workbook(); await wb.xlsx.load(await x.b.arrayBuffer()); const ws = wb.getWorksheet('Reporte diario'); let tx = []; ws.eachRow(r => r.eachCell(c => tx.push(String(c.value && c.value.formula ? '' : (c.value && c.value.richText ? '' : c.value))))); return { n: x.n, hojas: wb.worksheets.map(w => w.name), tx: tx.join(' ') }; });
     ok(hojas && /Reporte_Diario_B7L/.test(hojas.n) && hojas.hojas.includes('Datos por marca') && /MERMAS POR MARCA/.test(hojas.tx) && /SIN MARCA/.test(hojas.tx), `${ancho} px: «Descargar Excel» baja el Excel por marca (mismo modelo): ` + (hojas && hojas.hojas.join(', ')));
+    // 03/12/2026: dos reportes FINALIZADOS del mismo turno (Scala en uno, Fontlife en otro) + una copia «en registro»: se ven juntos
+    await P.evaluate(() => { if (document.querySelector('#modal-root .modal') && typeof closeModal === 'function') closeModal();
+      const F = glacialAsistentePantalla.AP.fecha, cu = (marca, ef, ini, fin) => ({ marca, presentacion: '1 L', horaInicio: ini, horaFin: fin, horasTurno: 4, ratioNominal: 3000, produccion: { programada: 10000, efectiva: ef, sopladas: ef + 50, calidad: 2 }, mermas: [], paradasProgramadas: [], paradasNoProgramadas: [] }), vacio = { marca: '', horasTurno: 0, produccion: {} };
+      const r = (id, est, cs, t) => ({ id, linea: 'PET2', fecha: F, turno: 'DÍA', grupoTurno: 'DIA_INTERMEDIO', estadoRegistro: est, registradoPor: 'Sup', creadoEn: t, actualizadoEn: t, personal: [{ nombre: 'Persona ' + id }], cuadros: cs.concat([vacio, vacio, vacio]).slice(0, 4) });
+      const lista = [window.__rec, r('a', 'FINALIZADO', [cu('Scala', 12348, '11:00', '15:00')], 2), r('b', 'FINALIZADO', [cu('Fontlife', 4416, '07:35', '11:00')], 1), r('c', 'EN_REGISTRO', [cu('Scala', 99999, '11:00', '15:00')], 3)];
+      loadRecordsOficiales = () => lista; loadRecords = () => lista;
+      rdPrevia(['PET2']); });
+    await P.waitForTimeout(300);
+    const v2 = await P.evaluate(() => document.getElementById('rd-prev').innerText.replace(/\s+/g, ' '));
+    ok(/Scala/.test(v2) && /Fontlife/.test(v2) && /2 reportes finalizados/.test(v2) && /16,764 und/.test(v2) && !/99,999/.test(v2), `${ancho} px: el turno con 2 reportes finalizados muestra Scala + Fontlife juntos (16,764 und) y no cuenta la copia en registro`);
+    ok(/Producción efectiva \(PT\)/.test(v2) && /12,348 und/.test(v2) && /4,416 und/.test(v2), `${ancho} px: cada marca muestra su producción efectiva (PT)`);
     ok(await P.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), `${ancho} px: sin desborde lateral`);
     ok(await P.evaluate(() => [...document.querySelectorAll('#rd-prev .rd-t, #rd-prev .rd-kpis')].every(e => e.getBoundingClientRect().right <= document.getElementById('rd-prev').getBoundingClientRect().right + 1)), `${ancho} px: tablas y cifras caben en la tarjeta (no se recortan)`);
     ok(await P.evaluate(() => [...document.querySelectorAll('#rd-prev .rd-pie .ap-btn')].every(b => b.scrollWidth <= b.clientWidth + 1)), `${ancho} px: los botones de abajo muestran su texto completo`);

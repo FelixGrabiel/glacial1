@@ -69,7 +69,60 @@
   }
   const nivel=(v,meta)=>v===null||!Number.isFinite(v)?'gris':v>=meta.verde?'verde':v>=meta.ambar?'ambar':'rojo';
 
-  const cuadrosDe=rec=>typeof raiz.normalizarCuadros==='function'?raiz.normalizarCuadros(rec):(Array.isArray(rec&&rec.cuadros)?rec.cuadros:[]);
+  // rec.__combinado: varios reportes del mismo turno juntos (combinarReportes): sus cuadros ya vienen normalizados y pueden ser más de 4.
+  const cuadrosDe=rec=>rec&&rec.__combinado?rec.cuadros:typeof raiz.normalizarCuadros==='function'?raiz.normalizarCuadros(rec):(Array.isArray(rec&&rec.cuadros)?rec.cuadros:[]);
+  /* Reportes que cuentan en un turno (03/12/2026): los FINALIZADOS (o reabiertos) si hay; si no, el más reciente. Las copias «en registro»
+     de un turno ya finalizado no se suman (antes inflaban la semana). */
+  const esFinal=r=>['FINALIZADO','REABIERTO'].includes(String(r&&r.estadoRegistro||''));
+
+  /* 03/12/2026 (datos reales): un turno puede tener reportes finalizados REPETIDOS (B7L 02/12: 4 finalizados con Aro, Scala y Bells
+     repetidos) → cada producto cuenta UNA vez: se toma la versión más reciente; otra con la misma marca y presentación es repetida si
+     su horario se cruza o tiene la misma producción. Sin finalizados: el más reciente CON producción (no la copia vacía). */
+  const minDe=h=>{const m=/^(\d{1,2}):(\d{2})/.exec(String(h||''));return m?(+m[1])*60+(+m[2]):null;};
+  const rangoDe=c=>{const a=minDe(c&&c.horaInicio),b=minDe(c&&c.horaFin);if(a===null||b===null)return null;return [a,b<=a?b+1440:b];};
+  const cruza=(x,y)=>{const a=rangoDe(x),b=rangoDe(y);if(!a||!b)return true;return [-1440,0,1440].some(d=>a[0]<b[1]+d&&b[0]+d<a[1]);};
+  const efeDe=c=>num(c&&c.produccion&&c.produccion.efectiva);
+  const conDatos=c=>!!c&&String(c.marca||'').trim()&&(efeDe(c)>0||num(c.produccion&&c.produccion.sopladas)>0);
+  const fechaAct=r=>num(r&&(r.actualizadoEn||r.finalizadoEn||r.creadoEn));
+  function sinRepetidos(rs){
+    if(rs.length<=1)return rs;
+    const orden=rs.slice().sort((a,b)=>fechaAct(b)-fechaAct(a)),tomados=[],out=[];
+    const k=c=>String(c.marca||'').trim().toUpperCase()+'|'+String(c.presentacion||'').trim().toUpperCase();
+    orden.forEach(r=>{
+      const cs=Array.isArray(r.cuadros)?r.cuadros:null;
+      if(!cs){out.push(r);return;}
+      const quedan=cs.filter(c=>{if(!c||!String(c.marca||'').trim())return false;
+        const rep=tomados.some(t=>k(t)===k(c)&&(cruza(t,c)||(efeDe(t)>0&&efeDe(t)===efeDe(c))));
+        if(!rep)tomados.push(c);return !rep;});
+      if(quedan.length)out.push(quedan.length===cs.filter(c=>c&&String(c.marca||'').trim()).length?r:Object.assign({},r,{cuadros:quedan,__depurado:true}));
+    });
+    return out.sort((a,b)=>fechaAct(a)-fechaAct(b));
+  }
+  function elegirVigentes(l){
+    const f=l.filter(esFinal);
+    if(f.length)return sinRepetidos(f);
+    if(!l.length)return [];
+    const rec=l.slice().sort((a,b)=>fechaAct(b)-fechaAct(a)),con=rec.find(r=>(r.cuadros||[]).some(conDatos));
+    return [con||rec[0]];
+  }
+  function vigentes(lista){
+    return elegirVigentes((lista||[]).filter(r=>r&&!r.eliminado&&!r.eliminadoEn));
+  }
+  /** Junta los reportes de una línea, fecha y turno en uno solo (PET2 01/12: Scala en un reporte y Fontlife en otro). */
+  function combinarReportes(lista){
+    const rs=vigentes(lista);
+    if(rs.length<=1)return rs[0]||null;
+    const norm=r=>{const c=JSON.parse(JSON.stringify(r));return typeof raiz.normalizarCuadros==='function'?raiz.normalizarCuadros(c):(c.cuadros||[]);};
+    const activoC=c=>!!c&&(num(c.horasTurno)>0||num(c.produccion&&c.produccion.efectiva)>0||num(c.produccion&&c.produccion.programada)>0);
+    const cuadros=[];rs.forEach(r=>norm(r).filter(activoC).forEach(c=>cuadros.push(c)));
+    const vistos=new Set(),personal=[];
+    rs.forEach(r=>(r.personal||[]).forEach(p=>{const k=String(p&&p.nombre||'').trim().toUpperCase();if(!k||vistos.has(k))return;vistos.add(k);personal.push(p);}));
+    const base=rs[0],uniq=a=>[...new Set(a.filter(Boolean))];
+    return Object.assign({},base,{id:'comb:'+rs.map(r=>r.id).join('+'),__combinado:true,__ids:rs.map(r=>r.id),cuadros,personal,
+      estadoRegistro:rs.every(esFinal)?'FINALIZADO':'EN_REGISTRO',registradoPor:uniq(rs.map(r=>r.registradoPor)).join(', '),
+      observaciones:uniq(rs.map(r=>String(r.observaciones||'').trim())).join('\n'),
+      stretchFilm:{rollos2kg:rs.reduce((a,r)=>a+num(r.stretchFilm&&r.stretchFilm.rollos2kg),0),rollos17kg:rs.reduce((a,r)=>a+num(r.stretchFilm&&r.stretchFilm.rollos17kg),0)}});
+  }
   const activo=c=>!!c&&(num(c.horasTurno)>0||num(c.produccion&&c.produccion.efectiva)>0||num(c.produccion&&c.produccion.programada)>0);
   const personasDe=rec=>(Array.isArray(rec&&rec.personal)?rec.personal:[]).filter(p=>String(p&&p.nombre||'').trim()).length;
   const secDe=(linea,c)=>LINEAS_SEC[linea]?num(c&&c.produccion&&c.produccion.sopladas):0;
@@ -79,8 +132,9 @@
     const linea=rec.linea,fechas=semanaDe(rec.fecha);
     const vacio=()=>({DÍA:Array(7).fill(null),NOCHE:Array(7).fill(null)});
     const prod=vacio(),sec=vacio(),pers=vacio();
-    (todos||[]).forEach(r=>{
-      if(!r||r.linea!==linea)return;
+    const grupos=new Map();
+    (todos||[]).forEach(r=>{if(!r||r.linea!==linea||fechas.indexOf(r.fecha)<0)return;const k=r.fecha+'|'+bloqueDe(r);if(!grupos.has(k))grupos.set(k,[]);grupos.get(k).push(r);});
+    [...grupos.values()].reduce((a,l)=>a.concat(vigentes(l)),[]).forEach(r=>{
       const i=fechas.indexOf(r.fecha);if(i<0)return;
       const b=bloqueDe(r),cs=cuadrosDe(r);
       const ef=cs.reduce((a,c)=>a+num(c&&c.produccion&&c.produccion.efectiva),0);
@@ -116,6 +170,26 @@
   const disposicionMarcas=n=>n<=3?'columnas':'apilado';
 
   /* ---------- modelo (puro, serializable) ---------- */
+  /* Texto de una parada (03/12/2026): la descripción; si quedó vacía, «categoría — comentario» (el comentario estaba solo en «detalle»). */
+  function textoParada(x){
+    const d=String(x&&x.descripcion||'').trim();if(d)return d;
+    const t=[x&&x.motivoCat,x&&x.detalle].map(v=>String(v||'').trim()).filter(Boolean).join(' — ');
+    return t||String(x&&x.causa||'').trim()||'—';
+  }
+  /* Paradas de Avance/Cierre del turno que NO están en el reporte del supervisor (03/12/2026, datos reales: PET1 02/12 tenía 7 de 8
+     paradas fuera, con su comentario). Se muestran aparte en el Excel; no cambian los indicadores del reporte. */
+  function paradasFueraDelReporte(rec,todos){
+    let lista=[];try{lista=typeof raiz.paradasOperativasActuales==='function'?(raiz.paradasOperativasActuales()||[]):[];}catch(_){lista=[];}
+    if(!rec||!lista.length)return [];
+    const linea=rec.linea,fecha=rec.fecha,b=bloqueDe(rec),ids=new Set();
+    const mismos=vigentes((todos||[]).filter(r=>r&&r.linea===linea&&r.fecha===fecha&&bloqueDe(r)===b));
+    [rec].concat(mismos).forEach(r=>(rec===r?cuadrosDe(r):(Array.isArray(r.cuadros)?r.cuadros:[])).forEach(c=>
+      [].concat((c&&c.paradasProgramadas)||[],(c&&c.paradasNoProgramadas)||[]).forEach(x=>{if(x&&x.origenId)ids.add(String(x.origenId));})));
+    return lista.filter(p=>p&&!p.eliminada&&p.linea===linea&&p.fecha===fecha&&bloqueDe({turno:p.turno})===b&&num(p.minutos)>0&&!ids.has(String(p.id)))
+      .map(p=>({tipo:p.tipo==='PROGRAMADA'?'PROGRAMADA':'NO PROGRAMADA',descripcion:textoParada(p),causa:String(p.causa||'').trim(),minutos:Math.round(num(p.minutos)),
+        hora:String(p.horaInicio||'').slice(0,5),equipo:String(p.equipo||'').trim()}))
+      .sort((x,y)=>x.hora.localeCompare(y.hora));
+  }
   function modelo(rec,d,todos){
     const linea=rec.linea||'',bloque=bloqueDe(rec),cs=cuadrosDe(rec),ds=(d&&d.cuadros)||[];
     const pres=(m,p)=>typeof raiz.nombrePresentacionUI==='function'?raiz.nombrePresentacionUI(linea,m,p):String(p||'').replace(/_/g,' ');
@@ -130,6 +204,7 @@
         inicio:c.horaInicio||'—',fin:c.horaFin||'—',horas,pProg:num(dc.pProg),pNoProg:num(dc.pNoProg),horasEfectivas:ef,
         programada:prog,efectiva:efe,secundaria:LINEAS_SEC[linea]?secDe(linea,c):null,calidad:num(c.produccion&&c.produccion.calidad),
         ratioReal:real,ratioSin:sin,diferencia:sin!==null&&real!==null?Math.max(0,sin-real):null,noCumplida:Math.max(0,prog-efe),
+        noHechaParadas:sin!==null?Math.round(sin*(num(dc.pProg)+num(dc.pNoProg))):null,   // ratio sin paradas × horas paradas: lo que se dejó de producir
         paletas:num(c.produccion&&c.produccion.paletas)});
     });
     const horasProd=columnas.reduce((a,c)=>a+c.horas,0),hEf=num(d.horasEfectivas),efectiva=num(d.efectiva),programada=num(d.programada);
@@ -157,8 +232,9 @@
     const paradasDetalle=[];
     cs.forEach(c=>{if(!activo(c))return;[['PROGRAMADA',c.paradasProgramadas],['NO PROGRAMADA',c.paradasNoProgramadas]].forEach(([tipo,l])=>(l||[]).forEach(x=>{
       if(!x||x.eliminada||!(num(x.tiempoMin)>0))return;
-      paradasDetalle.push({marca:String(c.marca||'').trim(),tipo,descripcion:String(x.descripcion||x.motivoCat||'').trim()||'—',causa:String(x.causa||'').trim(),minutos:num(x.tiempoMin)});
+      paradasDetalle.push({marca:String(c.marca||'').trim(),tipo,descripcion:textoParada(x),causa:String(x.causa||'').trim(),minutos:num(x.tiempoMin)});
     }));});
+    const paradasFuera=paradasFueraDelReporte(rec,todos);
     const mermasDetalle=mermas.map(k=>{const f=(am.filas||[]).find(x=>x.item===comp(k.item));return {item:k.item,peso:f?num(f.peso):0,unidades:f?num(f.unidades):0,pct:k.pct};});
     const personalLista=personal.filter(p=>p&&String(p.nombre||'').trim()).map(p=>({posicion:String(p.posicion||'').trim(),nombre:String(p.nombre).trim(),cargo:String(p.cargo||'').trim()}));
     /* por marca */
@@ -169,7 +245,7 @@
       .concat((filas||[]).filter(f=>!itemsMerma.some(it=>comp(it)===f.item)).map(f=>({item:f.item,peso:num(f.peso),unidades:num(f.unidades)})));
     const paradasDe=c=>{const out=[];[['P',c.paradasProgramadas],['NP',c.paradasNoProgramadas]].forEach(([tipo,l])=>(l||[]).forEach(x=>{
       if(!x||x.eliminada||!(num(x.tiempoMin)>0))return;
-      out.push({hora:String(x.horaInicio||x.hora||'').slice(0,5),descripcion:String(x.descripcion||x.motivoCat||'').trim()||'—',tipo,causa:String(x.causa||'').trim(),minutos:num(x.tiempoMin)});}));
+      out.push({hora:String(x.horaInicio||x.hora||'').slice(0,5),descripcion:textoParada(x),tipo,causa:String(x.causa||'').trim(),minutos:num(x.tiempoMin)});}));
       return out.sort((a,b)=>String(a.hora||'99').localeCompare(String(b.hora||'99')));};
     const mpc=agruparMermasPorCuadro(rec),ipc=agruparInsumosPorCuadro(rec);
     const marcas=[],sm={mermas:mermasDe([]).map(x=>Object.assign({},x)),insumos:listaInsumos({}).map(x=>x.slice()),paradas:[]};
@@ -211,15 +287,15 @@
       version:1,linea,nombre:NOMBRE[linea]||linea,unidad:UNIDAD[linea]||'unidades',unidadRatio:linea==='C20L'?'C/H':'B/H',
       fecha:rec.fecha,fechaTexto:ddmmaaaa(rec.fecha),diaSemana:fd?DIAS_LARGO[(fd.getDay()+6)%7]:'',bloque,numeroSemana:sw.semana,juliano:rec.diaJuliano||sw.juliano,
       estado:rec.estadoRegistro==='FINALIZADO'?'CERRADO':'EN REGISTRO',
-      turno:{ingreso:hor?hhmm(hor.inicio):'—',salida:hor?hhmm(hor.fin):'—',personas:personasDe(rec)||null,horasProduccion:horasProd,horasEfectivas:hEf,
+      turno:{rollos2kg:num(rec.stretchFilm&&rec.stretchFilm.rollos2kg),rollos17kg:num(rec.stretchFilm&&rec.stretchFilm.rollos17kg),paletas:(cuadrosDe(rec).filter(activo).reduce((t,c)=>t+num(c.produccion&&c.produccion.paletas),0)),ingreso:hor?hhmm(hor.inicio):'—',salida:hor?hhmm(hor.fin):'—',personas:personasDe(rec)||null,horasProduccion:horasProd,horasEfectivas:hEf,
         pProg:num(d.pProg),pNoProg:num(d.pNoProg),registradoPor:rec.registradoPor||'—'},
       columnas,secundaria:LINEAS_SEC[linea]||null,calidadTitulo:CAL[linea]||'Calidad',
       total:{programada,efectiva,nominal:num(d.produccionNominal),noCumplida:Math.max(0,programada-efectiva),ratioSin,ratioReal,
         diferencia:ratioSin!==null&&ratioReal!==null?Math.max(0,ratioSin-ratioReal):null,
         horasHombre:personasDe(rec)>0?personasDe(rec)*horasProd:null},
-      indicadores:ind,mermas,insumos,semana:sem,paradasDetalle,mermasDetalle,personalLista,requerido:personalRequerido(linea),
+      indicadores:ind,mermas,insumos,semana:sem,paradasDetalle,paradasFuera,mermasDetalle,personalLista,requerido:personalRequerido(linea),
       marcas,sinMarca,disposicion:disposicionMarcas(marcas.length+(sinMarca?1:0)),avisosMarca:avisos,
-      observaciones:String(rec.observaciones||'').split(/\r?\n/).map(s=>s.trim()).filter(Boolean),
+      observaciones:[...new Set([rec.observaciones].concat((rec.cuadros||[]).map(c=>c&&c.observaciones)).flatMap(t=>String(t||'').split(/\r?\n/)).map(s=>s.trim()).filter(Boolean))],   // del reporte y de cada cuadro
       firmas:{lider:lider?String(lider.nombre).trim():'—',supervisor:rec.registradoPor||'—'}
     },(k,v)=>v===undefined?null:v));
   }
@@ -365,7 +441,7 @@
       f(`Producción programada (${U})`,c=>fmt(c.programada)),f(`Producción efectiva (${U})`,c=>fmt(c.efectiva),{fondo:C.verdeClaro,peso:'800'})];
     if(m.secundaria)filas.push(f(`${m.secundaria}`,c=>fmt(c.secundaria)));
     filas.push(f(m.calidadTitulo,c=>fmt(c.calidad)),f(`Ratio real — con paradas (${UR})`,c=>fmt(c.ratioReal)),f(`Ratio sin paradas (${UR})`,c=>fmt(c.ratioSin)),
-      f('Diferencia por paradas',c=>c.diferencia===null?'—':`${fmt(c.diferencia)} ${UR}${c.ratioSin>0?` (${Math.round(c.diferencia/c.ratioSin*100)}%)`:''}`,{color:C.rojo,peso:'800'}),
+      f('Pérdida de ratio por paradas',c=>c.diferencia===null?'—':`${fmt(c.diferencia)} ${UR}${c.ratioSin>0?` (${Math.round(c.diferencia/c.ratioSin*100)}%)`:''}`,{color:C.rojo,peso:'800'}),
       f(`Producción no cumplida (${U})`,c=>fmt(c.noCumplida),{color:C.gris}),f('N° de paletas',c=>fmt(c.paletas,c.paletas%1?2:0)),
       {celdas:[{t:'TOTAL DEL TURNO',fondo:C.navy,color:C.blanco,peso:'800'}].concat(cols.map((_,i)=>i===0?{t:`Efectiva ${fmt(t.efectiva)} de ${fmt(t.programada)} ${U}`,fondo:C.navy,color:C.blanco,peso:'800'}:{t:'',fondo:C.navy}))});
     y=tabla(x,PAD,y,pc,filas.map(r=>Object.assign({alto:28},r)));
@@ -549,7 +625,7 @@
     };
   }
 
-  const API={nombreArchivo,agruparMermasPorCuadro,agruparInsumosPorCuadro,disposicionMarcas,COLORES_MARCA,modelo,dibujar,partes,exportar,exportarExcel,vistaExcel,compartir,resumenTexto,editarRequerido,personalRequerido,puedeConfigurar,semanaDe,semanaISO,alto,REQUERIDO_INICIAL};
+  const API={vigentes,combinarReportes,textoParada,paradasFueraDelReporte,nombreArchivo,agruparMermasPorCuadro,agruparInsumosPorCuadro,disposicionMarcas,COLORES_MARCA,modelo,dibujar,partes,exportar,exportarExcel,vistaExcel,compartir,resumenTexto,editarRequerido,personalRequerido,puedeConfigurar,semanaDe,semanaISO,alto,REQUERIDO_INICIAL};
   if(typeof module!=='undefined'&&module.exports)module.exports=API;
   raiz.glacialReporteDiario=API;
 })(typeof window!=='undefined'?window:globalThis);

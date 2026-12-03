@@ -84,3 +84,35 @@ Pruebas:
 - `tests/reporte-diario-marca.test.js`: caso B7L 01/12 (SCALA 4,700 + BELLS 3,116), sin marca, una marca, 4 marcas y el libro con ExcelJS.
 - `tests/reporte-diario-asistente.e2e.js`: 390 y 1280 px.
 - El libro se verificó recalculado en LibreOffice: 72.6 / 78.2 / 74.9 %, 2.93 %, 1,004.32 y 176 min.
+
+## Qué reportes del turno se usan (03/12/2026, revisado con datos reales)
+
+- **Con reportes finalizados**: se usan los finalizados (o reabiertos). Si dos o más repiten el mismo producto (misma marca y
+  presentación, con horario que se cruza o con la misma producción), ese producto cuenta **una sola vez**: la versión más reciente.
+  Así, un turno con 4 reportes rehechos ya no suma la producción 2 o 3 veces. Marcas distintas (Scala y Fontlife) se suman.
+- **Sin reportes finalizados** (turnos de noche que nunca se cerraron como reporte, aunque cada producto sí esté finalizado):
+  se usa el reporte más reciente **que tenga producción**, no la copia vacía que se abrió después.
+- **Stretch film en rollos** (2 kg y 17 kg, que anota el supervisor): sale en «Datos del turno» del reporte diario, en su hoja
+  «Datos», y en el Reporte General (bajo Insumos de cada línea y en la hoja «Datos»).
+- La regla es la misma en el Reporte diario por línea (62b `vigentes`) y en el Reporte General / Asistente (70 `registrosVigentes`).
+  Prueba: `tests/reportes-repetidos.test.js`.
+
+## Comentarios de paradas y paradas fuera del reporte (03/12/2026)
+
+- Los comentarios del supervisor van en las **paradas** («Falla de máquina — Etiquetadora detenida»). Si la descripción quedó
+  vacía y el comentario solo está en «detalle», el reporte muestra «categoría — comentario» (antes salía vacío).
+- **Paradas de Avance / Cierre que no están en el reporte del supervisor** (no se asignaron a ningún producto): con datos reales
+  había turnos con 7 de 8 paradas fuera (p. ej. «Escasez de agua», 44 min). Ahora:
+  - Reporte diario por línea: sección propia en el Excel y en «Previsualizar», con hora, tipo, comentario, equipo y minutos, y
+    filas en «Datos por marca». **No cambian los indicadores** del reporte: para que cuenten, asígnalas en el registro (Agregar paradas).
+  - Reporte General: en la tabla de paradas con cuadro «Fuera del reporte», en la hoja «Datos» y con una observación.
+- Prueba: `tests/paradas-fuera-reporte.test.js`.
+
+## Observaciones generales del supervisor (03/12/2026)
+
+- **Problema:** lo que el supervisor escribía en «Observaciones generales» (Nuevo registro) se borraba al guardar: la rutina que copia los datos del cuadro 1 al reporte copiaba también las observaciones del cuadro 1, que siempre están vacías. Por eso en la base no había ninguna observación desde el 25/11 y no salían en los Excel.
+- **Corrección:** al guardar se conservan las observaciones del reporte. Solo un reporte antiguo sin observaciones toma la del cuadro 1.
+- **Reporte diario por línea:** sección OBSERVACIONES (las del reporte y las de cada cuadro, sin repetir; si se juntan varios reportes del turno, las de todos) y columna «Observaciones del supervisor» en la hoja Datos.
+- **Reporte General:** en Observaciones, con línea, turno y supervisor («PET 2 (Mañana + Intermedio) · Observación del supervisor …: texto»), y en la hoja Datos con tipo «Observación del supervisor».
+- Las observaciones que se perdieron antes de esta corrección no se pueden recuperar (no se guardaron).
+- Prueba: `tests/observaciones-reportes.test.js`.

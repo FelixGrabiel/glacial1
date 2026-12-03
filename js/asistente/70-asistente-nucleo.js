@@ -103,11 +103,53 @@
   /* ---------- cuadros del bloque (desde Programación + reporte diario + Paletas) ---------- */
   /* entrada: {fecha, bloque, programaciones, records, produccionAlCorte(linea,fecha,turnos,marca,presentacion) → {valor,encontrada},
      unidadesPorPaleta(linea,marca,presentacion), lineas} */
+  /* Reportes que cuentan en un turno (03/12/2026): por línea, los FINALIZADOS (o reabiertos) si hay; si no, el más reciente.
+     Un turno puede tener 2 reportes finalizados (PET2 01/12: Scala y Fontlife) y copias «en registro» que no deben sumar. */
+  const esFinal=r=>['FINALIZADO','REABIERTO'].includes(String(r&&r.estadoRegistro||''));
+  /* 03/12/2026 (datos reales): un turno puede tener reportes finalizados REPETIDOS (B7L 02/12: 4 finalizados con Aro, Scala y Bells
+     repetidos) → cada producto cuenta UNA vez: se toma la versión más reciente; otra con la misma marca y presentación es repetida si
+     su horario se cruza o tiene la misma producción. Sin finalizados: el más reciente CON producción (no la copia vacía). */
+  const minDe=h=>{const m=/^(\d{1,2}):(\d{2})/.exec(String(h||''));return m?(+m[1])*60+(+m[2]):null;};
+  const rangoDe=c=>{const a=minDe(c&&c.horaInicio),b=minDe(c&&c.horaFin);if(a===null||b===null)return null;return [a,b<=a?b+1440:b];};
+  const cruza=(x,y)=>{const a=rangoDe(x),b=rangoDe(y);if(!a||!b)return true;return [-1440,0,1440].some(d=>a[0]<b[1]+d&&b[0]+d<a[1]);};
+  const efeDe=c=>num(c&&c.produccion&&c.produccion.efectiva);
+  const conDatos=c=>!!c&&String(c.marca||'').trim()&&(efeDe(c)>0||num(c.produccion&&c.produccion.sopladas)>0);
+  const fechaAct=r=>num(r&&(r.actualizadoEn||r.finalizadoEn||r.creadoEn));
+  function sinRepetidos(rs){
+    if(rs.length<=1)return rs;
+    const orden=rs.slice().sort((a,b)=>fechaAct(b)-fechaAct(a)),tomados=[],out=[];
+    const k=c=>String(c.marca||'').trim().toUpperCase()+'|'+String(c.presentacion||'').trim().toUpperCase();
+    orden.forEach(r=>{
+      const cs=Array.isArray(r.cuadros)?r.cuadros:null;
+      if(!cs){out.push(r);return;}
+      const quedan=cs.filter(c=>{if(!c||!String(c.marca||'').trim())return false;
+        const rep=tomados.some(t=>k(t)===k(c)&&(cruza(t,c)||(efeDe(t)>0&&efeDe(t)===efeDe(c))));
+        if(!rep)tomados.push(c);return !rep;});
+      if(quedan.length)out.push(quedan.length===cs.filter(c=>c&&String(c.marca||'').trim()).length?r:Object.assign({},r,{cuadros:quedan,__depurado:true}));
+    });
+    return out.sort((a,b)=>fechaAct(a)-fechaAct(b));
+  }
+  function elegirVigentes(l){
+    const f=l.filter(esFinal);
+    if(f.length)return sinRepetidos(f);
+    if(!l.length)return [];
+    const rec=l.slice().sort((a,b)=>fechaAct(b)-fechaAct(a)),con=rec.find(r=>(r.cuadros||[]).some(conDatos));
+    return [con||rec[0]];
+  }
+  // Texto de una parada: la descripción; si quedó vacía, «categoría — comentario» (el comentario a veces solo estaba en «detalle»).
+  const textoParadaN=p=>String(p&&p.descripcion||'').trim()||[p&&p.motivoCat,p&&p.detalle].map(v=>String(v||'').trim()).filter(Boolean).join(' — ')||String(p&&p.causa||'').trim();
+  function registrosVigentes(recs){
+    const por=new Map();
+    (recs||[]).forEach(r=>{if(!r||r.eliminado||r.eliminadoEn)return;const k=String(r.linea||'');if(!por.has(k))por.set(k,[]);por.get(k).push(r);});
+    const out=[];
+    por.forEach(l=>elegirVigentes(l).forEach(x=>out.push(x)));
+    return out;
+  }
   function cuadrosDelBloque(e){
     const b=bloqueDe(e.bloque),turnos=turnosDeBloque(b);
     const lineas=(e.lineas&&e.lineas.length?e.lineas:LINEAS.map(l=>l.codigo));
     const grupo=b==='NOCHE'?'NOCHE':'DIA_INTERMEDIO';
-    const recs=(e.records||[]).filter(r=>r&&r.fecha===e.fecha&&(r.grupoTurno?r.grupoTurno===grupo:turnos.includes(String(r.turno||'').toUpperCase().replace('DIA','DÍA'))));
+    const recs=registrosVigentes((e.records||[]).filter(r=>r&&r.fecha===e.fecha&&(r.grupoTurno?r.grupoTurno===grupo:turnos.includes(String(r.turno||'').toUpperCase().replace('DIA','DÍA')))));
     const mapa=new Map();
     const agregar=(linea,marca,presentacion)=>{
       const k=claveCuadro(e.fecha,b,linea,marca,presentacion);
@@ -136,10 +178,16 @@
         const c=mapa.get(claveCuadro(e.fecha,b,r.linea,q.marca,q.presentacion));
         if(!c&&!(prod>0))return;
         const x=c||agregar(r.linea,q.marca,q.presentacion);
-        x.reporte={recordId:r.id,indice:i,lote:q.lote||'',horaInicio:q.horaInicio||'',horaFin:q.horaFin||'',efectiva:prod,
+        const mermasQ=(q.mermas||[]).filter(m=>m&&(num(m.peso)>0||num(m.unidades)>0)).map(m=>({item:String(m.item||''),peso:num(m.peso),unidades:num(m.unidades)}));
+        // el mismo producto en dos reportes del turno: se suman (antes el segundo pisaba al primero)
+        if(x.reporte&&x.reporte.recordId!==r.id){const a=x.reporte;a.efectiva+=prod;a.finalizado=a.finalizado&&(String(r.estadoRegistro||'')==='FINALIZADO'||q.estadoCuadro==='FINALIZADO');
+          a.paradasProgramadas=a.paradasProgramadas.concat((q.paradasProgramadas||[]).map(p=>({descripcion:textoParadaN(p),minutos:num(p.tiempoMin),equipo:p.equipo||''})));
+          a.paradasNoProgramadas=a.paradasNoProgramadas.concat((q.paradasNoProgramadas||[]).map(p=>({descripcion:textoParadaN(p),minutos:num(p.tiempoMin),equipo:p.equipo||'',causa:p.causa||''})));
+          a.mermas=(a.mermas||[]).concat(mermasQ);a.horaFin=q.horaFin||a.horaFin;return;}
+        x.reporte={recordId:r.id,mermas:mermasQ,indice:i,lote:q.lote||'',horaInicio:q.horaInicio||'',horaFin:q.horaFin||'',efectiva:prod,
           finalizado:String(r.estadoRegistro||'')==='FINALIZADO'||q.estadoCuadro==='FINALIZADO',
-          paradasProgramadas:(q.paradasProgramadas||[]).map(p=>({descripcion:p.descripcion||'',minutos:num(p.tiempoMin),equipo:p.equipo||''})),
-          paradasNoProgramadas:(q.paradasNoProgramadas||[]).map(p=>({descripcion:p.descripcion||'',minutos:num(p.tiempoMin),equipo:p.equipo||'',causa:p.causa||''})),
+          paradasProgramadas:(q.paradasProgramadas||[]).map(p=>({descripcion:textoParadaN(p),minutos:num(p.tiempoMin),equipo:p.equipo||''})),
+          paradasNoProgramadas:(q.paradasNoProgramadas||[]).map(p=>({descripcion:textoParadaN(p),minutos:num(p.tiempoMin),equipo:p.equipo||'',causa:p.causa||''})),
           supervisor:r.finalizadoPor||r.registradoPor||''};
       });
     });
@@ -563,7 +611,7 @@
   }
 
   global.glacialAsistenteNucleo={
-    LINEAS,lineaInfo,codigoLinea,red,norm,bloqueDe,turnosDeBloque,claveCuadro,
+    LINEAS,lineaInfo,codigoLinea,red,norm,bloqueDe,turnosDeBloque,claveCuadro,registrosVigentes,
     TIPOS_INSUMO,UNIDADES,validarInsumo,validarFactor,vigenteEn,factorVigente,teorico,idFactor,
     cuadrosDelBloque,cuadroAbierto,TIPOS_MOV,saldoInsumo,requerimientos,resumenInsumos,
     conciliar,movimientosCuadro,CAUSAS_MERMA,ETAPAS_MERMA,listaOk,validarListaMerma,validarMerma,consumoCatalogo,mermaValidada,mermaRegistro,MERMA_REGISTRO,resumenMermas,

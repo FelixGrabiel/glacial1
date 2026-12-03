@@ -237,8 +237,10 @@ Código: `73-reporte-general.js` (opción `bloque`) y `83-asistente-reportes-pan
 **Historial › Reportes: una sola tarjeta «Reportes del día»** (`83` + `83b`). Reemplaza las tarjetas «Reportes en Excel» y «Reporte diario por línea»:
 1. **Líneas**: marcar todas o algunas.
 2. **¿Qué necesitas?**
-   - **Consumo e insumos** (el Reporte General): consumo, saldos, mermas validadas y personal. Con todas las líneas marcadas sale el archivo general; si no, solo las líneas marcadas. Lo envía el Asistente una vez al día.
-   - **Turno por marca** (el Reporte diario por marca): indicadores, tiempos, paradas, mermas e insumos de cada marca. Hay una pestaña por línea marcada en la vista, un Excel por línea, y la imagen de WhatsApp es de una línea. Lo envía el supervisor al cerrar su turno.
+   - **Reporte General**: producción, paradas, mermas y personal (los del Asistente **y** los del reporte del supervisor), consumo y saldos de insumos, y la hoja **«Datos»** (una fila por dato, lista para tablas dinámicas). Con todas las líneas marcadas sale el archivo general; si no, solo las líneas marcadas. Lo envía el Asistente una vez al día.
+   - **Reporte diario por línea**: producción efectiva (PT), indicadores, tiempos, paradas, mermas e insumos de cada marca, y hoja «Datos». Una línea o todas: una pestaña por línea en la vista, un Excel por línea y la imagen de WhatsApp. Lo envía el supervisor al cerrar su turno.
+   - Si un turno tiene **varios reportes finalizados** (p. ej. PET2 con Scala y luego Fontlife), se muestran **juntos**; las copias «en registro» no cuentan.
+   - **«Pérdida de ratio por paradas»** (antes «Diferencia por paradas»): cuántas unidades por minuto se pierden por las paradas (ratio sin paradas − ratio real). Al lado va **«No producido por paradas»**: unidades aproximadas que no se hicieron por el tiempo parado.
 - Guía plegable **«¿Qué reporte necesito?»**.
 
 Pruebas:
