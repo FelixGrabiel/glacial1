@@ -297,6 +297,20 @@
       celda('L'+r,{formula:`SUM(L${rp0}:L${Math.max(rp0,r-1)})`,result:(m.paradasDetalle||[]).reduce((a,p)=>a+p.minutos,0)},{neg:true,color:C.blanco,fondo:C.navy,al:'center',fmt:'#,##0'});
       celda('M'+r,{formula:`L${r}/60`,result:(m.paradasDetalle||[]).reduce((a,p)=>a+p.minutos,0)/60},{neg:true,color:C.blanco,fondo:C.navy,al:'center',fmt:'0.00'});r++;
     }
+    /* 7b) paradas de Avance/Cierre que no están en el reporte (03/12/2026): con su comentario; no cambian los indicadores */
+    if((m.paradasFuera||[]).length){
+      seccion('PARADAS DE AVANCE / CIERRE QUE NO ESTÁN EN EL REPORTE DEL SUPERVISOR');
+      unir('B'+r,'M'+r,'Se anotaron en Avance / Cierre pero no quedaron en ningún producto del reporte. No cambian los indicadores de arriba: asígnalas en el registro (Agregar paradas) si corresponden.',{it:true,tam:9,color:C.rojo,fondo:C.blanco,wrap:true});ws.getRow(r).height=28;r++;
+      [['B','C','Hora'],['D','E','Tipo'],['F','J','Descripción (comentario)'],['K','K','Causa'],['L','L','Min'],['M','M','Horas']].forEach(([a,b,et])=>a===b?celda(a+r,et,{neg:true,fondo:C.celeste,bordeado:true,al:'center',tam:9}):unir(a+r,b+r,et,{neg:true,fondo:C.celeste,bordeado:true,tam:9}));r++;
+      const f0=r;
+      m.paradasFuera.forEach(p=>{unir('B'+r,'C'+r,p.hora||'—',{bordeado:true,fondo:C.blanco,tam:9,al:'center'});unir('D'+r,'E'+r,p.tipo,{bordeado:true,neg:true,tam:9,color:p.tipo==='PROGRAMADA'?C.ambar:C.rojo,fondo:C.blanco});
+        unir('F'+r,'J'+r,p.descripcion+(p.equipo?' · '+p.equipo:''),{bordeado:true,fondo:C.blanco,tam:9,wrap:true});celda('K'+r,p.causa||'—',{bordeado:true,fondo:C.blanco,tam:9});
+        celda('L'+r,p.minutos,{al:'center',bordeado:true,fondo:C.blanco,fmt:'#,##0'});celda('M'+r,{formula:`L${r}/60`,result:p.minutos/60},{al:'center',bordeado:true,fondo:'F1F4F7',fmt:'0.00'});r++;});
+      const tf=m.paradasFuera.reduce((a,p)=>a+p.minutos,0);
+      unir('B'+r,'K'+r,'TOTAL FUERA DEL REPORTE',{neg:true,color:C.blanco,fondo:C.rojo,al:'right'});
+      celda('L'+r,{formula:`SUM(L${f0}:L${r-1})`,result:tf},{neg:true,color:C.blanco,fondo:C.rojo,al:'center',fmt:'#,##0'});
+      celda('M'+r,{formula:`L${r}/60`,result:tf/60},{neg:true,color:C.blanco,fondo:C.rojo,al:'center',fmt:'0.00'});r++;
+    }
     /* 8) personal */
     seccion(`PERSONAL DEL TURNO (${(m.personalLista||[]).length} personas · requerido ${m.requerido||'—'})`);
     const pl=m.personalLista||[];
@@ -381,6 +395,7 @@
         (x.paradas||[]).forEach(p=>add(n,'Parada',(p.hora?p.hora+' · ':'')+p.descripcion+' ('+p.tipo+')',p.minutos,'min'));});
       if(m.sinMarca){(m.sinMarca.mermas||[]).forEach(f=>{if(f.unidades||f.peso){add('SIN MARCA','Merma',f.item+' (kg)',f.peso,'kg');add('SIN MARCA','Merma',f.item+' (und)',f.unidades,'und');}});
         (m.sinMarca.insumos||[]).forEach(([c,v])=>{if(v)add('SIN MARCA','Insumo',c,v,'');});(m.sinMarca.paradas||[]).forEach(p=>add('SIN MARCA','Parada',p.descripcion+' ('+p.tipo+')',p.minutos,'min'));}
+      (m.paradasFuera||[]).forEach(p=>add('FUERA DEL REPORTE','Parada (Avance/Cierre)',(p.hora?p.hora+' · ':'')+p.descripcion+' ('+p.tipo+')',p.minutos,'min'));
       const encM=['Fecha','Turno','Línea','Marca','Tipo','Concepto','Valor','Unidad'];
       wm.addTable({name:'DatosPorMarca',ref:'A1',headerRow:true,style:{theme:'TableStyleMedium2',showRowStripes:true},columns:encM.map(n=>({name:n,filterButton:true})),rows:filas.length?filas:[encM.map(()=>'')]});
       [12,8,8,22,18,42,12,9].forEach((w,i)=>{wm.getColumn(i+1).width=w;const h=wm.getCell(1,i+1);h.font={name:'Arial',bold:true,size:10,color:{argb:'FFFFFFFF'}};h.fill=fill(C.navy);h.alignment={vertical:'middle',horizontal:'center'};});

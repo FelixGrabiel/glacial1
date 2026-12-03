@@ -136,6 +136,8 @@
     const rec=l.slice().sort((a,b)=>fechaAct(b)-fechaAct(a)),con=rec.find(r=>(r.cuadros||[]).some(conDatos));
     return [con||rec[0]];
   }
+  // Texto de una parada: la descripción; si quedó vacía, «categoría — comentario» (el comentario a veces solo estaba en «detalle»).
+  const textoParadaN=p=>String(p&&p.descripcion||'').trim()||[p&&p.motivoCat,p&&p.detalle].map(v=>String(v||'').trim()).filter(Boolean).join(' — ')||String(p&&p.causa||'').trim();
   function registrosVigentes(recs){
     const por=new Map();
     (recs||[]).forEach(r=>{if(!r||r.eliminado||r.eliminadoEn)return;const k=String(r.linea||'');if(!por.has(k))por.set(k,[]);por.get(k).push(r);});
@@ -179,13 +181,13 @@
         const mermasQ=(q.mermas||[]).filter(m=>m&&(num(m.peso)>0||num(m.unidades)>0)).map(m=>({item:String(m.item||''),peso:num(m.peso),unidades:num(m.unidades)}));
         // el mismo producto en dos reportes del turno: se suman (antes el segundo pisaba al primero)
         if(x.reporte&&x.reporte.recordId!==r.id){const a=x.reporte;a.efectiva+=prod;a.finalizado=a.finalizado&&(String(r.estadoRegistro||'')==='FINALIZADO'||q.estadoCuadro==='FINALIZADO');
-          a.paradasProgramadas=a.paradasProgramadas.concat((q.paradasProgramadas||[]).map(p=>({descripcion:p.descripcion||'',minutos:num(p.tiempoMin),equipo:p.equipo||''})));
-          a.paradasNoProgramadas=a.paradasNoProgramadas.concat((q.paradasNoProgramadas||[]).map(p=>({descripcion:p.descripcion||'',minutos:num(p.tiempoMin),equipo:p.equipo||'',causa:p.causa||''})));
+          a.paradasProgramadas=a.paradasProgramadas.concat((q.paradasProgramadas||[]).map(p=>({descripcion:textoParadaN(p),minutos:num(p.tiempoMin),equipo:p.equipo||''})));
+          a.paradasNoProgramadas=a.paradasNoProgramadas.concat((q.paradasNoProgramadas||[]).map(p=>({descripcion:textoParadaN(p),minutos:num(p.tiempoMin),equipo:p.equipo||'',causa:p.causa||''})));
           a.mermas=(a.mermas||[]).concat(mermasQ);a.horaFin=q.horaFin||a.horaFin;return;}
         x.reporte={recordId:r.id,mermas:mermasQ,indice:i,lote:q.lote||'',horaInicio:q.horaInicio||'',horaFin:q.horaFin||'',efectiva:prod,
           finalizado:String(r.estadoRegistro||'')==='FINALIZADO'||q.estadoCuadro==='FINALIZADO',
-          paradasProgramadas:(q.paradasProgramadas||[]).map(p=>({descripcion:p.descripcion||'',minutos:num(p.tiempoMin),equipo:p.equipo||''})),
-          paradasNoProgramadas:(q.paradasNoProgramadas||[]).map(p=>({descripcion:p.descripcion||'',minutos:num(p.tiempoMin),equipo:p.equipo||'',causa:p.causa||''})),
+          paradasProgramadas:(q.paradasProgramadas||[]).map(p=>({descripcion:textoParadaN(p),minutos:num(p.tiempoMin),equipo:p.equipo||''})),
+          paradasNoProgramadas:(q.paradasNoProgramadas||[]).map(p=>({descripcion:textoParadaN(p),minutos:num(p.tiempoMin),equipo:p.equipo||'',causa:p.causa||''})),
           supervisor:r.finalizadoPor||r.registradoPor||''};
       });
     });

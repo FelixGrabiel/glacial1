@@ -54,9 +54,21 @@
         c.reporte.paradasNoProgramadas.forEach(p=>paradas.push({cuadro:c.codigoDia,tipo:'No programada',equipo:p.equipo||'—',minutos:num(p.minutos),motivo:p.descripcion||p.causa}));});
       BLQ.forEach(b=>{
         const delBloque=cs.filter(c=>c.bloque===b);
-        if(delBloque.some(c=>c.reporte)||typeof f.paradasAvance!=='function')return;
+        if(typeof f.paradasAvance!=='function')return;
         let av=[];try{av=f.paradasAvance(L.codigo,f.fecha,b)||[];}catch(_){av=[];}
         if(!av.length)return;
+        if(delBloque.some(c=>c.reporte)){
+          // 03/12/2026 (datos reales): con reporte, se agregan las paradas de Avance/Cierre que el supervisor NO puso en ningún producto
+          // (antes se perdían con su comentario). Van con cuadro «Fuera del reporte» y una observación.
+          const grupoP=r=>N.bloqueDe(r.grupoTurno==='NOCHE'?'NOCHE':r.turno),ids=new Set();
+          (N.registrosVigentes?N.registrosVigentes((f.records||[]).filter(r=>r&&r.fecha===f.fecha&&r.linea===L.codigo&&grupoP(r)===b)):[]).forEach(r=>(r.cuadros||[]).forEach(c=>
+            [].concat((c&&c.paradasProgramadas)||[],(c&&c.paradasNoProgramadas)||[]).forEach(x=>{if(x&&x.origenId)ids.add(String(x.origenId));})));
+          const fuera=av.filter(p=>p.id&&!ids.has(String(p.id)));
+          if(!fuera.length)return;
+          observaciones.push({nivel:'atencion',texto:`${L.nombre}: ${fuera.length} parada(s) de Avance/Cierre (${fuera.reduce((t,p)=>t+num(p.minutos),0)} min) no están en el reporte del supervisor (${BLOQUE_TXT[b]}).`});
+          fuera.forEach(p=>paradas.push({cuadro:'Fuera del reporte',tipo:p.tipo==='PROGRAMADA'?'Programada':'No programada',equipo:p.equipo||'—',minutos:num(p.minutos),motivo:p.motivo||'',fueraDelReporte:true}));
+          return;
+        }
         const destino=delBloque.length===1?delBloque[0].codigoDia:'Sin asignar';
         if(destino==='Sin asignar')observaciones.push({nivel:'atencion',texto:`${L.nombre}: ${av.length} parada(s) de Avance/Cierre sin asignar a un cuadro (${BLOQUE_TXT[b]}).`});
         av.forEach(p=>paradas.push({cuadro:destino,tipo:p.tipo==='PROGRAMADA'?'Programada':'No programada',equipo:p.equipo||'—',minutos:num(p.minutos),motivo:p.motivo||''}));
@@ -573,7 +585,12 @@
       produccionAlCorte:global.glacialProduccionPaletasAlCorte,unidadesPorPaleta:typeof obtenerUnidadesPorPalet==='function'?obtenerUnidadesPorPalet:null,
       mermas:extra.mermas,conciliaciones:extra.conciliaciones,movimientos:D.cache.movimientos.concat(extra.movimientos.filter(x=>!D.cache.movimientos.some(y=>y.opId===x.opId))),
       factores,insumos,tareos:typeof obtenerTareos==='function'?obtenerTareos():[],
-      paradasAvance:(linea,f,b)=>{if(typeof global.calcularTiemposLinea!=='function')return [];const t=global.calcularTiemposLinea(linea,b==='NOCHE'?'NOCHE':'DÍA',f,{});
+      paradasAvance:(linea,f,b)=>{
+        // 03/12/2026: las paradas de Avance/Cierre con su id y su comentario («categoría — comentario»).
+        if(typeof global.paradasOperativasActuales==='function'){const RD=global.glacialReporteDiario,tx=p=>RD&&RD.textoParada?RD.textoParada(p):(p.descripcion||p.causa||'');
+          return (global.paradasOperativasActuales()||[]).filter(p=>p&&!p.eliminada&&p.linea===linea&&p.fecha===f&&N.bloqueDe(String(p.turno||'').toUpperCase().includes('NOCHE')?'NOCHE':'DIA')===N.bloqueDe(b)&&num(p.minutos)>0)
+            .map(p=>({id:p.id,tipo:p.tipo==='PROGRAMADA'?'PROGRAMADA':'NO_PROGRAMADA',minutos:Math.round(num(p.minutos)),motivo:(p.horaInicio?String(p.horaInicio).slice(0,5)+' · ':'')+tx(p),equipo:p.equipo||''}));}
+        if(typeof global.calcularTiemposLinea!=='function')return [];const t=global.calcularTiemposLinea(linea,b==='NOCHE'?'NOCHE':'DÍA',f,{});
         return (t&&t.paradasClasificadas||[]).filter(p=>p.minutos>0).map(p=>({tipo:p.clasif==='PROGRAMADA'?'PROGRAMADA':'NO_PROGRAMADA',minutos:Math.round(p.minutos),motivo:p.motivo,equipo:p.equipo}));},
       etiquetaBloque:(linea,f,b)=>{const H=global.glacialHorarios;if(!H||typeof H.resolver!=='function')return '';const r=H.resolver(linea,f,b==='NOCHE'?'NOCHE':'DÍA');
         return r&&r.origen==='REGLA'?`${r.etiqueta} ${r.horario}`:'';},

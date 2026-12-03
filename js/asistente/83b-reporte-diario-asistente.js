@@ -122,10 +122,12 @@
     const total=S.vista==='marca'&&(m.marcas||[]).length>1?'':tarjetaTotal(m,u);
     const aviso=m.sinMarca||(m.avisosMarca||[]).length?`<div class="rd-aviso" role="status"><span>⚠ ${(m.avisosMarca||[]).map(u.esc).join(' · ')}</span>${rec.estadoRegistro!=='FINALIZADO'&&!rec.__combinado?`<button type="button" class="ap-btn ap-btn-o ap-btn-s" onclick="rdAsignar('${u.esc(rec.id)}')">Asignar marca</button>`:''}</div>`
       :`<div class="rd-ok">✓ Todas las mermas, insumos y paradas tienen marca.</div>`;
+    const pf=m.paradasFuera||[];
+    const fuera=pf.length?`<details class="rd-card rd-sin" open><summary><b>PARADAS DE AVANCE / CIERRE FUERA DEL REPORTE</b><small>${pf.length} · ${f0(pf.reduce((t,p)=>t+p.minutos,0))} min · no cambian los indicadores</small></summary><div class="rd-in"><p class="ap-mut" style="margin:0 0 6px">Se anotaron en Avance / Cierre pero no quedaron en ningún producto del reporte del supervisor. Si corresponden, asígnalas en el registro (Agregar paradas).</p>${tablaParadas(pf.map(p=>Object.assign({},p,{descripcion:p.descripcion+(p.equipo?' · '+p.equipo:''),tipo:p.tipo==='PROGRAMADA'?'P':'NP'})),u)}</div></details>`:'';
     const msg=S.msg?`<div class="ap-msg ap-msg-${S.msg.tipo==='error'?'error':'ok'}" role="status"><span>${u.esc(S.msg.texto)}</span></div>`:'';
     return `<div class="rd" id="rd-prev">${msg}
       <div class="rd-cab"><div><small>ASISTENTE › HISTORIAL › REPORTES</small><b>Previsualizar · ${u.esc(m.nombre)}</b><small>${u.esc(m.fechaTexto)} · ${turnoTxt()} · ${(m.marcas||[]).length} marca${(m.marcas||[]).length===1?'':'s'} · ${u.esc(m.estado)}</small></div><span class="rd-igual">igual al Excel</span></div>
-      ${tabsL}${regs}<div class="rd-tabs">${tabs}</div>${marcas}${total}${aviso}
+      ${tabsL}${regs}<div class="rd-tabs">${tabs}</div>${marcas}${total}${aviso}${fuera}
       <div class="rd-pie"><button type="button" class="ap-btn ap-btn-excel" onclick="rdExcel()">Descargar Excel</button><button type="button" class="ap-btn" onclick="rdImagen()">Imagen WhatsApp</button>
         <button type="button" class="ap-btn ap-btn-o" onclick="rdCorregirAsistente()">✎ Mermas y saldos del Asistente</button></div>
       <div class="rd-nota">Se actualiza solo con los datos vivos. ✎ = lo que se corrige en el Asistente (mermas pendientes y saldos, con motivo). Lo demás se corrige donde nace (Nuevo registro, Agregar paradas, Paletas).</div></div>`;

@@ -96,3 +96,14 @@ Pruebas:
   «Datos», y en el Reporte General (bajo Insumos de cada línea y en la hoja «Datos»).
 - La regla es la misma en el Reporte diario por línea (62b `vigentes`) y en el Reporte General / Asistente (70 `registrosVigentes`).
   Prueba: `tests/reportes-repetidos.test.js`.
+
+## Comentarios de paradas y paradas fuera del reporte (03/12/2026)
+
+- Los comentarios del supervisor van en las **paradas** («Falla de máquina — Etiquetadora detenida»). Si la descripción quedó
+  vacía y el comentario solo está en «detalle», el reporte muestra «categoría — comentario» (antes salía vacío).
+- **Paradas de Avance / Cierre que no están en el reporte del supervisor** (no se asignaron a ningún producto): con datos reales
+  había turnos con 7 de 8 paradas fuera (p. ej. «Escasez de agua», 44 min). Ahora:
+  - Reporte diario por línea: sección propia en el Excel y en «Previsualizar», con hora, tipo, comentario, equipo y minutos, y
+    filas en «Datos por marca». **No cambian los indicadores** del reporte: para que cuenten, asígnalas en el registro (Agregar paradas).
+  - Reporte General: en la tabla de paradas con cuadro «Fuera del reporte», en la hoja «Datos» y con una observación.
+- Prueba: `tests/paradas-fuera-reporte.test.js`.
