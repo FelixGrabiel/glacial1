@@ -27,8 +27,8 @@
 
   /* ---------- tarjeta del Historial (01/12/2026: UNA sola tarjeta «Reportes del día», pedido del dueño) ----------
      1) Líneas (todas o algunas)  2) ¿Qué necesitas?
-        · «Consumo e insumos» (antes Resumen general / por línea): todas marcadas → archivo general; algunas → solo esas.
-        · «Turno por marca» (antes Reporte diario por línea, 83b-reporte-diario-asistente.js): una vista/Excel por línea marcada.
+        · «Reporte General» (03/12/2026; antes Consumo e insumos): todas marcadas → archivo general; algunas → solo esas. Con hoja «Datos».
+        · «Reporte diario por línea» (83b-reporte-diario-asistente.js): una vista/Excel/imagen por línea marcada.
      Y una guía corta «¿Qué reporte necesito?». */
   function tarjeta(){
     const u=U();if(!u||!RG())return '';
@@ -42,19 +42,19 @@
       <div class="ap-chks">${chk}</div>
       <div class="ap-rep-paso"><b>2. ¿Qué necesitas?</b></div>
       <div class="ap-2 ap-2-rep">
-        <div class="ap-rep"><h4>${u.ico('excel')} Consumo e insumos</h4><p class="ap-mut">Cuánto insumo se usó y si cuadra: consumo, saldos, mermas validadas y personal. ${todas?'Todas las líneas en un archivo (Reporte General).':'Solo las líneas marcadas.'} <i>Lo envía el Asistente una vez al día.</i></p>
+        <div class="ap-rep"><h4>${u.ico('excel')} Reporte General</h4><p class="ap-mut">Producción, paradas, <b>mermas y personal</b> (del Asistente y del reporte del supervisor), consumo y saldos de insumos, y hoja «Datos». ${todas?'Todas las líneas en un archivo.':'Solo las líneas marcadas.'} <i>Lo envía el Asistente una vez al día.</i></p>
           <div class="ap-acc"><button type="button" class="ap-btn ap-btn-o" onclick="apRepPrevia(apRepModo())">${u.ico('lista')} Previsualizar</button>
           <button type="button" class="ap-btn ap-btn-excel" onclick="apRepDescargar(apRepModo())">${u.ico('excel')} Descargar Excel</button></div></div>
-        ${RD?`<div class="ap-rep"><h4>${u.ico('lista')} Turno por marca</h4><p class="ap-mut">Cómo le fue al turno en cada línea: indicadores (OEE…), tiempos, paradas, mermas e insumos <b>separados por marca</b>. Un reporte por línea marcada. <i>Lo envía el supervisor al cerrar su turno.</i></p>
+        ${RD?`<div class="ap-rep"><h4>${u.ico('lista')} Reporte diario por línea</h4><p class="ap-mut">Cómo le fue al turno en cada línea: producción efectiva (PT), indicadores (OEE…), tiempos, paradas, mermas e insumos <b>separados por marca</b>, y hoja «Datos». Una línea o todas: un reporte por línea, con imagen para WhatsApp. <i>Lo envía el supervisor al cerrar su turno.</i></p>
           <div class="ap-acc"><button type="button" class="ap-btn ap-btn-o" onclick="rdPrevia(apRepLineas())">${u.ico('lista')} Previsualizar</button>
           <button type="button" class="ap-btn ap-btn-excel" onclick="rdExcel(apRepLineas())">${u.ico('excel')} Descargar Excel</button>
           <button type="button" class="ap-btn" onclick="rdImagen(apRepLineas())">Imagen WhatsApp</button></div></div>`:''}
       </div>
       <details class="ap-rep-guia"><summary>¿Qué reporte necesito?</summary><ul>
-        <li><b>Control de insumos</b> (cuánto se usó, saldos, mermas validadas) → <b>Consumo e insumos</b>.</li>
-        <li><b>Cómo le fue a una línea en el turno</b> (OEE, paradas, mermas por marca) → <b>Turno por marca</b>.</li>
-        <li><b>Todas las líneas del día en un solo archivo</b> → marca todas y usa <b>Consumo e insumos</b>.</li>
-        <li>Para WhatsApp de un turno → <b>Turno por marca › Imagen WhatsApp</b> (una línea).</li></ul></details>`,{icono:'excel'});
+        <li><b>Todas las líneas del día en un archivo</b>, con consumo y saldos de insumos → <b>Reporte General</b>.</li>
+        <li><b>Cómo le fue a una línea en el turno</b> (PT, OEE, paradas, mermas por marca) → <b>Reporte diario por línea</b>.</li>
+        <li>El <b>Reporte General</b> sale vacío en mermas o personal solo si nadie los registró (ni el Asistente ni el supervisor).</li>
+        <li>Para WhatsApp de un turno → <b>Reporte diario por línea › Imagen WhatsApp</b>.</li></ul></details>`,{icono:'excel'});
   }
   window.apRepModo=()=>lineasElegidas().length===N().LINEAS.length?'general':'lineas';
   window.apRepLineas=()=>lineasElegidas().slice();
@@ -220,7 +220,7 @@
       const pen=x.estadoRaw==='PENDIENTE';
       return `<tr><td data-label="Evento">${u.esc(x.evento)}</td><td data-label="Cuadro">${u.esc(x.cuadro)}</td><td data-label="Material">${u.esc(x.material)}</td><td data-label="Cantidad" class="ap-num">${u.fmt(x.cantidad)} ${u.esc(x.unidad)}</td>
         <td data-label="Causa">${u.esc(x.causa||'—')}</td><td data-label="Estado">${pen?u.pill('Pendiente','ambar','reloj'):u.pill('Validada','verde','check')}</td>
-        <td data-label="">${pen&&ed?`<button type="button" class="ap-btn ap-btn-o ap-btn-s" onclick="apRepEditarMerma('${u.esc(x.id)}')">Corregir ✎</button>`:(pen?'':'<span class="ap-mut">Validada: no se edita</span>')}</td></tr>`;}).join('');
+        <td data-label="">${pen&&ed?`<button type="button" class="ap-btn ap-btn-o ap-btn-s" onclick="apRepEditarMerma('${u.esc(x.id)}')">Corregir ✎</button>`:(pen?'':x.estadoRaw==='REGISTRO'?'<span class="ap-mut">Del supervisor: se corrige en su reporte</span>':'<span class="ap-mut">Validada: no se edita</span>')}</td></tr>`;}).join('');
     const f=PV.editMerma?l.mermas.find(x=>x.id===PV.editMerma):null;
     return u.tabla(['Evento','Cuadro','Material','#Cantidad','Causa','Estado',''],filas)+(f?formMerma(l,f):'');
   }

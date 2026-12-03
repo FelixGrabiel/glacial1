@@ -79,14 +79,14 @@
         const filas=[['h','Horas de producción',e=>e.d.horas,C.texto,'0.00'],['pp','Paradas programadas',e=>e.d.pProg,C.ambar,'0.00'],['pnp','Paradas no programadas',e=>e.d.pNoProg,C.rojo,'0.00'],
           ['hef','Horas efectivas',null,C.verde,'0.00;[Red]-0.00'],['pct','% tiempo productivo',null,C.navy,'0.0%'],['ef',`Producción efectiva (${U})`,e=>e.d.efectiva,C.texto,'#,##0']];
         filas.forEach(([k2,et,fn,colr,fm])=>{
-          unirRC(r,2,5,et,{bordeado:true,fondo:C.blanco});
+          unirRC(r,2,5,et,k2==='ef'?{bordeado:true,fondo:C.verdeClaro,neg:true}:{bordeado:true,fondo:C.blanco});
           lista.forEach((e,k)=>{const a=rc(r,col(k)[0]);let v;
             const me=refs[e.key]||{};
             if(k2==='hef')v={formula:`${me.h}-${me.pp}-${me.pnp}`,result:e.tipo==='total'?m.turno.horasEfectivas:e.d.horasEfectivas};
             else if(k2==='pct'){const hh=e.tipo==='total'?m.turno.horasProduccion:e.d.horas,he=e.tipo==='total'?m.turno.horasEfectivas:e.d.horasEfectivas;v={formula:`IFERROR(${me.hef}/${me.h},0)`,result:hh>0?he/hh:0};}
             else if(e.tipo==='total')v={formula:sumRefs(marcasE,k2),result:k2==='ef'?t.efectiva:(k2==='h'?m.turno.horasProduccion:k2==='pp'?m.turno.pProg:m.turno.pNoProg)};
             else v=fn(e);
-            valor(r,col(k)[0],col(k)[1],e,v,{fmt:fm,color:colr});R(e,k2,a);});
+            valor(r,col(k)[0],col(k)[1],e,v,k2==='ef'?{fmt:fm,color:C.verde,neg:true,fondo:C.verdeClaro}:{fmt:fm,color:colr});R(e,k2,a);});   // producción efectiva resaltada (pedido 03/12)
           r++;});
         return r;
       }
@@ -190,7 +190,7 @@
     /* 2) cifras (6 tarjetas de 2 columnas) */
     r++;
     const cifras=[['PRODUCCIÓN EFECTIVA',t.efectiva,U,C.rojo],['PRODUCCIÓN SEMANA',m.semana.totalSemana,U,C.navy],['RATIO REAL (CON PARADAS)',t.ratioReal,UR,C.navy],
-      ['RATIO SIN PARADAS',t.ratioSin,UR,C.navy],['DIFERENCIA POR PARADAS',t.diferencia,UR,C.rojo],['CUMPLIMIENTO',t.programada>0?t.efectiva/t.programada:null,'del programado',C.verde]];
+      ['RATIO SIN PARADAS',t.ratioSin,UR,C.navy],['PÉRDIDA DE RATIO POR PARADAS',t.diferencia,UR+' menos',C.rojo],['CUMPLIMIENTO',t.programada>0?t.efectiva/t.programada:null,'del programado',C.verde]];
     cifras.forEach(([et,v,u,col],i)=>{const a=COLS[i*2],b=COLS[i*2+1];
       unir(a+r,b+r,et,{neg:true,tam:8,color:C.gris,fondo:C.blanco,al:'center',bordeado:true});
       unir(a+(r+1),b+(r+1),v===null||v===undefined?'—':v,{neg:true,tam:16,color:col,fondo:C.blanco,al:'center',fmt:i===5?'0.0%':'#,##0',bordeado:true});
@@ -234,7 +234,9 @@
     filaProd('cal',m.calidadTitulo,c=>c.calidad,{fmt:'#,##0'});
     filaProd('rreal',`Ratio real — con paradas (${UR})`,(c,i)=>({formula:`IFERROR(${ref('ef',i)}/${ref('horas',i)},0)`,result:c.ratioReal||0}),{fmt:'#,##0',formula:true,neg:true});
     filaProd('rsin',`Ratio sin paradas (${UR})`,(c,i)=>({formula:`IFERROR(${ref('ef',i)}/${ref('hef',i)},0)`,result:c.ratioSin||0}),{fmt:'#,##0',formula:true,neg:true});
-    filaProd('dif','Diferencia por paradas',(c,i)=>({formula:`MAX(0,${ref('rsin',i)}-${ref('rreal',i)})`,result:c.diferencia||0}),{fmt:'#,##0',formula:true,color:C.rojo,neg:true});
+    filaProd('dif',`Pérdida de ratio por paradas (${UR})`,(c,i)=>({formula:`MAX(0,${ref('rsin',i)}-${ref('rreal',i)})`,result:c.diferencia||0}),{fmt:'#,##0',formula:true,color:C.rojo,neg:true});
+    // 03/12/2026: la «diferencia» es de RATIO (B/H), no de unidades. Lo que se dejó de producir por las paradas = ratio sin paradas × horas paradas.
+    filaProd('nhp',`No producido por paradas (${U}, aprox.)`,(c,i)=>({formula:`ROUND(${ref('rsin',i)}*(${ref('pprog',i)}+${ref('pnp',i)}),0)`,result:c.noHechaParadas||0}),{fmt:'#,##0',formula:true,color:C.rojo});
     filaProd('nc',`Producción no cumplida (${U})`,(c,i)=>({formula:`MAX(0,${ref('prog',i)}-${ref('ef',i)})`,result:c.noCumplida}),{fmt:'#,##0',formula:true,color:C.gris});
     filaProd('pal','N° de paletas',c=>c.paletas,{fmt:'#,##0.##'});
     // horas efectivas negativas en rojo
@@ -245,6 +247,7 @@
     [['Programada',`SUM(${sumaF('prog')})`,t.programada,'#,##0'],['Efectiva',`SUM(${sumaF('ef')})`,t.efectiva,'#,##0'],['Ratio real',`IFERROR(SUM(${sumaF('ef')})/SUM(${sumaF('horas')}),0)`,t.ratioReal||0,'#,##0'],['Sin paradas',`IFERROR(SUM(${sumaF('ef')})/SUM(${sumaF('hef')}),0)`,t.ratioSin||0,'#,##0']]
       .forEach(([et,f,v,fm],k)=>{const a=COLS[4+k*2],b=COLS[5+k*2];celda(a+r,et,{neg:true,tam:8,color:'BFE3F5',fondo:C.navy,al:'right'});celda(b+r,{formula:f,result:v},{neg:true,color:C.blanco,fondo:C.navy,al:'center',fmt:fm});});
     ws.getRow(r).height=22;r++;
+    unir('B'+r,'M'+r,`«Pérdida de ratio por paradas» = ratio sin paradas − ratio real (${UR} que se dejan de hacer por hora por las paradas; no son ${U} faltantes). «No producido por paradas» = ratio sin paradas × horas paradas.`,{it:true,tam:8,color:C.gris,wrap:true});ws.getRow(r).height=24;r++;
 
     /* 5–7) POR MARCA (01/12/2026): con 2 o más marcas (o algo «Sin marca»), indicadores, tiempos, mermas, insumos y paradas van
        separados por marca; el TOTAL del turno es la SUMA de las marcas (fórmulas vivas). Con una sola marca, como antes. */

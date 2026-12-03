@@ -66,6 +66,13 @@
         cuadro:codigoDe(m.cuadro)||'Sin cuadro',material:insumoDe(m.insumo).nombre,unidad:m.unidad,cantidad:num(m.cantidad),validacion:m.estado==='VALIDADA'?'Validada':'Pendiente',causa:m.causa,categoria:m.categoria,
         id:m.id,version:num(m.version),estadoRaw:m.estado,insumoCodigo:m.insumo,claveCuadro:m.cuadro,etapa:m.etapa||'',lote:m.lote||'',observaciones:m.observaciones||'',bloque:m.bloque,linea:m.linea,fecha:m.fecha}));
       mermas.filter(m=>m.cuadro==='Sin cuadro').forEach(m=>observaciones.push({nivel:'atencion',texto:`${L.nombre}: la merma ${m.evento} no corresponde a un cuadro del día.`}));
+      // 03/12/2026: también las mermas que escribió el SUPERVISOR en su reporte (Nuevo registro), por cuadro (antes salía «Sin registros»).
+      cs.forEach(c=>(c.reporte&&c.reporte.mermas||[]).forEach(mm=>{
+        const poli=/polietileno/i.test(mm.item);
+        mermas.push({evento:'M'+String(mermas.length+1).padStart(2,'0'),cuadro:c.codigoDia,material:mm.item,unidad:poli?'rollos':'und',cantidad:N.red(num(mm.unidades),4),
+          validacion:'Supervisor',causa:'Reporte del supervisor · '+N.red(num(mm.peso),3)+' kg',categoria:'REGISTRO',estadoRaw:'REGISTRO',kg:num(mm.peso),
+          id:'reg:'+c.clave+':'+mm.item,version:0,insumoCodigo:'',claveCuadro:c.clave,etapa:'',lote:'',observaciones:'',bloque:c.bloque,linea:L.codigo,fecha:f.fecha});
+      }));
       // Insumos y consumo: cada cuadro × insumo con factor (≠ 0) o con datos del Asistente.
       const insumos=[];
       cs.forEach(c=>{
@@ -92,6 +99,12 @@
         const b=N.bloqueDe(t.turno);
         (t.personal||[]).forEach(p=>{if(N.codigoLinea(p.linea)!==L.codigo)return;personal.push(filaPersonal(p,b));});
       });
+      // 03/12/2026: sin Tareo con esta línea, el personal sale del reporte del supervisor (antes «Sin registros» aunque el reporte tenía 7 personas).
+      if(!personal.length&&N.registrosVigentes){
+        const grupoDe=r=>N.bloqueDe(r.grupoTurno==='NOCHE'?'NOCHE':r.turno);
+        BLQ.forEach(b=>N.registrosVigentes((f.records||[]).filter(r=>r&&r.fecha===f.fecha&&r.linea===L.codigo&&grupoDe(r)===b)).forEach(r=>
+          (r.personal||[]).filter(p=>p&&String(p.nombre||'').trim()).forEach(p=>personal.push(Object.assign(filaPersonal({nombre:p.nombre,cargo:p.cargo||p.posicion||'',asistencia:'ASISTIÓ'},b),{fuente:'Reporte del supervisor'})))));
+      }
       const motivo=cs.some(c=>c.producido>0)?'':(typeof f.motivoSinProduccion==='function'?(f.motivoSinProduccion(L.codigo,f.fecha)||'Sin producción registrada'):'Sin producción registrada');
       if(motivo)observaciones.push({nivel:'critico',texto:`${L.nombre}: ${motivo.charAt(0).toLowerCase()+motivo.slice(1)}.`});
       const bloques=[...new Set(cs.map(c=>c.bloque))];
@@ -134,7 +147,34 @@
     const pos={};
     m.lineas.forEach(l=>{pos[l.codigo]=hojaLinea(hojas[l.codigo],l,m);});
     hojaResumen(res,m,pos,opc);
+    hojaDatos(wb,m);
     return wb;
+  }
+  /* Hoja «Datos» (03/12/2026, como el Reporte diario): una fila por fecha · turno · línea · cuadro · tipo · concepto · valor, con filtros,
+     para tablas dinámicas y comparar días, semanas o meses. */
+  const isoAFecha=t=>{const x=/^(\d{4})-(\d{2})-(\d{2})$/.exec(String(t||''));return x?new Date(Date.UTC(+x[1],+x[2]-1,+x[3])):t;};
+  function filasDatos(m){
+    const out=[],F=isoAFecha(m.fecha),T=m.turnoTexto||'Día y noche';
+    const add=(l,c,tipo,concepto,valor,unidad,fecha)=>out.push([fecha||F,c&&c.bloque?BLOQUE_TXT[c.bloque]:T,l.nombre,c?c.codigo:'',c?c.marca:'',c?c.presentacion:'',tipo,concepto,valor===null||valor===undefined?'':valor,unidad||'']);
+    m.lineas.forEach(l=>{
+      const cod=k=>l.cuadros.find(c=>c.codigo===k)||null;
+      l.cuadros.forEach(c=>{add(l,c,'Producción','Programado',c.programado,l.unidad);add(l,c,'Producción','Producido',c.producido,l.unidad);
+        if(c.programado>0)add(l,c,'Producción','Cumplimiento',Math.round(c.producido/c.programado*1000)/10,'%');});
+      l.paradas.forEach(p=>add(l,cod(p.cuadro),'Parada '+(p.tipo||'').toLowerCase(),p.motivo||'—',p.minutos,'min'));
+      l.mermas.forEach(x=>add(l,cod(x.cuadro),'Merma ('+x.validacion+')',x.material,x.cantidad,x.unidad));
+      l.insumos.forEach(x=>{const c=cod(x.cuadro);const teo=x.factorPorUnd!==null&&c?N.red(c.producido*x.factorPorUnd,4):null;
+        if(teo!==null)add(l,c,'Insumo','Teórico · '+x.insumo,teo,x.unidad);
+        if(x.saldoInicial!==null&&x.saldoFinal!==null)add(l,c,'Insumo','Real · '+x.insumo,N.red(x.saldoInicial+x.entregado-x.devuelto-x.saldoFinal,4),x.unidad);});
+      add(l,null,'Personal','Presentes',l.personal.filter(p=>p.asistencia==='Asistió').length,'personas');
+    });
+    return out;
+  }
+  function hojaDatos(wb,m){
+    const ws=wb.addWorksheet('Datos',{properties:{tabColor:{argb:'FF5E6D78'}},views:[{state:'frozen',ySplit:1}]});
+    const enc=['Fecha','Turno','Línea','Cuadro','Marca','Presentación','Tipo','Concepto','Valor','Unidad'],filas=filasDatos(m);
+    ws.addTable({name:'DatosGeneral',ref:'A1',headerRow:true,style:{theme:'TableStyleMedium2',showRowStripes:true},columns:enc.map(n=>({name:n,filterButton:true})),rows:filas.length?filas:[enc.map(()=>'')]});
+    [12,16,12,8,14,26,22,34,12,9].forEach((w,i)=>{ws.getColumn(i+1).width=w;const h=ws.getCell(1,i+1);h.font=font({size:10,bold:true,color:C.blanco});h.fill=fill(C.marino);});
+    ws.getColumn(1).numFmt='dd/mm/yyyy';ws.getColumn(9).numFmt='#,##0.##';
   }
 
   /* Utilidades de hoja */
@@ -442,7 +482,7 @@
       celda(ws,r,0,x.material);celda(ws,r,1,x.unidad,{align:'center'});
       const suma=estado=>L.map(l=>`SUMIFS(${rango(l,'G','merIni','merFin')},${rango(l,'E','merIni','merFin')},$A${r},${rango(l,'F','merIni','merFin')},$B${r},${rango(l,'H','merIni','merFin')},"${estado}")`).join('+');
       const fm=x.unidad==='kg'?FMT.kg:FMT.dec2;
-      celda(ws,r,2,{f:suma('Validada')},{fmt:fm});celda(ws,r,3,{f:suma('Pendiente')},{fmt:fm});celda(ws,r,4,{f:`C${r}+D${r}`},{fmt:fm,bold:true});alterna(ws,r,5,i);
+      celda(ws,r,2,{f:suma('Validada')},{fmt:fm});celda(ws,r,3,{f:suma('Pendiente')},{fmt:fm});celda(ws,r,4,{f:`C${r}+D${r}+${suma('Supervisor')}`},{fmt:fm,bold:true});alterna(ws,r,5,i);   // + las del reporte del supervisor
     });
     const obs=m.observaciones.length?m.observaciones:[{nivel:'info',texto:'Sin observaciones.'}];
     obs.forEach((o,i)=>{

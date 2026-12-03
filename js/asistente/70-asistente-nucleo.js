@@ -103,11 +103,21 @@
   /* ---------- cuadros del bloque (desde Programación + reporte diario + Paletas) ---------- */
   /* entrada: {fecha, bloque, programaciones, records, produccionAlCorte(linea,fecha,turnos,marca,presentacion) → {valor,encontrada},
      unidadesPorPaleta(linea,marca,presentacion), lineas} */
+  /* Reportes que cuentan en un turno (03/12/2026): por línea, los FINALIZADOS (o reabiertos) si hay; si no, el más reciente.
+     Un turno puede tener 2 reportes finalizados (PET2 01/12: Scala y Fontlife) y copias «en registro» que no deben sumar. */
+  const esFinal=r=>['FINALIZADO','REABIERTO'].includes(String(r&&r.estadoRegistro||''));
+  function registrosVigentes(recs){
+    const por=new Map();
+    (recs||[]).forEach(r=>{if(!r||r.eliminado||r.eliminadoEn)return;const k=String(r.linea||'');if(!por.has(k))por.set(k,[]);por.get(k).push(r);});
+    const out=[];
+    por.forEach(l=>{const f=l.filter(esFinal);if(f.length)f.forEach(x=>out.push(x));else out.push(l.slice().sort((a,b)=>num(b.actualizadoEn||b.creadoEn)-num(a.actualizadoEn||a.creadoEn))[0]);});
+    return out;
+  }
   function cuadrosDelBloque(e){
     const b=bloqueDe(e.bloque),turnos=turnosDeBloque(b);
     const lineas=(e.lineas&&e.lineas.length?e.lineas:LINEAS.map(l=>l.codigo));
     const grupo=b==='NOCHE'?'NOCHE':'DIA_INTERMEDIO';
-    const recs=(e.records||[]).filter(r=>r&&r.fecha===e.fecha&&(r.grupoTurno?r.grupoTurno===grupo:turnos.includes(String(r.turno||'').toUpperCase().replace('DIA','DÍA'))));
+    const recs=registrosVigentes((e.records||[]).filter(r=>r&&r.fecha===e.fecha&&(r.grupoTurno?r.grupoTurno===grupo:turnos.includes(String(r.turno||'').toUpperCase().replace('DIA','DÍA')))));
     const mapa=new Map();
     const agregar=(linea,marca,presentacion)=>{
       const k=claveCuadro(e.fecha,b,linea,marca,presentacion);
@@ -136,7 +146,13 @@
         const c=mapa.get(claveCuadro(e.fecha,b,r.linea,q.marca,q.presentacion));
         if(!c&&!(prod>0))return;
         const x=c||agregar(r.linea,q.marca,q.presentacion);
-        x.reporte={recordId:r.id,indice:i,lote:q.lote||'',horaInicio:q.horaInicio||'',horaFin:q.horaFin||'',efectiva:prod,
+        const mermasQ=(q.mermas||[]).filter(m=>m&&(num(m.peso)>0||num(m.unidades)>0)).map(m=>({item:String(m.item||''),peso:num(m.peso),unidades:num(m.unidades)}));
+        // el mismo producto en dos reportes del turno: se suman (antes el segundo pisaba al primero)
+        if(x.reporte&&x.reporte.recordId!==r.id){const a=x.reporte;a.efectiva+=prod;a.finalizado=a.finalizado&&(String(r.estadoRegistro||'')==='FINALIZADO'||q.estadoCuadro==='FINALIZADO');
+          a.paradasProgramadas=a.paradasProgramadas.concat((q.paradasProgramadas||[]).map(p=>({descripcion:p.descripcion||'',minutos:num(p.tiempoMin),equipo:p.equipo||''})));
+          a.paradasNoProgramadas=a.paradasNoProgramadas.concat((q.paradasNoProgramadas||[]).map(p=>({descripcion:p.descripcion||'',minutos:num(p.tiempoMin),equipo:p.equipo||'',causa:p.causa||''})));
+          a.mermas=(a.mermas||[]).concat(mermasQ);a.horaFin=q.horaFin||a.horaFin;return;}
+        x.reporte={recordId:r.id,mermas:mermasQ,indice:i,lote:q.lote||'',horaInicio:q.horaInicio||'',horaFin:q.horaFin||'',efectiva:prod,
           finalizado:String(r.estadoRegistro||'')==='FINALIZADO'||q.estadoCuadro==='FINALIZADO',
           paradasProgramadas:(q.paradasProgramadas||[]).map(p=>({descripcion:p.descripcion||'',minutos:num(p.tiempoMin),equipo:p.equipo||''})),
           paradasNoProgramadas:(q.paradasNoProgramadas||[]).map(p=>({descripcion:p.descripcion||'',minutos:num(p.tiempoMin),equipo:p.equipo||'',causa:p.causa||''})),
@@ -563,7 +579,7 @@
   }
 
   global.glacialAsistenteNucleo={
-    LINEAS,lineaInfo,codigoLinea,red,norm,bloqueDe,turnosDeBloque,claveCuadro,
+    LINEAS,lineaInfo,codigoLinea,red,norm,bloqueDe,turnosDeBloque,claveCuadro,registrosVigentes,
     TIPOS_INSUMO,UNIDADES,validarInsumo,validarFactor,vigenteEn,factorVigente,teorico,idFactor,
     cuadrosDelBloque,cuadroAbierto,TIPOS_MOV,saldoInsumo,requerimientos,resumenInsumos,
     conciliar,movimientosCuadro,CAUSAS_MERMA,ETAPAS_MERMA,listaOk,validarListaMerma,validarMerma,consumoCatalogo,mermaValidada,mermaRegistro,MERMA_REGISTRO,resumenMermas,

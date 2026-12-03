@@ -52,7 +52,8 @@ let ExcelJS=null;try{ExcelJS=require('exceljs');}catch(_){ExcelJS=null;}
 if(!ExcelJS){console.log('• ExcelJS no está instalado aquí: se omite la comprobación del libro (ver docs/asistente/asistente-produccion.md).');}
 else{
   const wb=G.escribir(ExcelJS,m,{});
-  ok(wb.worksheets.map(w=>w.name).join('|')==='Resumen general|PET1|PET2|B7L|CAJAS 20L|B20L','prueba 16: 6 hojas, en orden y con los nombres correctos');
+  ok(wb.worksheets.map(w=>w.name).join('|')==='Resumen general|PET1|PET2|B7L|CAJAS 20L|B20L|Datos','prueba 16: 6 hojas, en orden y con los nombres correctos, más «Datos» (03/12/2026)');
+  {const wd=wb.getWorksheet('Datos');const tx=[];wd.eachRow(r=>tx.push(r.values.join('|')));ok(wd.rowCount>10&&tx.some(t=>/Producción\|Producido/.test(t))&&tx.some(t=>/Personal\|Presentes/.test(t)),'hoja «Datos»: una fila por línea · cuadro · tipo · concepto (producción, paradas, mermas, insumos, personal)');}
   const formulas=[];wb.worksheets.forEach(w=>w.eachRow(r=>r.eachCell(c=>{if(c.value&&c.value.formula)formulas.push(w.name+'!'+c.address+' '+c.value.formula);})));
   ok(formulas.length>150&&!formulas.some(f=>/#REF|XLOOKUP|FILTER\(|UNIQUE\(|LET\(|LAMBDA/.test(f)),'fórmulas vivas, sin #REF ni funciones posteriores a Excel 2010 ('+formulas.length+')');
   ok(formulas.some(f=>/^Resumen general!C14 PET1!G\d+$/.test(f))&&formulas.some(f=>/SUMIFS\(.*'CAJAS 20L'!/.test(f)),'el Resumen toma los totales de las hojas de línea (se recalcula al corregir un dato)');
@@ -76,5 +77,21 @@ else{
   ok(G.nombreArchivo(F,null,'DIA')==='GLACIAL_Reporte_General_'+F+'_Dia.xlsx'&&G.nombreArchivo(F,['PET2'],'NOCHE')==='GLACIAL_Resumen_PET2_'+F+'_Noche.xlsx','el nombre del archivo lleva el turno');
   const pan=leer('js/asistente/83-asistente-reportes-pantalla.js');
   ok(/exportar\(u\.AP\.fecha,\{lineas,bloque:u\.AP\.bloque\}\)/.test(pan)&&(pan.match(/bloque:PV\.bloque/g)||[]).length>=4,'la pantalla pasa el turno elegido a «Previsualizar» y «Descargar Excel»');
+}
+/* 03/12/2026: mermas y personal del REPORTE DEL SUPERVISOR (antes «Sin registros») y solo los reportes finalizados del turno */
+{
+  const cuM=(m,p,ef,mer)=>Object.assign(cu(m,p,'L9','07:00','15:00',ef,[],[]),{mermas:mer});
+  const recP2=(id,est,cs,pers)=>({id,linea:'PET2',fecha:F,grupoTurno:'DIA_INTERMEDIO',estadoRegistro:est,registradoPor:'Sup',cuadros:cs,personal:pers});
+  const progs2=progs.concat([P('p2a','PET2','DÍA','Scala','1 L',12000,720),P('p2b','PET2','DÍA','Fontlife','1 L',5000,720)]);
+  const recs2=records.concat([recP2('a','FINALIZADO',[cuM('Scala','1 L',12348,[{item:'Botellas',peso:2.3,unidades:106},{item:'Tapa Plana',peso:0.8,unidades:334},{item:'Etiqueta',peso:0,unidades:0}])],[{nombre:'Ana Uno',cargo:'Operario'},{nombre:'Luis Dos',cargo:'Operario'}]),
+    recP2('b','FINALIZADO',[cuM('Fontlife','1 L',4416,[{item:'Botellas',peso:1,unidades:40}])],[{nombre:'Ana Uno',cargo:'Operario'}]),
+    recP2('c','EN_REGISTRO',[cuM('Scala','1 L',99999,[{item:'Botellas',peso:9,unidades:999}])],[{nombre:'Copia',cargo:'x'}])]);
+  const m2=G.modelo({fecha:F,bloque:'DIA',programaciones:progs2,records:recs2,produccionAlCorte:()=>({encontrada:false}),mermas:[],conciliaciones:[],movimientos:[],factores,insumos,tareos:[]});
+  const p2=m2.lineas.find(x=>x.codigo==='PET2');
+  ok(p2.cuadros.reduce((a,c)=>a+c.producido,0)===16764,'PET2: Scala 12,348 + Fontlife 4,416 de 2 reportes finalizados (la copia «en registro» no cuenta)');
+  const reg=p2.mermas.filter(x=>x.validacion==='Supervisor');
+  ok(reg.length===3&&reg.some(x=>x.material==='Tapa Plana'&&x.cantidad===334&&/0\.8 kg/.test(x.causa))&&!reg.some(x=>x.cantidad===999),'mermas del reporte del supervisor por cuadro (und y kg), sin las de la copia y sin las vacías');
+  ok(p2.personal.length===2&&p2.personal.every(x=>x.asistencia==='Asistió'),'sin Tareo de la línea: el personal sale del reporte del supervisor (sin repetir)');
+  ok(!m2.observaciones.some(o=>/no corresponde a un cuadro/.test(o.texto)),'las mermas del supervisor quedan en su cuadro');
 }
 console.log(fallas?fallas+' fallas':'todo correcto');process.exit(fallas?1:0);

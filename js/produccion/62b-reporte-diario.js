@@ -69,7 +69,31 @@
   }
   const nivel=(v,meta)=>v===null||!Number.isFinite(v)?'gris':v>=meta.verde?'verde':v>=meta.ambar?'ambar':'rojo';
 
-  const cuadrosDe=rec=>typeof raiz.normalizarCuadros==='function'?raiz.normalizarCuadros(rec):(Array.isArray(rec&&rec.cuadros)?rec.cuadros:[]);
+  // rec.__combinado: varios reportes del mismo turno juntos (combinarReportes): sus cuadros ya vienen normalizados y pueden ser más de 4.
+  const cuadrosDe=rec=>rec&&rec.__combinado?rec.cuadros:typeof raiz.normalizarCuadros==='function'?raiz.normalizarCuadros(rec):(Array.isArray(rec&&rec.cuadros)?rec.cuadros:[]);
+  /* Reportes que cuentan en un turno (03/12/2026): los FINALIZADOS (o reabiertos) si hay; si no, el más reciente. Las copias «en registro»
+     de un turno ya finalizado no se suman (antes inflaban la semana). */
+  const esFinal=r=>['FINALIZADO','REABIERTO'].includes(String(r&&r.estadoRegistro||''));
+  function vigentes(lista){
+    const l=(lista||[]).filter(r=>r&&!r.eliminado&&!r.eliminadoEn);
+    const f=l.filter(esFinal);
+    return f.length?f:l.length?[l.slice().sort((a,b)=>num(b.actualizadoEn||b.creadoEn)-num(a.actualizadoEn||a.creadoEn))[0]]:[];
+  }
+  /** Junta los reportes de una línea, fecha y turno en uno solo (PET2 01/12: Scala en un reporte y Fontlife en otro). */
+  function combinarReportes(lista){
+    const rs=vigentes(lista);
+    if(rs.length<=1)return rs[0]||null;
+    const norm=r=>{const c=JSON.parse(JSON.stringify(r));return typeof raiz.normalizarCuadros==='function'?raiz.normalizarCuadros(c):(c.cuadros||[]);};
+    const activoC=c=>!!c&&(num(c.horasTurno)>0||num(c.produccion&&c.produccion.efectiva)>0||num(c.produccion&&c.produccion.programada)>0);
+    const cuadros=[];rs.forEach(r=>norm(r).filter(activoC).forEach(c=>cuadros.push(c)));
+    const vistos=new Set(),personal=[];
+    rs.forEach(r=>(r.personal||[]).forEach(p=>{const k=String(p&&p.nombre||'').trim().toUpperCase();if(!k||vistos.has(k))return;vistos.add(k);personal.push(p);}));
+    const base=rs[0],uniq=a=>[...new Set(a.filter(Boolean))];
+    return Object.assign({},base,{id:'comb:'+rs.map(r=>r.id).join('+'),__combinado:true,__ids:rs.map(r=>r.id),cuadros,personal,
+      estadoRegistro:rs.every(esFinal)?'FINALIZADO':'EN_REGISTRO',registradoPor:uniq(rs.map(r=>r.registradoPor)).join(', '),
+      observaciones:uniq(rs.map(r=>String(r.observaciones||'').trim())).join('\n'),
+      stretchFilm:{rollos2kg:rs.reduce((a,r)=>a+num(r.stretchFilm&&r.stretchFilm.rollos2kg),0),rollos17kg:rs.reduce((a,r)=>a+num(r.stretchFilm&&r.stretchFilm.rollos17kg),0)}});
+  }
   const activo=c=>!!c&&(num(c.horasTurno)>0||num(c.produccion&&c.produccion.efectiva)>0||num(c.produccion&&c.produccion.programada)>0);
   const personasDe=rec=>(Array.isArray(rec&&rec.personal)?rec.personal:[]).filter(p=>String(p&&p.nombre||'').trim()).length;
   const secDe=(linea,c)=>LINEAS_SEC[linea]?num(c&&c.produccion&&c.produccion.sopladas):0;
@@ -79,8 +103,9 @@
     const linea=rec.linea,fechas=semanaDe(rec.fecha);
     const vacio=()=>({DÍA:Array(7).fill(null),NOCHE:Array(7).fill(null)});
     const prod=vacio(),sec=vacio(),pers=vacio();
-    (todos||[]).forEach(r=>{
-      if(!r||r.linea!==linea)return;
+    const grupos=new Map();
+    (todos||[]).forEach(r=>{if(!r||r.linea!==linea||fechas.indexOf(r.fecha)<0)return;const k=r.fecha+'|'+bloqueDe(r);if(!grupos.has(k))grupos.set(k,[]);grupos.get(k).push(r);});
+    [...grupos.values()].reduce((a,l)=>a.concat(vigentes(l)),[]).forEach(r=>{
       const i=fechas.indexOf(r.fecha);if(i<0)return;
       const b=bloqueDe(r),cs=cuadrosDe(r);
       const ef=cs.reduce((a,c)=>a+num(c&&c.produccion&&c.produccion.efectiva),0);
@@ -130,6 +155,7 @@
         inicio:c.horaInicio||'—',fin:c.horaFin||'—',horas,pProg:num(dc.pProg),pNoProg:num(dc.pNoProg),horasEfectivas:ef,
         programada:prog,efectiva:efe,secundaria:LINEAS_SEC[linea]?secDe(linea,c):null,calidad:num(c.produccion&&c.produccion.calidad),
         ratioReal:real,ratioSin:sin,diferencia:sin!==null&&real!==null?Math.max(0,sin-real):null,noCumplida:Math.max(0,prog-efe),
+        noHechaParadas:sin!==null?Math.round(sin*(num(dc.pProg)+num(dc.pNoProg))):null,   // ratio sin paradas × horas paradas: lo que se dejó de producir
         paletas:num(c.produccion&&c.produccion.paletas)});
     });
     const horasProd=columnas.reduce((a,c)=>a+c.horas,0),hEf=num(d.horasEfectivas),efectiva=num(d.efectiva),programada=num(d.programada);
@@ -365,7 +391,7 @@
       f(`Producción programada (${U})`,c=>fmt(c.programada)),f(`Producción efectiva (${U})`,c=>fmt(c.efectiva),{fondo:C.verdeClaro,peso:'800'})];
     if(m.secundaria)filas.push(f(`${m.secundaria}`,c=>fmt(c.secundaria)));
     filas.push(f(m.calidadTitulo,c=>fmt(c.calidad)),f(`Ratio real — con paradas (${UR})`,c=>fmt(c.ratioReal)),f(`Ratio sin paradas (${UR})`,c=>fmt(c.ratioSin)),
-      f('Diferencia por paradas',c=>c.diferencia===null?'—':`${fmt(c.diferencia)} ${UR}${c.ratioSin>0?` (${Math.round(c.diferencia/c.ratioSin*100)}%)`:''}`,{color:C.rojo,peso:'800'}),
+      f('Pérdida de ratio por paradas',c=>c.diferencia===null?'—':`${fmt(c.diferencia)} ${UR}${c.ratioSin>0?` (${Math.round(c.diferencia/c.ratioSin*100)}%)`:''}`,{color:C.rojo,peso:'800'}),
       f(`Producción no cumplida (${U})`,c=>fmt(c.noCumplida),{color:C.gris}),f('N° de paletas',c=>fmt(c.paletas,c.paletas%1?2:0)),
       {celdas:[{t:'TOTAL DEL TURNO',fondo:C.navy,color:C.blanco,peso:'800'}].concat(cols.map((_,i)=>i===0?{t:`Efectiva ${fmt(t.efectiva)} de ${fmt(t.programada)} ${U}`,fondo:C.navy,color:C.blanco,peso:'800'}:{t:'',fondo:C.navy}))});
     y=tabla(x,PAD,y,pc,filas.map(r=>Object.assign({alto:28},r)));
@@ -549,7 +575,7 @@
     };
   }
 
-  const API={nombreArchivo,agruparMermasPorCuadro,agruparInsumosPorCuadro,disposicionMarcas,COLORES_MARCA,modelo,dibujar,partes,exportar,exportarExcel,vistaExcel,compartir,resumenTexto,editarRequerido,personalRequerido,puedeConfigurar,semanaDe,semanaISO,alto,REQUERIDO_INICIAL};
+  const API={vigentes,combinarReportes,nombreArchivo,agruparMermasPorCuadro,agruparInsumosPorCuadro,disposicionMarcas,COLORES_MARCA,modelo,dibujar,partes,exportar,exportarExcel,vistaExcel,compartir,resumenTexto,editarRequerido,personalRequerido,puedeConfigurar,semanaDe,semanaISO,alto,REQUERIDO_INICIAL};
   if(typeof module!=='undefined'&&module.exports)module.exports=API;
   raiz.glacialReporteDiario=API;
 })(typeof window!=='undefined'?window:globalThis);
