@@ -966,7 +966,7 @@ function avOrdenarHoras(horas){
 const avNormTxt=t=>String(t||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/\s+/g,' ').trim();
 function avInicioCorregido(linea,marca,presentacion,soloCorregida){
   const m=avNormTxt(marca),pr=avNormTxt(presentacion);
-  const ms=avProgramaciones().filter(x=>(!soloCorregida||x.estadoOperacion?.inicioCorregido)&&x.linea===linea&&avNormTxt(x.marca)===m&&avNormTxt(x.presentacion)===pr&&avNum(x.estadoOperacion?.inicio)>0&&avMsEnTurno(Number(x.estadoOperacion.inicio))).map(x=>Number(x.estadoOperacion.inicio));
+  const ms=avProgramaciones().filter(x=>(!soloCorregida||x.estadoOperacion?.inicioCorregido||x.estadoOperacion?.inicioPorCambio)&&x.linea===linea&&avNormTxt(x.marca)===m&&avNormTxt(x.presentacion)===pr&&avNum(x.estadoOperacion?.inicio)>0&&avMsEnTurno(Number(x.estadoOperacion.inicio))).map(x=>Number(x.estadoOperacion.inicio));
   return ms.length?avHoraDesdeMs(Math.min(...ms)):'';
 }
 function avInicioLinea(linea){
@@ -1419,6 +1419,24 @@ function avCalcularBloquesPresentacion(l){
     });
   });
 
+  /* 04/12/2026: «Terminar y cambiar de presentación» (Producción Actual) fija la hora real de fin del formato cuando ninguna de sus
+     presentaciones sigue en curso (p. ej. Regular termina 10:00 y Scala Gas empieza 10:20): manda sobre la hora fin del cuadro. */
+  mapa.forEach(b=>{
+    const progs=avProgramaciones().filter(x=>x.linea===l.linea&&b.productos.some(p=>avNormTxt(p.marca)===avNormTxt(x.marca)&&avNormTxt(p.presentacion)===avNormTxt(x.presentacion)));
+    if(progs.some(x=>['EN_PRODUCCION','PAUSA','DETENIDA','LISTA'].includes(x.estadoOperacion?.estado)))return;
+    const fines=progs.filter(x=>x.estadoOperacion?.estado==='FINALIZADA'&&x.estadoOperacion?.terminadaPorCambio&&avMsEnTurno(Number(x.estadoOperacion.finalizadaEn))).map(x=>Number(x.estadoOperacion.finalizadaEn));
+    if(fines.length){
+      b.fin=avHoraDesdeMs(Math.max(...fines));
+      // Terminada con hora real: su inicio de «Iniciar» queda confirmado aunque el cuadro no traiga hora.
+      const inis=progs.filter(x=>x.estadoOperacion?.terminadaPorCambio&&avNum(x.estadoOperacion?.inicio)>0&&avMsEnTurno(Number(x.estadoOperacion.inicio))).map(x=>Number(x.estadoOperacion.inicio));
+      if(!b.inicio&&inis.length)b.inicio=avHoraDesdeMs(Math.min(...inis));
+    }
+  });
+  // La hora indicada al cambiar de presentación (o corregida) manda aunque la presentación aún no tenga cuadro en el registro.
+  mapa.forEach(b=>{
+    const ini=avOrdenarHoras(b.productos.map(p=>avInicioCorregido(l.linea,p.marca,p.presentacion,true)).filter(Boolean))[0];
+    if(ini)b.inicio=ini;
+  });
   const lista=[...mapa.values()].sort((a,b)=>(a.inicio?msHora(a.inicio):Infinity)-(b.inicio?msHora(b.inicio):Infinity));
   lista.forEach(b=>{b.observaciones=[...new Set(b.observaciones)];b.paradas=avDepurarParadasBloque(b.paradas);});
   // Observaciones de la LÍNEA escritas en Avance y cierre: una vez, en el primer formato (congeladas en el snapshot).

@@ -129,6 +129,18 @@ l=sb.avLineaSnapshot('B7L','12:52','AVANCE',ms(12,52));
 ok(l.bloques.length===2&&l.bloques.every(b=>b.sinTiempo===true&&b.ratio===null),'formatos sin hora propia: «Sin tiempo asignado», no se repite el tiempo total');
 ok(sb.avRatioBloqueTexto(l.bloques[0],'B/H')==='Sin tiempo asignado','y así se muestra en texto, imagen y pantalla');
 
+/* 7c) «Terminar y cambiar de presentación» (04/12/2026, PET2): la primera termina 10:00 y la siguiente empieza 10:20 (aunque se
+   hubiera iniciado a las 07:00 junto con la otra y los cuadros no traigan hora): cada formato en su horario. */
+sb=entorno({programaciones:[prog('B7L',ms(7),{estadoOperacion:{estado:'FINALIZADA',inicio:ms(7),finalizadaEn:ms(10),terminadaPorCambio:true,paradas:[]}}),
+    prog('B7L',ms(10,20),{presentacion:'10 L',estadoOperacion:{estado:'EN_PRODUCCION',inicio:ms(10,20),inicioPorCambio:true,paradas:[]}})],
+  paletas:[pal('B7L','COMPLETA',2000,'09:00',null,1),pal('B7L','COMPLETA',1000,'12:30',null,2,{presentacion:'10 L'})],
+  records:[{id:'r',linea:'B7L',fecha:FECHA,turno:'DÍA',grupoTurno:'DIA_INTERMEDIO',cuadros:[cuSin('7 L'),cuSin('10 L')]}]});
+sb.setOperativas([]);
+l=sb.avLineaSnapshot('B7L','12:52','AVANCE',ms(12,52));
+{const [c1,c2]=l.bloques;
+ok(c1&&c2&&c1.inicio==='07:00'&&c1.fin==='10:00'&&c2.inicio==='10:20'&&!c1.sinTiempo&&!c2.sinTiempo,'cambio de presentación: la primera 07:00–10:00 y la siguiente desde 10:20 (no «Sin tiempo asignado»): '+JSON.stringify(l.bloques.map(b=>[b.inicio,b.fin,b.sinTiempo])));
+ok(c1.minutosTranscurridos===180&&c2.minutosTranscurridos===152,'cada una se calcula en su horario (180 y 152 min); los 20 min del cambio no se cargan a ninguna: '+c1.minutosTranscurridos+' / '+c2.minutosTranscurridos);}
+
 /* 8) botones del semáforo sin efecto */
 sb=entorno({programaciones:[prog('B7L',ms(7),{estadoOperacion:{estado:'DETENIDA',inicio:ms(7),paradas:[{id:'b',tipo:'DETENCION',motivo:'x',clasificacion:'NO_PROGRAMADA',inicio:ms(9),fin:ms(11),origen:'BOTON'}]}})],paletas:[pal('B7L','COMPLETA',3000,'12:00',null,1)]});
 sb.setOperativas([]);
