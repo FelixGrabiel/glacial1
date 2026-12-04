@@ -29,7 +29,7 @@ function entorno(records){
     function grupoTurnoReporte(t){return ['DÍA','INTERMEDIO'].includes(t)?'DIA_INTERMEDIO':'NOCHE';}
     function blankRecord(l){return {id:null,linea:l,fecha:'2026-11-05',turno:'DÍA',estadoRegistro:'EN_REGISTRO',observaciones:'',cuadros:[{numero:1,marca:'',produccion:{efectiva:0},paradasNoProgramadas:[]},{numero:2,marca:'',produccion:{efectiva:0},paradasNoProgramadas:[]}],auditoria:[]};}
   `,sb);
-  vm.runInContext(bloque+['usuarioPuedeReabrirReporte','reporteEstaBloqueado','copiaReporteParaFirestore','asegurarIdReporte','puedeEscribirRegistro','reporteHermanoAbierto','guardarAvanceReporte','sincronizarDraftReporteRemoto'].map(n=>extraer(s06,n)).join(''),sb);
+  vm.runInContext(bloque+'var _reporteNuevoTocado=false;\n'+['marcarReporteTocadoPorUsuario','reporteExisteEnServidor','reporteNuevoSinTocar','reporteFinalizadoDelTurno','programarGuardadoAutomaticoReporte','usuarioPuedeReabrirReporte','reporteEstaBloqueado','copiaReporteParaFirestore','asegurarIdReporte','puedeEscribirRegistro','reporteHermanoAbierto','guardarAvanceReporte','sincronizarDraftReporteRemoto'].map(n=>extraer(s06,n)).join(''),sb);
   return sb;
 }
 const rep=x=>Object.assign({id:'r1',linea:'PET1',fecha:'2026-11-05',turno:'DÍA',grupoTurno:'DIA_INTERMEDIO',estadoRegistro:'EN_REGISTRO',observaciones:'',versionReporte:3,actualizadoEn:100,
@@ -64,6 +64,29 @@ const J=v=>JSON.parse(JSON.stringify(v));
     const g=sb.__records[0];
     ok(r===true&&g.observaciones==='Faltó personal'&&g.cuadros[0].produccion.efectiva===1500,'al guardar se mezcla: no se borra la observación del otro supervisor (antes ganaba el último)');
     ok(g.versionReporte===5&&vm.runInContext('indicador',sb)==='guardado','sube la versión del reporte y recién entonces dice «Guardado»');
+  }
+  /* ---------- 04/12/2026: abrir «Nuevo registro» no crea un reporte hasta que la persona toca algo ---------- */
+  {
+    const fin=rep({id:'rF',estadoRegistro:'FINALIZADO',finalizadoPor:'Bea'});
+    const sb=entorno([fin]);
+    sb.draft=vm.runInContext('blankRecord("PET1")',sb);sb.draft.cuadros[0].marca='Scala';sb.draft.cuadros[0].produccion.efectiva=1770;   // lo llenó el autollenado
+    ok(sb.reporteNuevoSinTocar()===true,'un reporte nuevo que solo llenó el sistema cuenta como «sin tocar»');
+    sb.programarGuardadoAutomaticoReporte();
+    ok(sb.__guardados===0&&sb.__records.length===1&&vm.runInContext('indicador',sb)==='sinCrear','el autoguardado no lo crea: no aparece otro reporte EN REGISTRO junto al FINALIZADO');
+    ok(sb.reporteFinalizadoDelTurno(sb.draft)&&sb.reporteFinalizadoDelTurno(sb.draft).id==='rF','se reconoce el reporte FINALIZADO del mismo turno (para avisar)');
+    sb.marcarReporteTocadoPorUsuario();
+    ok(sb.reporteNuevoSinTocar()===false,'en cuanto la persona escribe o elige algo, ya se puede crear');
+    const r=await sb.guardarAvanceReporte({silencioso:true});
+    ok(r===true&&sb.__records.length===2,'y se guarda como otro reporte del turno (p. ej. otra marca)');
+  }
+  {
+    const sb=entorno([]);sb.draft=vm.runInContext('blankRecord("PET1")',sb);
+    const r=await sb.guardarAvanceReporte({silencioso:true});
+    ok(r===true&&sb.__records.length===1,'«Guardar avance» (a propósito) sí crea el reporte aunque no se haya escrito nada');
+  }
+  {
+    const sb=entorno([rep()]);sb.draft=rep();vm.runInContext('fijarBaseReporte(draft)',sb);
+    ok(sb.reporteNuevoSinTocar()===false,'un reporte que ya existe se sigue guardando solo, como siempre');
   }
   /* ---------- eliminado desde el Historial: no resucita ---------- */
   {

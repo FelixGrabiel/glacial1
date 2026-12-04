@@ -2119,7 +2119,8 @@ function actualizarTodosCuadros(){
 }
 
 
-function blankRecord(lineKey){
+function blankRecord(lineKey,{reiniciarTocado=true}={}){
+  if(reiniciarTocado) _reporteNuevoTocado=false;
 
   // FECHA-OPERATIVA: el reporte nuevo nace con la fecha OPERATIVA y el turno en curso (hora de Lima). Antes usaba la fecha de calendario
   // y turno DÍA fijo: a la 01:31 el formulario nacía con 16/10 DÍA cuando el turno en curso era la NOCHE del 15/10 (día juliano y semana +1).
@@ -3010,7 +3011,8 @@ function textoGuardadoRegistro(){
   const seg=Math.max(0,Math.round((Date.now()-e.en)/1000));
   const hace=seg<10?'recién':seg<60?'hace '+seg+' s':'hace '+Math.round(seg/60)+' min';
   const t={pendiente:['● Cambios sin guardar','se guardan solos en unos segundos'],guardando:['● Guardando…',''],
-    error:['⚠ No se pudo guardar','se reintenta solo; no cierres la página'],guardado:['✓ Guardado',hace+' · se guarda solo']}[e.estado]||['✓ Guardado',hace];
+    error:['⚠ No se pudo guardar','se reintenta solo; no cierres la página'],guardado:['✓ Guardado',hace+' · se guarda solo'],
+    sinCrear:['○ Aún no está en el Historial','se crea cuando escribas o elijas algo']}[e.estado]||['✓ Guardado',hace];
   return {clase:e.estado,titulo:t[0],detalle:t[1]};
 }
 function pintarEstadoBarraRegistro(){
@@ -3508,6 +3510,31 @@ function puedeEscribirRegistro(){
   return true;
 }
 
+/* 04/12/2026 · Abrir «Nuevo registro» ya no crea un reporte en el Historial. Antes el autollenado (marca de Programación, programada,
+   paletas, paradas de Avance) se guardaba solo al abrir el formulario: cada vez que alguien entraba, aunque no escribiera nada, quedaba
+   un reporte EN REGISTRO; y si el del turno ya estaba FINALIZADO, aparecían uno finalizado y otro en registro del mismo turno.
+   Ahora un reporte que todavía no existe en el servidor se crea recién cuando la persona escribe, elige o pulsa algo en el formulario
+   (o pulsa «Guardar avance» / «Finalizar»). Un reporte que ya existe se sigue guardando solo como siempre. */
+var _reporteNuevoTocado=false;   // var: blankRecord puede llamarse antes de esta línea
+function marcarReporteTocadoPorUsuario(){ _reporteNuevoTocado=true; }
+function reporteExisteEnServidor(r=draft){
+  if(!r || !r.id) return false;
+  if(baseReporteDe(r.id)) return true;
+  return loadRecords().some(x=>x && x.id===r.id);
+}
+/* Nuevo y sin tocar: el autoguardado no lo crea todavía. */
+function reporteNuevoSinTocar(){
+  return !!draft && !_reporteNuevoTocado && !reporteExisteEnServidor(draft);
+}
+/* El reporte FINALIZADO del mismo turno (línea, fecha y grupo de turno), si lo hay: para avisar antes de crear otro. */
+function reporteFinalizadoDelTurno(r=draft){
+  if(!r || !r.linea || !r.fecha) return null;
+  const grupo=grupoTurnoReporte(r.turno);
+  return loadRecords()
+    .filter(x=>x && x.id!==r.id && x.linea===r.linea && x.fecha===r.fecha && (x.grupoTurno||grupoTurnoReporte(x.turno))===grupo && x.estadoRegistro==='FINALIZADO')
+    .sort((a,b)=>num(b.actualizadoEn||0)-num(a.actualizadoEn||0))[0] || null;
+}
+
 /* Otro reporte ABIERTO de la misma línea, fecha y grupo de turno creado por otra persona casi al mismo tiempo (los dos abrieron el
    formulario vacío y cada uno generó su id): este equipo se une a ese en vez de crear un duplicado. */
 function reporteHermanoAbierto(r){
@@ -3519,6 +3546,8 @@ function reporteHermanoAbierto(r){
 }
 
 async function guardarAvanceReporte({silencioso=false}={}){
+  // Guardar a propósito («Guardar avance», finalizar una producción o el reporte) cuenta como tocarlo.
+  marcarReporteTocadoPorUsuario();
   // null = no se intentó (otro guardado en curso, reporte bloqueado o sin permiso de escribir); false = se intentó y no quedó; true = guardado.
   if(!draft || reporteEstaBloqueado()) return null;
   if(!puedeEscribirRegistro()) return null;
@@ -3555,7 +3584,7 @@ async function guardarAvanceReporte({silencioso=false}={}){
   if(!remoto && !base){
     const hermano=reporteHermanoAbierto(draft);
     if(hermano){
-      const vacio=JSON.parse(JSON.stringify(blankRecord(draft.linea)));
+      const vacio=JSON.parse(JSON.stringify(blankRecord(draft.linea,{reiniciarTocado:false})));
       vacio.id=hermano.id;
       const propio=JSON.parse(JSON.stringify(draft));propio.id=hermano.id;
       draft=mezclarVersionesReporte(vacio, propio, hermano);
@@ -3611,6 +3640,7 @@ async function guardarAvanceReporte({silencioso=false}={}){
 
 function programarGuardadoAutomaticoReporte(){
   if(!draft || reporteEstaBloqueado() || !puedeEscribirRegistro()) return;
+  if(reporteNuevoSinTocar()){ actualizarIndicadorGuardado('sinCrear'); return; }
 
   if(_autosaveReporteTimer){
     clearTimeout(_autosaveReporteTimer);
@@ -3626,6 +3656,7 @@ function programarGuardadoAutomaticoReporte(){
     // todas las actualizaciones que lleguen desde otros dispositivos.
     _autosaveReporteTimer=null;
 
+    if(reporteNuevoSinTocar()){ actualizarIndicadorGuardado('sinCrear'); return; }
     await guardarAvanceReporte({silencioso:true});
 
     // Si mientras guardábamos llegó una versión más nueva desde Firestore,
@@ -3644,17 +3675,21 @@ function instalarAutosaveReporte(){
 
   document.addEventListener('input',e=>{
     if(e.target?.closest?.('#tab-content') && state.currentTab==='nuevo'){
+      marcarReporteTocadoPorUsuario();
       setTimeout(programarGuardadoAutomaticoReporte,0);
     }
   });
   document.addEventListener('change',e=>{
     if(e.target?.closest?.('#tab-content') && state.currentTab==='nuevo'){
+      marcarReporteTocadoPorUsuario();
       setTimeout(programarGuardadoAutomaticoReporte,0);
     }
   });
   document.addEventListener('click',e=>{
     if(e.target?.closest?.('#tab-content') && state.currentTab==='nuevo'){
       const accion=e.target.closest('button');
+      // Cambiar de pestaña de producción solo mira: no crea el reporte.
+      if(accion && !accion.matches('[role="tab"]')) marcarReporteTocadoPorUsuario();
       if(accion && !accion.matches('[data-no-autosave]')){
         setTimeout(programarGuardadoAutomaticoReporte,120);
       }
@@ -3669,7 +3704,8 @@ function actualizarIndicadorGuardado(estado){
     pendiente:['● Cambios pendientes','pendiente'],
     guardando:['● Guardando...','guardando'],
     guardado:['✓ Guardado en tiempo real','guardado'],
-    error:['⚠ Sin sincronizar','error']
+    error:['⚠ Sin sincronizar','error'],
+    sinCrear:['○ Aún no se crea: se guarda cuando escribas algo','pendiente']
   };
   const [txt,clase]=mapa[estado]||mapa.guardado;
   el.textContent=txt;
@@ -3886,9 +3922,11 @@ function renderEstadoCierreReporte(){
     <div class="reporte-cierre-panel ${clase}">
       <div class="reporte-cierre-info">
         <div class="reporte-cierre-titulo">ESTADO DEL REPORTE · ${etiqueta}</div>
-        <div id="reporte-sync-status" class="reporte-sync-status guardado">
-          ${bloqueado?'🔒 Reporte bloqueado':'✓ Guardado en tiempo real'}
+        <div id="reporte-sync-status" class="reporte-sync-status ${!bloqueado&&reporteNuevoSinTocar()?'pendiente':'guardado'}">
+          ${bloqueado?'🔒 Reporte bloqueado':reporteNuevoSinTocar()?'○ Aún no se crea: se guarda cuando escribas algo':'✓ Guardado en tiempo real'}
         </div>
+        ${(()=>{const fin=bloqueado||reporteExisteEnServidor(draft)?null:reporteFinalizadoDelTurno(draft);return fin
+          ?`<div class="reporte-faltantes reporte-aviso-finalizado" style="background:#fff7e6;border-color:#f5c26b;color:#8a4b00">⚠ El reporte de ${escaparHtml(draft.linea)} · ${escaparHtml(draft.fecha)} · ${escaparHtml(draft.turno)} ya fue <b>FINALIZADO</b>${fin.finalizadoPor?' por '+escaparHtml(fin.finalizadoPor):''}. Este formulario no se guarda mientras no escribas nada. Úsalo solo si hubo otra marca que no está en ese reporte; para corregir el finalizado, ábrelo desde el Historial.</div>`:'';})()}
         ${!bloqueado && faltan.length
           ? `<div class="reporte-faltantes" id="reporte-faltantes"><b>Falta para finalizar (${faltan.length}):</b> ${faltan.map(t=>`<button type="button" class="reg-falta" data-no-autosave data-falta="${escaparHtml(t)}" onclick="irAFaltanteRegistro(this.dataset.falta)">${escaparHtml(t)}</button>`).join(' ')}</div>`
           : !bloqueado
