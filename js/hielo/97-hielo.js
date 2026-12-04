@@ -83,7 +83,7 @@
   const idReporte=(fecha,turno,producto)=>fecha+'_'+turno+(esProducto(producto)&&producto!=='CUBOS'?'_'+producto:'');
   /** Ordena las presentaciones por kg de mayor a menor (3 kg antes que 1.5 kg). */
   const ordenPres=lista=>[...new Set(lista)].sort((a,b)=>kgNominal(b)-kgNominal(a)||String(a).localeCompare(String(b)));
-  /** Totales de uno o varios reportes: bolsas por presentación, bolsas, kg, paradas (min y eventos), merma por ítem+unidad. */
+  /** Totales de uno o varios reportes: bolsas por presentación, bolsas, kg, paradas (min y eventos), merma por ítem+marca+presentación+unidad. */
   function totales(reportes){
     const porPres={},porMarca=new Map(),merma=new Map();
     let bolsas=0,kg=0,paradasMin=0,paradas=0;
@@ -94,11 +94,11 @@
         const k=p.marca+'|'+p.presentacion;porMarca.set(k,(porMarca.get(k)||0)+b);
       });
       (r&&r.paradas||[]).forEach(p=>{const m=num(p.minutos);if(m>0){paradasMin+=m;paradas++;}});
-      (r&&r.mermas||[]).forEach(m=>{const c=num(m.cantidad);if(c>0){const k=m.item+'|'+(m.unidad||'UND')+'|'+texto(m.marca);merma.set(k,(merma.get(k)||0)+c);}});
+      (r&&r.mermas||[]).forEach(m=>{const c=num(m.cantidad);if(c>0){const k=m.item+'|'+(m.unidad||'UND')+'|'+texto(m.marca)+'|'+texto(m.presentacion);merma.set(k,(merma.get(k)||0)+c);}});
     });
     return {porPres,bolsas,kg:Math.round(kg*100)/100,paradasMin,paradas,
       porMarca:[...porMarca.entries()].map(([k,b])=>{const [marca,presentacion]=k.split('|');return {marca,presentacion,bolsas:b};}),
-      merma:[...merma.entries()].map(([k,c])=>{const [item,unidad,marca]=k.split('|');return {item,unidad,marca:marca||'',cantidad:Math.round(c*1000)/1000};})};
+      merma:[...merma.entries()].map(([k,c])=>{const [item,unidad,marca,presentacion]=k.split('|');return {item,unidad,marca:marca||'',presentacion:presentacion||'',cantidad:Math.round(c*1000)/1000};})};
   }
   /** Programado (bolsas) de una o varias programaciones, por marca+presentación y total. */
   function programado(programas){
@@ -186,7 +186,8 @@
       if(p.motivo==='Otros'&&texto(p.nota).length<5)e.push(`Parada ${i+1}: con «Otros» describe la parada (mínimo 5 caracteres).`);
     });
     (r&&r.mermas||[]).forEach((m,i)=>{if(!(num(m.cantidad)>0))e.push(`Merma ${i+1}: indica la cantidad.`);if(!m.item)e.push(`Merma ${i+1}: elige el ítem.`);
-      if(cfg.marcas&&cfg.marcas.length&&!texto(m.marca))e.push(`Merma ${i+1}: elige la marca.`);});   // 23/11/2026: la merma dice de qué marca es
+      if(cfg.marcas&&cfg.marcas.length&&!texto(m.marca))e.push(`Merma ${i+1}: elige la marca.`);
+      if(cfg.presentaciones&&cfg.presentaciones.length>1&&!texto(m.presentacion))e.push(`Merma ${i+1}: elige la presentación (una bolsa de 1.5 kg no es una de 3 kg).`);});   // 04/12/2026   // 23/11/2026: la merma dice de qué marca es
     (r&&r.produccion||[]).forEach((p,i)=>{
       if(texto(p.horas)!==''&&(!(num(p.horas)>=0)||num(p.horas)>24))e.push(`Producción ${i+1}: el tiempo (h) debe estar entre 0 y 24.`);
       if(texto(p.vence)!==''&&!esFecha(p.vence))e.push(`Producción ${i+1}: la fecha de vencimiento no es válida.`);
@@ -227,7 +228,7 @@
         // 24/11/2026: bolsa usada (solo si es otra que la de la marca, p. ej. Tottus CD envasado en bolsa Glacial) y nota corta de la fila
         texto(p.bolsa)&&texto(p.bolsa).toLowerCase()!==texto(p.marca).toLowerCase()?{bolsa:texto(p.bolsa).slice(0,40)}:{},texto(p.nota)?{nota:texto(p.nota).slice(0,120)}:{})),
       paradas:limpiar(r.paradas).map(p=>({inicio:texto(p.inicio),equipo:texto(p.equipo),motivo:texto(p.motivo),minutos:Math.max(0,Math.round(num(p.minutos))),nota:texto(p.nota).slice(0,200)})),
-      mermas:limpiar(r.mermas).map(m=>({item:texto(m.item),marca:texto(m.marca),cantidad:Math.max(0,num(m.cantidad)),unidad:UNIDADES_MERMA.includes(m.unidad)?m.unidad:'UND'})),
+      mermas:limpiar(r.mermas).map(m=>({item:texto(m.item),marca:texto(m.marca),presentacion:texto(m.presentacion),cantidad:Math.max(0,num(m.cantidad)),unidad:UNIDADES_MERMA.includes(m.unidad)?m.unidad:'UND'})),
       observaciones:texto(r.observaciones).slice(0,500),caidas:!!r.caidas,
       personas:texto(r.personas)!==''&&Number.isInteger(num(r.personas))&&num(r.personas)>=0?Math.min(200,num(r.personas)):null,
       personal:(Array.isArray(r.personal)?r.personal:String(r.personal||'').split('\n')).map(x=>texto(x).slice(0,60)).filter(Boolean).slice(0,40),   // 24/11/2026: 40 líneas (antes 20): la lista lleva también los grupos («Maquinas», «Tolva manual»)
@@ -378,7 +379,7 @@
   /** Observaciones, paradas y merma del avance; las de los vasos van marcadas «Vasos:». */
   function observacionesAv(m,n0,n3){
     const de=(x,pre)=>x.observaciones.map(o=>pre+o.texto).concat(x.paradas.map(p=>pre+[p.equipo,p.motivo].filter(Boolean).join(' – ')+' ('+n0(p.minutos)+' min'+(p.nota?', '+p.nota:'')+')'),
-      x.merma.map(z=>pre+'Merma '+z.item+(z.marca?' ('+z.marca+')':'')+': '+n3(z.cantidad)+' '+z.unidad),
+      x.merma.map(z=>pre+'Merma '+z.item+((z.marca||z.presentacion)?' ('+[z.marca,z.presentacion].filter(Boolean).join(' ')+')':'')+': '+n3(z.cantidad)+' '+z.unidad),
       (x.envasado||[]).map(z=>pre+z.marca+(z.presentacion&&x.producto!=='VASOS'?' '+z.presentacion:'')+': '+n0(z.bolsas)+' '+(x.unidad||'bolsas')+' envasadas en '+(x.producto==='VASOS'?'vaso ':'bolsa ')+z.bolsa+(z.estacion?' ('+z.estacion+')':'')));
     return de(m,'').concat(m.vasos?de(m.vasos,'Vasos: '):[]);
   }
@@ -710,7 +711,7 @@
         <div class="hl-kpi"><span>Paradas</span><b>${fmt(tot.paradasMin)} min</b><i>${tot.paradas} evento${tot.paradas===1?'':'s'}</i></div></div>
       <div class="hl-2"><div class="hl-card"><h3>Producción por marca y presentación</h3>${filas?`<table><thead><tr><th>Marca</th><th>Presentación</th><th class="n">Programado</th><th class="n">Producido</th><th>Avance</th></tr></thead><tbody>${filas}</tbody></table>`:'<div class="hl-vacio">Sin producción ni programación.</div>'}</div>
         <div class="hl-card"><h3>Paradas</h3>${paradas.length?`<table><thead><tr><th>Hora</th><th>Turno</th><th>Equipo</th><th>Motivo</th><th class="n">Min</th></tr></thead><tbody>${paradas.map(p=>`<tr><td>${esc(p.inicio||'—')}</td><td>${esc(p.turno)}</td><td>${esc(p.equipo||'—')}</td><td>${esc(p.motivo)}${p.nota?`<br><small class="hl-sub">${esc(p.nota)}</small>`:''}</td><td class="n">${fmt(p.minutos)}</td></tr>`).join('')}</tbody></table>`:'<div class="hl-vacio">Sin paradas.</div>'}</div></div>
-      <div class="hl-card"><h3>Merma</h3>${tot.merma.length?`<table><thead><tr><th>Ítem</th><th>Marca</th><th class="n">Cantidad</th></tr></thead><tbody>${tot.merma.map(m=>`<tr><td>${esc(m.item)}</td><td>${esc(m.marca||'—')}</td><td class="n">${fmt(m.cantidad,3)} ${esc(m.unidad)}</td></tr>`).join('')}</tbody></table>`:'<div class="hl-vacio">Sin merma registrada.</div>'}</div>`;
+      <div class="hl-card"><h3>Merma</h3>${tot.merma.length?`<table><thead><tr><th>Ítem</th><th>Marca</th><th>Presentación</th><th class="n">Cantidad</th></tr></thead><tbody>${tot.merma.map(m=>`<tr><td>${esc(m.item)}</td><td>${esc(m.marca||'—')}</td><td>${esc(m.presentacion||'—')}</td><td class="n">${fmt(m.cantidad,3)} ${esc(m.unidad)}</td></tr>`).join('')}</tbody></table>`:'<div class="hl-vacio">Sin merma registrada.</div>'}</div>`;
   }
   /* ---------- Nuevo registro ---------- */
   function abrirEdicion(fecha,turno){
@@ -757,8 +758,11 @@
     // Marca de la merma: primero las marcas producidas en este turno, después el resto del catálogo del producto.
     const marcasTurno=[...new Set((r.produccion||[]).map(p=>texto(p.marca)).filter(Boolean))];
     const marcasMerma=[...marcasTurno,...(cfg.marcas||[]).filter(x=>!marcasTurno.includes(x))];
+    // Presentación de la merma (04/12/2026): primero las producidas en este turno.
+    const presTurno=[...new Set((r.produccion||[]).map(p=>texto(p.presentacion)).filter(Boolean))],presMerma=[...presTurno,...(cfg.presentaciones||[]).filter(x=>!presTurno.includes(x))];
     const mer=r.mermas.map((m,i)=>`<tr><td data-label="Ítem"><select ${dis} onchange="hlCampo('mermas',${i},'item',this.value)">${opciones(m.item&&!cfg.mermas.includes(m.item)?cfg.mermas.concat([m.item]):cfg.mermas,m.item,'— ítem —')}</select></td>
       <td data-label="Marca"><select ${dis} onchange="hlCampo('mermas',${i},'marca',this.value)" aria-label="Marca de la merma">${opciones(marcasMerma,m.marca,'— marca —')}</select></td>
+      <td data-label="Presentación"><select ${dis} onchange="hlCampo('mermas',${i},'presentacion',this.value)" aria-label="Presentación de la merma">${opciones(m.presentacion&&!presMerma.includes(m.presentacion)?presMerma.concat([m.presentacion]):presMerma,m.presentacion,'— presentación —')}</select></td>
       <td data-label="Cantidad"><input ${dis} type="number" min="0" step="any" inputmode="decimal" value="${esc(m.cantidad)}" oninput="hlCampo('mermas',${i},'cantidad',this.value)" aria-label="Cantidad"></td>
       <td data-label="Unidad"><select ${dis} onchange="hlCampo('mermas',${i},'unidad',this.value)">${opciones(UNIDADES_MERMA,m.unidad||'UND')}</select></td>
       <td data-label="">${bloq?'':`<button type="button" class="hl-btn o x" onclick="hlQuitar('mermas',${i})" aria-label="Quitar merma">✕</button>`}</td></tr>`).join('');
@@ -784,7 +788,7 @@
         ${bloq?'':'<div class="hl-acc" style="margin-top:8px"><button type="button" class="hl-btn o" onclick="hlAgregar(\'paradas\')">+ Agregar parada</button></div>'}
         ${!cfg.equipos.length?'<p class="hl-sub" style="margin:8px 0 0">Los equipos de la planta se agregan en Configuración.</p>':''}</div>
         <div class="hl-card"><h3>Merma</h3>
-        ${mer?`<table class="hl-ed"><thead><tr><th>Ítem</th><th>Marca</th><th>Cantidad</th><th>Unidad</th><th></th></tr></thead><tbody>${mer}</tbody></table>`:'<div class="hl-vacio">Sin merma.</div>'}
+        ${mer?`<table class="hl-ed"><thead><tr><th>Ítem</th><th>Marca</th><th>Presentación</th><th>Cantidad</th><th>Unidad</th><th></th></tr></thead><tbody>${mer}</tbody></table>`:'<div class="hl-vacio">Sin merma.</div>'}
         ${bloq?'':'<div class="hl-acc" style="margin-top:8px"><button type="button" class="hl-btn o" onclick="hlAgregar(\'mermas\')">+ Agregar merma</button></div>'}</div></div>
       <div class="hl-card"><h3>Observaciones</h3><label class="hl-chk"><input type="checkbox" ${dis} ${r.caidas?'checked':''} onchange="hlDato('caidas',this.checked)"> 🚨 Se viene trabajando por caídas</label><textarea ${dis} rows="3" maxlength="500" oninput="hlDato('observaciones',this.value)">${esc(r.observaciones)}</textarea></div>
       <div class="hl-acc">${puedeRegistrar()&&!fin?'<button type="button" class="hl-btn o" onclick="hlGuardar(\'GUARDAR\')">Guardar</button>'+(puedeCerrar()?'<button type="button" class="hl-btn" onclick="hlGuardar(\'FINALIZAR\')">Finalizar reporte</button>':'<span class="hl-sub" style="margin:0">Tu usuario no finaliza reportes.</span>'):''}
@@ -1099,7 +1103,7 @@
         <tr>${[UN,'Tiempo (h)'].concat(exNom?[exNom]:[],['Lote','F. venc.','Peso (kg)']).map(t=>`<th>${t}</th>`).join('').repeat(bl.length)}</tr></thead><tbody>${filas}
         <tr class="tot"><td><b>TOTAL</b></td>${bl.map(tot).join('')}</tr></tbody></table></div>
         <p class="hl-sub" style="margin:8px 0 0">El tiempo (h) y el vencimiento se anotan en «Nuevo registro» (opcionales: salen vacíos si no se anotan).${m.extra==='paletas'?' Paletas = bolsas ÷ bolsas por paleta (Configuración).':m.extra==='jabas'?' Jabas = vasos ÷ vasos por jaba (Configuración).':''}</p></div>
-      <div class="hl-card"><h3 style="margin:0 0 8px">Merma</h3>${(m.mermas||[]).length?`<div style="overflow-x:auto"><table class="hl-ed"><thead><tr><th>Ítem</th><th>Marca</th><th>Unidad</th>${v!=='DIA'?'<th class="n">Noche</th>':''}${v!=='NOCHE'?'<th class="n">Día</th>':''}<th class="n">Total</th></tr></thead><tbody>${m.mermas.map(x=>`<tr><td>${esc(x.item)}</td><td>${esc(x.marca||'—')}</td><td>${esc(x.unidad)}</td>${v!=='DIA'?`<td class="n">${x.noche?fmt(x.noche,3):'—'}</td>`:''}${v!=='NOCHE'?`<td class="n">${x.dia?fmt(x.dia,3):'—'}</td>`:''}<td class="n"><b>${fmt(x.total,3)}</b></td></tr>`).join('')}</tbody></table></div>`:'<p class="hl-sub">Sin merma registrada.</p>'}</div>
+      <div class="hl-card"><h3 style="margin:0 0 8px">Merma</h3>${(m.mermas||[]).length?`<div style="overflow-x:auto"><table class="hl-ed"><thead><tr><th>Ítem</th><th>Marca</th><th>Presentación</th><th>Unidad</th>${v!=='DIA'?'<th class="n">Noche</th>':''}${v!=='NOCHE'?'<th class="n">Día</th>':''}<th class="n">Total</th></tr></thead><tbody>${m.mermas.map(x=>`<tr><td>${esc(x.item)}</td><td>${esc(x.marca||'—')}</td><td>${esc(x.presentacion||'—')}</td><td>${esc(x.unidad)}</td>${v!=='DIA'?`<td class="n">${x.noche?fmt(x.noche,3):'—'}</td>`:''}${v!=='NOCHE'?`<td class="n">${x.dia?fmt(x.dia,3):'—'}</td>`:''}<td class="n"><b>${fmt(x.total,3)}</b></td></tr>`).join('')}</tbody></table></div>`:'<p class="hl-sub">Sin merma registrada.</p>'}</div>
       <div class="hl-card"><div id="hl-rd-graficos" class="hl-rd-graficos"></div></div>
       <div class="hl-card"><h3 style="margin:0 0 8px">Observaciones</h3>${obs}${(m.detalleEnvasado||[]).length?`<p><b>Detalle de envasado:</b><br>${m.detalleEnvasado.map(esc).join('<br>')}</p>`:''}</div>`;
   }
@@ -1268,7 +1272,7 @@
     S.ed[lista][i][k]=v;
     if(lista==='produccion'&&k==='marca'&&texto(S.ed[lista][i].bolsa).toLowerCase()===texto(v).toLowerCase())S.ed[lista][i].bolsa='';if(lista==='produccion'&&k==='presentacion'&&S.ed[lista][i].marca&&!marcasDe(config(),v).includes(S.ed[lista][i].marca))S.ed[lista][i].marca='';cambio(k==='presentacion'||k==='motivo'||(lista==='produccion'&&k==='marca'));};
   window.hlAgregar=lista=>{if(!S.ed)return;const c=config();
-    S.ed[lista].push(lista==='produccion'?{marca:'',presentacion:c.presentaciones[0]||'',estacion:'',lote:'',bolsas:'',horas:'',vence:''}:lista==='paradas'?{inicio:'',equipo:'',motivo:'',minutos:'',nota:''}:{item:c.mermas[0]||'',marca:(()=>{const ms=[...new Set((S.ed.produccion||[]).map(p=>texto(p.marca)).filter(Boolean))];return ms.length===1?ms[0]:'';})(),cantidad:'',unidad:'UND'});cambio(true);};
+    S.ed[lista].push(lista==='produccion'?{marca:'',presentacion:c.presentaciones[0]||'',estacion:'',lote:'',bolsas:'',horas:'',vence:''}:lista==='paradas'?{inicio:'',equipo:'',motivo:'',minutos:'',nota:''}:{item:c.mermas[0]||'',marca:(()=>{const ms=[...new Set((S.ed.produccion||[]).map(p=>texto(p.marca)).filter(Boolean))];return ms.length===1?ms[0]:'';})(),presentacion:(()=>{const ps=[...new Set((S.ed.produccion||[]).map(p=>texto(p.presentacion)).filter(Boolean))];return ps.length===1?ps[0]:(c.presentaciones||[]).length===1?c.presentaciones[0]:'';})(),cantidad:'',unidad:'UND'});cambio(true);};
   window.hlQuitar=(lista,i)=>{if(!S.ed)return;S.ed[lista].splice(i,1);cambio(true);};
   /* Los guardados van DE A UNO: con la base lenta, un guardado automático podía salir mientras el anterior seguía en curso, con la versión
      vieja, y chocar consigo mismo («cambió mientras se guardaba», 10 y 11/11/2026). Si hay uno en curso, el automático queda pendiente y

@@ -22,6 +22,15 @@ let fallas = 0; const ok = (c, t) => { console.log((c ? '✔ ' : '✘ FALLA ') +
   ok((await items('VASOS', Object.assign({}, viejaComun, { productos: { VASOS: { mermas: ['Vasos', 'Tapas'] } } }))).join() === 'Vasos,Tapas', 'lo que se guarde en Configuración de Vasos manda');
   const v = await items('CUBOS', viejaComun, 'Hielo (producto)');
   ok(v.includes('Hielo (producto)') && v.includes('Precintos'), 'un reporte con un ítem viejo lo sigue mostrando (no se pierde) junto a la lista nueva');
+  // Presentación de la merma (04/12/2026): una bolsa de 1.5 kg no es una de 3 kg.
+  const pr = await P.evaluate(() => { const d = glacialHieloDatos;
+    d.cache.reportes = [{ id: window.__hoy + '_DÍA', fecha: window.__hoy, turno: 'DÍA', estado: 'EN_REGISTRO', rev: 1, produccion: [{ marca: 'Glacial', presentacion: '1.5 kg', bolsas: 200 }, { marca: 'Glacial', presentacion: '3 kg', bolsas: 100 }], paradas: [], mermas: [], personal: [] }];
+    d.cache.config = { id: 'config', rev: 4, marcas: ['Glacial'], presentaciones: ['3 kg', '1.5 kg'] }; goReporteHielo('CUBOS'); hlAbrir(window.__hoy, 'DÍA'); hlAgregar('mermas');
+    const sel = document.querySelector('select[onchange*="\'mermas\'"][onchange*="\'presentacion\'"]');
+    const th = [...document.querySelectorAll('th')].some(t => /Presentación/.test(t.textContent));
+    return { ops: sel ? [...sel.options].map(o => o.value).filter(Boolean) : null, th }; });
+  ok(pr.ops && pr.ops.includes('1.5 kg') && pr.ops.includes('3 kg'), 'la merma tiene selector de presentación con 1.5 kg y 3 kg: ' + JSON.stringify(pr.ops));
+  if (process.env.GLX_CAP) { const el = await P.$('select[onchange*="\'mermas\'"][onchange*="\'presentacion\'"]'); const card = el && await el.evaluateHandle(n => n.closest('.card,section,.hl-card,fieldset') || n.parentElement.parentElement.parentElement); if (card) await card.asElement().screenshot({ path: process.env.GLX_CAP }); else await P.screenshot({ path: process.env.GLX_CAP }); }
   ok(!D.errores.length, 'sin errores en la página' + (D.errores.length ? ': ' + D.errores.join(' | ') : ''));
   await H.cerrar(); console.log(fallas ? fallas + ' fallas' : 'todo correcto'); process.exit(fallas ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

@@ -23,13 +23,13 @@ ok(H.TURNOS.join()==='DÍA,INTERMEDIO,NOCHE'&&H.idReporte('2026-11-07','NOCHE')=
 ok(H.DEFECTO.equipos.length===0,'los equipos de la planta no se inventan: empiezan vacíos');
 
 const r1={fecha:'2026-11-07',turno:'DÍA',produccion:[{marca:'Glacial',presentacion:'3 kg',bolsas:2600},{marca:'Tottus',presentacion:'3 kg',bolsas:'1700'},{marca:'Glacial',presentacion:'1.5 kg',bolsas:400},{marca:'Glacial',presentacion:'5 kg',bolsas:0}],
-  paradas:[{inicio:'09:10',equipo:'Embolsadora',motivo:'Mantenimiento',minutos:15},{motivo:'Otros',minutos:'30',nota:'Falta de agua'}],mermas:[{item:'Bolsas',marca:'Glacial',cantidad:50,unidad:'UND'},{item:'Bobina',marca:'Tottus',cantidad:'1.8',unidad:'KG'}]};
+  paradas:[{inicio:'09:10',equipo:'Embolsadora',motivo:'Mantenimiento',minutos:15},{motivo:'Otros',minutos:'30',nota:'Falta de agua'}],mermas:[{item:'Bolsas',marca:'Glacial',presentacion:'1.5 kg',cantidad:50,unidad:'UND'},{item:'Bobina',marca:'Tottus',presentacion:'3 kg',cantidad:'1.8',unidad:'KG'}]};
 const r2={fecha:'2026-11-07',turno:'NOCHE',produccion:[{marca:'Glacial',presentacion:'3 kg',bolsas:1000}],paradas:[],mermas:[{item:'Bolsas',marca:'Glacial',cantidad:10,unidad:'UND'}]};
 const t=H.totales([r1,r2]);
 ok(t.porPres['3 kg']===5300&&t.porPres['1.5 kg']===400&&!t.porPres['5 kg'],'totales: bolsas separadas por presentación (3 kg y 1.5 kg)');
 ok(t.bolsas===5700&&t.kg===5300*3.25+400*1.75,'totales: bolsas y kilos (bolsas × kg reales)');
 ok(t.paradasMin===45&&t.paradas===2,'totales: paradas en minutos y eventos');
-ok(t.merma.find(m=>m.item==='Bolsas'&&m.unidad==='UND').cantidad===60&&t.merma.find(m=>m.item==='Bobina').cantidad===1.8,'totales: merma por ítem y unidad');
+ok(t.merma.filter(m=>m.item==='Bolsas'&&m.unidad==='UND').reduce((a,m)=>a+m.cantidad,0)===60&&t.merma.find(m=>m.item==='Bobina').cantidad===1.8,'totales: merma por ítem y unidad');
 ok(t.merma.find(m=>m.item==='Bolsas').marca==='Glacial'&&t.merma.find(m=>m.item==='Bobina').marca==='Tottus','totales: la merma dice de qué marca es (23/11/2026)');
 {const t2=H.totales([{mermas:[{item:'Bolsas',marca:'Glacial',cantidad:5,unidad:'UND'},{item:'Bolsas',marca:'Tottus',cantidad:3,unidad:'UND'}]}]);
 ok(t2.merma.length===2&&t2.merma.find(m=>m.marca==='Tottus').cantidad===3,'totales: la misma merma de dos marcas se separa por marca');}
@@ -52,6 +52,9 @@ ok(!H.validarFinalizar(Object.assign({},completo(r1),{paradas:[{inicio:'09:10',e
  const g=H.validarFinalizar(Object.assign({},completo(r1),{produccion:[{marca:'Glacial',presentacion:'3 kg',bolsas:0}].concat(completo(r1).produccion)}),cfg).join(' ');
  ok(!/Producción 1: indica el tiempo/.test(g),'una fila sin bolsas no exige tiempo ni vencimiento');}
 ok(/Merma 1: elige la marca/.test(errs(Object.assign({},r1,{paradas:[],mermas:[{item:'Bolsas',cantidad:5,unidad:'UND'}]}))),'validarFinalizar: la merma pide la marca');
+ok(/Merma 1: elige la presentación/.test(errs(Object.assign({},r1,{paradas:[],mermas:[{item:'Bolsas',marca:'Glacial',cantidad:5,unidad:'UND'}]}))),'validarFinalizar: con varias presentaciones, la merma pide la presentación');
+{const t3=H.totales([{mermas:[{item:'Bolsas',marca:'Glacial',presentacion:'1.5 kg',cantidad:5,unidad:'UND'},{item:'Bolsas',marca:'Glacial',presentacion:'3 kg',cantidad:2,unidad:'UND'}]}]);
+ ok(t3.merma.length===2&&t3.merma.some(m=>m.presentacion==='1.5 kg'&&m.cantidad===5)&&t3.merma.some(m=>m.presentacion==='3 kg'&&m.cantidad===2),'totales: la merma de 1.5 kg no se suma con la de 3 kg');}
 ok(/al menos una producción/.test(errs(Object.assign({},r1,{produccion:[]}))),'validarFinalizar: pide producción');
 ok(/número entero/.test(errs(Object.assign({},r1,{produccion:[{marca:'Glacial',presentacion:'3 kg',bolsas:2.5}]}))),'validarFinalizar: bolsas enteras');
 ok(/elige el equipo/.test(errs(Object.assign({},r1,{paradas:[{motivo:'Mantenimiento',minutos:5}]}))),'validarFinalizar: con equipos configurados, la parada pide equipo');
