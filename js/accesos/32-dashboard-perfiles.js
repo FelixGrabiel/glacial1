@@ -484,7 +484,7 @@ const CP_INSUMOS_CONFIG={
     },
 
     // LÁMINA / POLIETILENO B7L:
-    // BELLS y FONTILFE NO utilizan lámina. Las demás marcas sí.
+    // BELLS y FONTILFE NO utilizan lámina. Las demás marcas sí. Excepción: Fontlife 7 Litros sí lleva lámina y va x2 (esFontlife7L, 04/12/2026).
     marcasSinPolietileno:['BELLS','FONTILFE','FONTLIFE'],
 
     // Presentación logística B7L.
@@ -610,7 +610,8 @@ function cpTapasB7L(unidades){
   );
 }
 
-function cpUsaPolietilenoB7L(marca){
+function cpUsaPolietilenoB7L(marca,presentacion){
+  if(typeof esFontlife7L==='function'&&esFontlife7L(marca,presentacion))return true;   // Fontlife 7 L lleva lámina (04/12/2026)
   const m=cpNorm(marca);
   const excluidas=(CP_INSUMOS_CONFIG.b7l.marcasSinPolietileno||[]).map(cpNorm);
   return !excluidas.some(x=>x&&m.includes(x));
@@ -636,7 +637,7 @@ function cpInsumosFila(p){
   };
 
   if(linea==='B7L'){
-    const especial=marca.includes('bells')||marca.includes('fontlife')||marca.includes('fontilfe');
+    const especial=marca.includes('bells')||((marca.includes('fontlife')||marca.includes('fontilfe'))&&!(typeof esFontlife7L==='function'&&esFontlife7L(p.marca,p.presentacion)));   // Fontlife 7 L va x2 (04/12/2026)
     const undPack=especial?CP_INSUMOS_CONFIG.b7l.unidadesPorPaqueteEspecial:CP_INSUMOS_CONFIG.b7l.unidadesPorPaqueteGeneral;
     const upp=typeof obtenerUnidadesPorPalet==='function'?cpNum(obtenerUnidadesPorPalet(linea,p.marca,p.presentacion)):0;
     const paletas=upp>0?unidades/upp:null;
@@ -645,7 +646,7 @@ function cpInsumosFila(p){
       etiquetas:cpEtiquetasB7L(unidades),
       tapas:cpTapasB7L(unidades),
       carton:paletas!==null?cpDatoInsumo(`${cpFmtInsumo(paletas*(typeof CARTON_FIJO_B7L!=='undefined'?CARTON_FIJO_B7L:12))} planchas`,`${cpFmtInsumo(paletas)} pal.`,`Factor actual GLACIAL`):cpPendienteInsumo(),
-      polietileno:!cpUsaPolietilenoB7L(p.marca)
+      polietileno:!cpUsaPolietilenoB7L(p.marca,p.presentacion)
         ? cpNoAplicaInsumo()
         : (paletas!==null&&typeof POLIETILENO_B7L_FACTOR!=='undefined'
             ? cpDatoInsumo(`${cpFmtInsumo(paletas*POLIETILENO_B7L_FACTOR)} kg`,`${cpFmtInsumo(paletas)} pal.`,`Factor actual GLACIAL`)

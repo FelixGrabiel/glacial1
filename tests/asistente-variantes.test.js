@@ -47,5 +47,5 @@ ok(req.length===1&&req[0].insumo.codigo==='PREFORMA_42_7'&&Math.round(req[0].req
 
 /* grupo → variante en la fachada de consumo (71-asistente-datos.js) y conservación al editar */
 const d71=fs.readFileSync(path.resolve(__dirname,'..','js/asistente/71-asistente-datos.js'),'utf8');
-ok(/cache\.insumos\.filter\(i=>i\.grupo===insumo\)/.test(d71)&&/aciertos\.length!==1/.test(d71)&&/kgPorUnidad/.test(d71)&&/if\(antes&&antes\.grupo\)d\.grupo=antes\.grupo/.test(d71),'consumo(grupo) elige la variante con factor, convierte rollos a kg y editar no pierde el grupo');
+ok(/cache\.insumos\.filter\(i=>i\.grupo===insumo\)/.test(d71)&&/N\.elegirVariante\(aciertos\)/.test(d71)&&/kgPorUnidad/.test(d71)&&/if\(antes&&antes\.grupo\)d\.grupo=antes\.grupo/.test(d71),'consumo(grupo) elige la variante con factor, convierte rollos a kg y editar no pierde el grupo');
 console.log(fallas?fallas+' fallas':'todo correcto');process.exit(fallas?1:0);

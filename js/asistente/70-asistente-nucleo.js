@@ -491,6 +491,18 @@
     return {valor:num(cant&&cant.unidades)/base*fac,factor:f};
   }
 
+  /* Varias variantes de un grupo con factor para el mismo caso (04/12/2026, Fontlife 7 L: polietileno 48 «todas, No aplica» y
+     polietileno 56 «Fontlife 7 L»): gana la más específica (marca/presentación); si empatan, la que no es «No aplica» (factor 0).
+     Si aun así quedan dos, es ambiguo → null (quien llama usa su cálculo anterior). aciertos: [{code, r:{factor}}]. */
+  function elegirVariante(aciertos){
+    let c=(aciertos||[]).filter(a=>a&&a.r&&a.r.factor);
+    if(c.length<=1)return c[0]||null;
+    const max=Math.max(...c.map(a=>especificidad(a.r.factor)));
+    c=c.filter(a=>especificidad(a.r.factor)===max);
+    if(c.length>1){const conValor=c.filter(a=>Number(a.r.factor.factor)!==0);if(conValor.length)c=conValor;}
+    return c.length===1?c[0]:null;
+  }
+
   /* ---------- migración de los factores fijos del código (05-utils.js) ---------- */
   /* Lee las constantes del Nuevo registro y las convierte en factores versión 1 (origen 'codigo'). Ids deterministas: repetir la
      migración no duplica ni pisa factores ya editados. c: {CAJAS_PREFORMAS_DIVISOR, FACTOR_CARTON_PET, …, PRESENTACIONES_POR_LINEA}. */
@@ -623,7 +635,7 @@
     LINEAS,lineaInfo,codigoLinea,red,norm,bloqueDe,turnosDeBloque,claveCuadro,registrosVigentes,
     TIPOS_INSUMO,UNIDADES,validarInsumo,validarFactor,vigenteEn,factorVigente,teorico,idFactor,
     cuadrosDelBloque,cuadroAbierto,TIPOS_MOV,saldoInsumo,requerimientos,resumenInsumos,
-    conciliar,movimientosCuadro,CAUSAS_MERMA,ETAPAS_MERMA,listaOk,validarListaMerma,validarMerma,consumoCatalogo,mermaValidada,mermaRegistro,MERMA_REGISTRO,resumenMermas,
+    conciliar,movimientosCuadro,CAUSAS_MERMA,ETAPAS_MERMA,listaOk,validarListaMerma,validarMerma,consumoCatalogo,elegirVariante,mermaValidada,mermaRegistro,MERMA_REGISTRO,resumenMermas,
     ESTADOS_SOLICITUD,TRANSICIONES,ACTOR_ESTADO,puedeTransicion,aplicarEntrega,aplicarRecepcion,
     alertas,pendientesDeCierre,INSUMOS_BASE,factoresDesdeCodigo,fmt,
     INSUMOS_VARIANTE,CAPACIDAD_PREFORMA,ROLLO_KG,tamanoPresentacion,gramajeDe,variantesDeFactores,aplicarVariantes

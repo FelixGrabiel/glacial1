@@ -3677,8 +3677,12 @@ function renderProduccionActualTab(){
     }
 
     if(linea === 'B7L'){
-      if(m.includes('bells') || m.includes('fontlife') || m.includes('fontilfe'))
+      if(m.includes('bells') || ((m.includes('fontlife') || m.includes('fontilfe')) &&
+          !(typeof esFontlife7L === 'function' && esFontlife7L(marca, presentacion))))   // Fontlife 7 L va x2, como las demás (04/12/2026)
         return {factor:1, singular:'bidón', plural:'bidones'};
+
+      if(m.includes('fontlife') || m.includes('fontilfe'))
+        return paquete(2);
 
       if(['scala','glacial','merkat','merkta','cuisine','aro']
           .some(x => m.includes(x)))

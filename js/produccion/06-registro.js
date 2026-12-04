@@ -1899,13 +1899,7 @@ function calcularPolietilenoCuadro(cuadro){
     draft.linea === 'B7L'
   ){
 
-    const m =
-      normalizarTexto(
-        cuadro.marca
-      );
-
-
-    return MARCAS_POLIETILENO_B7L_SI.includes(m)
+    return usaPolietilenoB7L(cuadro.marca, cuadro.presentacion)   // Fontlife 7 L también (04/12/2026)
 
       ? Math.round(
           paletas *
