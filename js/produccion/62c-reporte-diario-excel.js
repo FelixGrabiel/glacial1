@@ -252,6 +252,9 @@
 
     /* 5–7) POR MARCA (01/12/2026): con 2 o más marcas (o algo «Sin marca»), indicadores, tiempos, mermas, insumos y paradas van
        separados por marca; el TOTAL del turno es la SUMA de las marcas (fórmulas vivas). Con una sola marca, como antes. */
+    /* 04/12/2026: una marca en dos reportes finalizados del turno → aviso visible (en el bloque por marca y con una sola marca). */
+    if(!(Array.isArray(m.marcas)&&(m.marcas.length>=2||(m.marcas.length&&m.sinMarca)))&&(m.avisosRepetidos||[]).length){
+      m.avisosRepetidos.forEach(a=>{unir('B'+r,'M'+r,'⚠ '+a,{it:true,tam:9,color:C.rojo,wrap:true,neg:true});ws.getRow(r).height=30;r++;});}
     if(Array.isArray(m.marcas)&&(m.marcas.length>=2||(m.marcas.length&&m.sinMarca))){porMarca();}
     else{
     /* 5) indicadores (izquierda) y tiempos (derecha) */

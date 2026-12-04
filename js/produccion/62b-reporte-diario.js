@@ -89,17 +89,37 @@
   function sinRepetidos(rs,prio){
     if(rs.length<=1)return rs;
     const pr=r=>prio&&prio.has(r)?1:0;   // prio: reportes que ganan ante un repetido (marcas finalizadas frente a copias abiertas)
-    const orden=rs.slice().sort((a,b)=>pr(b)-pr(a)||fechaAct(b)-fechaAct(a)),tomados=[],out=[];
+    const orden=rs.slice().sort((a,b)=>pr(b)-pr(a)||fechaAct(b)-fechaAct(a)),tomados=[],out=[],repetidos=[];
     const k=c=>String(c.marca||'').trim().toUpperCase()+'|'+String(c.presentacion||'').trim().toUpperCase();
     orden.forEach(r=>{
       const cs=Array.isArray(r.cuadros)?r.cuadros:null;
       if(!cs){out.push(r);return;}
       const quedan=cs.filter(c=>{if(!c||!String(c.marca||'').trim())return false;
-        const rep=tomados.some(t=>k(t)===k(c)&&(cruza(t,c)||(efeDe(t)>0&&efeDe(t)===efeDe(c))));
-        if(!rep)tomados.push(c);return !rep;});
+        const t=tomados.find(t=>k(t.c)===k(c)&&(cruza(t.c,c)||(efeDe(t.c)>0&&efeDe(t.c)===efeDe(c))));
+        // 04/12/2026 (PET2 03/12): el repetido que no se suma queda anotado para avisarlo en el reporte (antes se quitaba sin decir nada).
+        if(t)repetidos.push({marca:String(c.marca||'').trim(),presentacion:String(c.presentacion||'').trim(),usado:{rec:t.r,c:t.c},descartado:{rec:r,c}});
+        else tomados.push({c,r});return !t;});
       if(quedan.length)out.push(quedan.length===cs.filter(c=>c&&String(c.marca||'').trim()).length?r:Object.assign({},r,{cuadros:quedan,__depurado:true}));
     });
-    return out.sort((a,b)=>fechaAct(a)-fechaAct(b));
+    out.sort((a,b)=>fechaAct(a)-fechaAct(b));
+    if(repetidos.length)Object.defineProperty(out,'repetidos',{value:repetidos,enumerable:false});
+    return out;
+  }
+  /* ¿Este producto (cuadro) ya está en OTRO reporte finalizado del mismo turno? (04/12/2026, PET2 03/12) Lo usa el Nuevo registro
+     para no dejar finalizar la misma marca dos veces: mismo producto y horario cruzado (o la misma producción). Devuelve
+     {rec, c} del otro reporte o null. */
+  function repetidoEnOtroReporte(rec,c,todos){
+    if(!rec||!c||!String(c.marca||'').trim())return null;
+    const k=x=>String(x.marca||'').trim().toUpperCase()+'|'+String(x.presentacion||'').trim().toUpperCase(),b=bloqueDe(rec);
+    for(const r of (todos||[])){
+      if(!r||r.id===rec.id||r.eliminado||r.eliminadoEn||r.linea!==rec.linea||r.fecha!==rec.fecha||bloqueDe(r)!==b)continue;
+      const fin=esFinal(r);
+      for(const x of (Array.isArray(r.cuadros)?r.cuadros:[])){
+        if(!x||!String(x.marca||'').trim()||!(fin||marcaFin(x)))continue;
+        if(k(x)===k(c)&&(cruza(x,c)||(efeDe(x)>0&&efeDe(x)===efeDe(c))))return {rec:r,c:x};
+      }
+    }
+    return null;
   }
   function elegirVigentes(l){
     if(!l.length)return [];
@@ -119,15 +139,15 @@
   }
   /** Junta los reportes de una línea, fecha y turno en uno solo (PET2 01/12: Scala en un reporte y Fontlife en otro). */
   function combinarReportes(lista){
-    const rs=vigentes(lista);
-    if(rs.length<=1)return rs[0]||null;
+    const rs=vigentes(lista),rep=rs.repetidos||[];
+    if(rs.length<=1)return rs[0]?(rep.length?Object.assign({},rs[0],{__repetidos:rep}):rs[0]):null;
     const norm=r=>{const c=JSON.parse(JSON.stringify(r));return typeof raiz.normalizarCuadros==='function'?raiz.normalizarCuadros(c):(c.cuadros||[]);};
     const activoC=c=>!!c&&(num(c.horasTurno)>0||num(c.produccion&&c.produccion.efectiva)>0||num(c.produccion&&c.produccion.programada)>0);
     const cuadros=[];rs.forEach(r=>norm(r).filter(activoC).forEach(c=>cuadros.push(c)));
     const vistos=new Set(),personal=[];
     rs.forEach(r=>(r.personal||[]).forEach(p=>{const k=String(p&&p.nombre||'').trim().toUpperCase();if(!k||vistos.has(k))return;vistos.add(k);personal.push(p);}));
     const base=rs[0],uniq=a=>[...new Set(a.filter(Boolean))];
-    return Object.assign({},base,{id:'comb:'+rs.map(r=>r.id).join('+'),__combinado:true,__ids:rs.map(r=>r.id),cuadros,personal,
+    return Object.assign({},base,{id:'comb:'+rs.map(r=>r.id).join('+'),__combinado:true,__ids:rs.map(r=>r.id),__repetidos:rep,cuadros,personal,
       estadoRegistro:rs.every(r=>esFinal(r)||r.__marcasFinalizadas)?'FINALIZADO':'EN_REGISTRO',registradoPor:uniq(rs.map(r=>r.registradoPor)).join(', '),
       observaciones:uniq(rs.map(r=>String(r.observaciones||'').trim())).join('\n'),
       stretchFilm:{rollos2kg:rs.reduce((a,r)=>a+num(r.stretchFilm&&r.stretchFilm.rollos2kg),0),rollos17kg:rs.reduce((a,r)=>a+num(r.stretchFilm&&r.stretchFilm.rollos17kg),0)}});
@@ -198,6 +218,16 @@
       .map(p=>({tipo:p.tipo==='PROGRAMADA'?'PROGRAMADA':'NO PROGRAMADA',descripcion:textoParada(p),causa:String(p.causa||'').trim(),minutos:Math.round(num(p.minutos)),
         hora:String(p.horaInicio||'').slice(0,5),equipo:String(p.equipo||'').trim()}))
       .sort((x,y)=>x.hora.localeCompare(y.hora));
+  }
+  /* Un producto registrado en DOS reportes finalizados del mismo turno (04/12/2026, PET2 03/12: Scala_Gas en el reporte de las
+     16:04 con sus 11 paradas y otra vez en el de las 19:30 sin paradas). Solo cuenta una versión (la más reciente); se avisa cuál
+     y qué se deja fuera, para que el supervisor corrija el reporte que sobra. */
+  function avisosRepetidos(rec,linea){
+    const hora=ms=>{const t=num(ms);if(!(t>0))return '';const f=new Date(t);return String(f.getHours()).padStart(2,'0')+':'+String(f.getMinutes()).padStart(2,'0');};
+    const desc=x=>{const h=hora(x.rec&&(x.rec.finalizadoEn||x.rec.actualizadoEn));const par=[].concat(x.c.paradasProgramadas||[],x.c.paradasNoProgramadas||[]).filter(p=>p&&!p.eliminada&&num(p.tiempoMin)>0);
+      return `${h?'finalizado '+h:'otro reporte'} · ${x.c.horaInicio||'?'}–${x.c.horaFin||'?'} · ${num(x.c.produccion&&x.c.produccion.efectiva).toLocaleString('en-US')} und · ${par.length} parada(s)`;};
+    const pres=(m,p)=>typeof raiz.nombrePresentacionUI==='function'?raiz.nombrePresentacionUI(linea,m,p):String(p||'').replace(/_/g,' ');
+    return (rec&&rec.__repetidos||[]).map(x=>`${x.marca} ${pres(x.marca,x.presentacion)} está en DOS reportes finalizados del turno: se usa el más reciente (${desc(x.usado)}); el otro (${desc(x.descartado)}) NO se suma. Si el que vale es el otro, quita esta marca del reporte que sobra.`);
   }
   function modelo(rec,d,todos){
     const linea=rec.linea||'',bloque=bloqueDe(rec),cs=cuadrosDe(rec),ds=(d&&d.cuadros)||[];
@@ -290,6 +320,7 @@
     const avisos=[];
     if(sinMarca)avisos.push(`Hay ${[hayM?'mermas':'',hayI?'insumos':'',hayP?sm.paradas.length+' parada(s)':''].filter(Boolean).join(', ')} sin marca: van aparte en «Sin marca» (no se reparten).`);
     cuadre.forEach(t=>avisos.push(t));
+    const repetidos=avisosRepetidos(rec,linea);
     const sw=semanaISO(rec.fecha),fd=fechaLocal(rec.fecha);
     const sem=semana(rec,todos);
     return JSON.parse(JSON.stringify({
@@ -303,7 +334,7 @@
         diferencia:ratioSin!==null&&ratioReal!==null?Math.max(0,ratioSin-ratioReal):null,
         horasHombre:personasDe(rec)>0?personasDe(rec)*horasProd:null},
       indicadores:ind,mermas,insumos,semana:sem,paradasDetalle,paradasFuera,mermasDetalle,personalLista,requerido:personalRequerido(linea),
-      marcas,sinMarca,disposicion:disposicionMarcas(marcas.length+(sinMarca?1:0)),avisosMarca:avisos,
+      marcas,sinMarca,disposicion:disposicionMarcas(marcas.length+(sinMarca?1:0)),avisosMarca:repetidos.concat(avisos),avisosRepetidos:repetidos,
       observaciones:[...new Set([rec.observaciones].concat((rec.cuadros||[]).map(c=>c&&c.observaciones)).flatMap(t=>String(t||'').split(/\r?\n/)).map(s=>s.trim()).filter(Boolean))],   // del reporte y de cada cuadro
       firmas:{lider:lider?String(lider.nombre).trim():'—',supervisor:rec.registradoPor||'—'}
     },(k,v)=>v===undefined?null:v));
@@ -656,7 +687,7 @@
     }catch(e){console.error(e);alert('No se pudo generar el reporte: '+((e&&e.message)||e));}
   }
 
-  const API={vigentes,combinarReportes,modeloDesdeRegistro,exportarDesdeRegistro,textoParada,paradasFueraDelReporte,nombreArchivo,agruparMermasPorCuadro,agruparInsumosPorCuadro,disposicionMarcas,COLORES_MARCA,modelo,dibujar,partes,exportar,exportarExcel,vistaExcel,compartir,resumenTexto,editarRequerido,personalRequerido,puedeConfigurar,semanaDe,semanaISO,alto,REQUERIDO_INICIAL};
+  const API={vigentes,repetidoEnOtroReporte,combinarReportes,modeloDesdeRegistro,exportarDesdeRegistro,textoParada,paradasFueraDelReporte,nombreArchivo,agruparMermasPorCuadro,agruparInsumosPorCuadro,disposicionMarcas,COLORES_MARCA,modelo,dibujar,partes,exportar,exportarExcel,vistaExcel,compartir,resumenTexto,editarRequerido,personalRequerido,puedeConfigurar,semanaDe,semanaISO,alto,REQUERIDO_INICIAL};
   if(typeof module!=='undefined'&&module.exports)module.exports=API;
   raiz.glacialReporteDiario=API;
 })(typeof window!=='undefined'?window:globalThis);

@@ -44,4 +44,24 @@ ambos([n1,n2],rs=>rs.length===1&&rs[0].id==='j'&&efe(rs)===6568,'turno de noche 
 // 5) combinarReportes usa los mismos reportes sin repetidos
 const c=D.combinarReportes([r1,r2,r3,r4,copia]);
 ok(c&&(c.cuadros||[]).filter(x=>x&&x.marca).length===3,'62b · combinarReportes: 3 productos (Aro, Scala, Bells) sin repetir');
+
+// 6) 04/12/2026 (caso real, datos ficticios): el producto del 1.er reporte finalizado se vuelve a registrar a mano en el 2.º sin sus
+//    paradas. Solo cuenta una versión, pero el reporte AVISA cuál usa y cuál deja fuera (antes lo quitaba sin decir nada).
+const par=n=>Array.from({length:n},(_,i)=>({id:'p'+i,tiempoMin:5,descripcion:'Parada '+i}));
+const a1=rec('m','FINALIZADO',1000,[Object.assign(cu('MARCA_X','07:00','15:21',34380),{paradasNoProgramadas:par(11)})],{finalizadoEn:1000});
+const a2=rec('n','FINALIZADO',2000,[cu('MARCA_X','07:00','16:30',34380),cu('MARCA_Y','16:30','18:30',13260)],{finalizadoEn:2000});
+const cr=D.combinarReportes([a1,a2]);
+ok(cr&&(cr.__repetidos||[]).length===1&&cr.__repetidos[0].descartado.rec.id==='m','combinarReportes anota el repetido que deja fuera');
+const mo=D.modelo(cr,{},[a1,a2]);
+const av=(mo.avisosRepetidos||[]).join(' ');
+ok(/MARCA_X/.test(av)&&/DOS reportes finalizados/.test(av)&&/11 parada/.test(av)&&/0 parada/.test(av)&&mo.avisosMarca[0]===mo.avisosRepetidos[0],'el modelo avisa: se usa 07:00–16:30 (0 paradas), queda fuera 07:00–15:21 (11 paradas)');
+const ok2=D.modelo(D.combinarReportes([f1,f2]),{},[f1,f2]);
+ok(!(ok2.avisosRepetidos||[]).length,'sin repetidos no hay aviso');
+// 7) Nuevo registro: no se deja finalizar la misma marca ya finalizada en otro reporte del turno (horario cruzado)
+const nuevo=rec('o','EN_REGISTRO',3000,[]);
+ok(D.repetidoEnOtroReporte(nuevo,cu('MARCA_X','07:00','16:30',34380),[a1,nuevo])?.rec.id==='m','repetidoEnOtroReporte: MARCA_X 07:00–16:30 choca con el reporte finalizado 07:00–15:21');
+ok(!D.repetidoEnOtroReporte(nuevo,cu('MARCA_X','16:30','18:30',5000),[a1,nuevo]),'la misma marca DESPUÉS (16:30–18:30) sí se puede');
+ok(!D.repetidoEnOtroReporte(nuevo,cu('MARCA_Y','07:00','16:30',100),[a1,nuevo]),'otra marca en el mismo horario sí se puede');
+ok(!D.repetidoEnOtroReporte(nuevo,cu('MARCA_X','07:00','16:30',34380),[Object.assign({},a1,{estadoRegistro:'EN_REGISTRO'}),nuevo]),'si el otro reporte no está finalizado no bloquea');
+ok(!D.repetidoEnOtroReporte(nuevo,cu('MARCA_X','07:00','16:30',34380),[Object.assign({},a1,{fecha:'2026-11-21'}),nuevo]),'otro día no cuenta');
 console.log(fallas?fallas+' fallas':'todo correcto');process.exit(fallas?1:0);

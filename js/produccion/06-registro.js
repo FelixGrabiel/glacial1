@@ -3194,6 +3194,20 @@ function cuadroEstaFinalizado(i){
   return normalizarCuadros(draft)[i]?.estadoCuadro==='FINALIZADO';
 }
 
+/* 04/12/2026 (PET2 03/12): la misma marca y presentación, con horario cruzado, ya está en OTRO reporte finalizado del turno
+   (se finalizó un reporte a media jornada y en el segundo se volvió a registrar a mano, sin sus paradas). El reporte diario solo
+   puede contar una versión, así que no se deja finalizar la repetida: en el segundo reporte va solo lo producido después. */
+function repetidoEnTurnoTexto(q){
+  try{
+    const R=window.glacialReporteDiario;if(!R||typeof R.repetidoEnOtroReporte!=='function'||!draft)return '';
+    const otro=R.repetidoEnOtroReporte(draft,q,typeof loadRecords==='function'?(loadRecords()||[]):[]);if(!otro)return '';
+    const t=Number(otro.rec.finalizadoEn||otro.c.finalizadoEn||0),f=t>0?new Date(t):null;
+    const h=f?String(f.getHours()).padStart(2,'0')+':'+String(f.getMinutes()).padStart(2,'0'):'';
+    const tramo=otro.c.horaInicio&&otro.c.horaFin?otro.c.horaInicio+'–'+otro.c.horaFin:'';
+    return `${q.marca} ya está en otro reporte finalizado de este turno (${[h?'finalizado a las '+h:'',tramo].filter(Boolean).join(', ')||'mismo producto'}). No la registres dos veces: aquí va solo lo producido después (otra hora de inicio) o corrige el otro reporte`;
+  }catch(_){return '';}
+}
+
 async function finalizarCuadroProduccion(i){
   const q=normalizarCuadros(draft)[i];
   if(!q || q.estadoCuadro==='FINALIZADO' || reporteEstaBloqueado()) return;
@@ -3204,6 +3218,8 @@ async function finalizarCuadroProduccion(i){
   if(!q.horaInicio) faltan.push('Hora inicio');
   if(!q.horaFin) faltan.push('Hora fin');
   if(GlacialIndicadores.faltaSopladas(draft.linea,q)) faltan.push('Botellas sopladas');
+  const repetidoQ=repetidoEnTurnoTexto(q);
+  if(repetidoQ){ alert('No se puede finalizar Producción '+(num(q.numero)||i+1)+':\n\n'+repetidoQ+'.'); return; }
 
   if(faltan.length){
     const n=num(q.numero)||i+1;
@@ -3737,6 +3753,7 @@ function validarReporteParaFinalizar(){
     if(!q.horaFin) faltan.push(`Producción ${n}: hora fin`);
     if(GlacialIndicadores.faltaSopladas(draft.linea,q)) faltan.push(`Producción ${n}: botellas sopladas`);
     datosImposiblesCuadro(q,draft).forEach(t=>faltan.push(`Producción ${n}: ${t}`));
+    if(q.marca){ const rep=repetidoEnTurnoTexto(q); if(rep) faltan.push(`Producción ${n}: ${rep}`); }
     // Paradas por «Falla de máquina»: el equipo es obligatorio (la lista «Falta para finalizar» lo muestra; no se bloquea el guardado en tiempo real).
     // Causa y motivo del catálogo (el detalle es obligatorio en «Otro»).
     if(window.glacialMotivosParada) (q.paradasNoProgramadas || []).forEach(p => {
