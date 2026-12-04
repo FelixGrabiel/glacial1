@@ -60,4 +60,33 @@ ok(R.manana('2026-11-30') === '2026-12-01' && R.manana('2026-12-31') === '2027-0
   q = R.planInsumo(F2, 'PET2', HOY, [{ factor: fi[0].factor, modo: fi[0].modo, valor: '0', pres: fi[0].pres, nombre: 'x' }, { factor: fi[1].factor, modo: fi[1].modo, valor: '1.1', pres: fi[1].pres, nombre: 'y' }], '2026-11-01');
   ok(q.errores.length >= 2, 'valor 0 o «Rige desde» anterior a la vigencia: no se guarda');
 }
+/* Tamaños y grupos (04/12/2026): Alcalina/Regular y LA/LN con la misma receta forman un grupo; el pack ×15/×6 o la «(Y)» separan. */
+{
+  const g = (id, ins, pres, base, cb, fac) => ({ id, insumo: ins, linea: 'PET1', marca: '*', presentacion: pres, base, cantidadBase: cb, factor: fac, vigenteDesde: '2020-01-01', vigenteHasta: null, activo: true });
+  const p15 = ['pack_regular_625mlx15und/la', 'pack_regular_625mlx15und/ln', 'pack_alcalina_625mlx15und/la', 'pack_alcalina_625mlx15und/ln'];
+  const p6 = ['pack_regular_625mlx6und/la', 'pack_alcalina_625mlx6und/ln'], pY = ['pack_alcalina(y)_625mlx15und/la', 'pack_alcalina(y)_625mlx15und/ln'];
+  const p380 = ['pack_regular_380mlx24und/ln', 'pack_alcalina_380mlx24und/ln'];
+  const G = [];
+  let n = 0;
+  p15.forEach(p => { G.push(g('c' + n++, 'CARTON', p, 'PALETA', 1, 5), g('p' + n++, 'POLI', p, 'PALETA', 1, 2.8)); });
+  p6.forEach(p => { G.push(g('c' + n++, 'CARTON', p, 'PALETA', 1, 5), g('p' + n++, 'POLI', p, 'PALETA', 1, 2.93)); });
+  pY.forEach(p => { G.push(g('c' + n++, 'CARTON', p, 'PALETA', 1, 4), g('p' + n++, 'POLI', p, 'PALETA', 1, 2.8)); });
+  p380.forEach(p => G.push(g('c' + n++, 'CARTON', p, 'PALETA', 1, 4)));
+  G.push(g('e', 'ETIQUETA', '*', 'UND', 1, 1));
+  const ts = R.tamanos(G, 'PET1');
+  ok(JSON.stringify(ts) === '[380,625]' && R.nombreTam(625) === '625 ml' && /2[.,]5 L/.test(R.nombreTam(2500)), 'tamaños de la línea: 380 ml y 625 ml (no 10 presentaciones)');
+  const gs = R.grupos(G, 'PET1', 625, '2026-12-04');
+  const et = gs.map(x => x.etiqueta + ':' + x.presentaciones.length).sort().join(' ');
+  ok(gs.length === 3 && et === '(Y) × 15:2 × 15:4 × 6:2', '625 ml → 3 grupos por receta: «× 15» (4), «× 6» (2), «(Y) × 15» (2) · ' + et);
+  const g15 = gs.find(x => x.etiqueta === '× 15');
+  ok(g15.detalle === 'Alcalina y Regular · LA y LN', 'el grupo dice qué junta: ' + g15.detalle);
+  ok(R.grupos(G, 'PET1', 380, '2026-12-04').length === 1, '380 ml: una sola receta → un solo grupo (sin segunda fila)');
+  const rs = R.receta(G, 'PET1', g15.presentaciones[0], '2026-12-04'), rp = rs.find(r => r.insumo === 'POLI');
+  let q = R.planGrupo(G, 'PET1', g15.presentaciones, '2026-12-04', [{ factor: rp.factor, modo: rp.modo, valor: '3', nombre: 'Poli' }], 'PRESENTACION', '2026-12-05');
+  ok(!q.errores.length && q.ops.length === 4 && q.ops.every(o => o.nuevo.factor === 3 && o.anteriorId) && new Set(q.ops.map(o => o.anteriorId)).size === 4, 'un cambio en «× 15» se guarda en sus 4 presentaciones (cada una cierra su factor)');
+  const re = rs.find(r => r.insumo === 'ETIQUETA');
+  q = R.planGrupo(G, 'PET1', g15.presentaciones, '2026-12-04', [{ factor: re.factor, modo: re.modo, valor: '2', nombre: 'Etiqueta' }], 'PRESENTACION', '2026-12-05');
+  ok(!q.errores.length && q.ops.length === 4 && q.ops.every(o => o.anteriorId === null) && new Set(q.ops.map(o => o.nuevo.presentacion)).size === 4, 'valor general («todas»): cada presentación del grupo recibe su propio valor; el general no se toca');
+  ok(G.filter(x => x.id && x.factor === 5 && /x6und/.test(x.presentacion)).length === 2, 'los otros grupos (× 6) no se tocan');
+}
 console.log(fallas ? fallas + ' fallas' : 'todo correcto'); process.exit(fallas ? 1 : 0);
