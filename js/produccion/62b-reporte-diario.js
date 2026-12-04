@@ -324,7 +324,7 @@
     const sw=semanaISO(rec.fecha),fd=fechaLocal(rec.fecha);
     const sem=semana(rec,todos);
     return JSON.parse(JSON.stringify({
-      version:1,linea,nombre:NOMBRE[linea]||linea,unidad:UNIDAD[linea]||'unidades',unidadRatio:linea==='C20L'?'C/H':'B/H',
+      version:1,linea,nombre:NOMBRE[linea]||linea,titulo:tituloLinea(NOMBRE[linea]||linea,cuadrosDe(rec).filter(activo)),unidad:UNIDAD[linea]||'unidades',unidadRatio:linea==='C20L'?'C/H':'B/H',
       fecha:rec.fecha,fechaTexto:ddmmaaaa(rec.fecha),diaSemana:fd?DIAS_LARGO[(fd.getDay()+6)%7]:'',bloque,numeroSemana:sw.semana,juliano:rec.diaJuliano||sw.juliano,
       estado:rec.estadoRegistro==='FINALIZADO'||(cuadrosDe(rec).filter(activo).length>0&&cuadrosDe(rec).filter(activo).every(marcaFin))?'CERRADO':'EN REGISTRO',   // todas sus marcas finalizadas = cerrado
       turno:{rollos2kg:num(rec.stretchFilm&&rec.stretchFilm.rollos2kg),rollos17kg:num(rec.stretchFilm&&rec.stretchFilm.rollos17kg),paletas:(cuadrosDe(rec).filter(activo).reduce((t,c)=>t+num(c.produccion&&c.produccion.paletas),0)),ingreso:hor?hhmm(hor.inicio):'—',salida:hor?hhmm(hor.fin):'—',personas:personasDe(rec)||null,horasProduccion:horasProd,horasEfectivas:hEf,
@@ -441,7 +441,7 @@
     txt(x,'GLACIAL',PAD+24,y+68,{tam:40,peso:'800',color:C.blanco});
     x.strokeStyle='rgba(255,255,255,.45)';x.lineWidth=2;x.beginPath();x.moveTo(PAD+222,y+22);x.lineTo(PAD+222,y+88);x.stroke();
     txt(x,'REPORTE DIARIO DE PRODUCCIÓN',PAD+244,y+44,{tam:23,peso:'700',color:C.blanco,max:470});
-    txt(x,m.nombre,PAD+244,y+88,{tam:38,peso:'800',color:C.blanco,max:470});
+    txt(x,m.titulo||m.nombre,PAD+244,y+88,{tam:38,peso:'800',color:C.blanco,max:470});
     const rx=W-PAD-22;
     txt(x,`${m.fechaTexto} · ${m.diaSemana}`,rx,y+34,{tam:18,peso:'700',color:C.blanco,align:'right',max:300});
     x.fillStyle=m.bloque==='NOCHE'?'#3B4C8C':'#1E8A4C';rr(x,rx-150,y+44,150,30,7);x.fill();
@@ -594,7 +594,7 @@
     const t=m.total,U=m.unidad,UR=m.unidadRatio;
     const ind=k=>{const x=m.indicadores.find(i=>i.clave===k);return x&&x.valor!==null?fmt(x.valor,1)+'%':'—';};
     const pct=t.programada>0?` (${fmt(t.efectiva/t.programada*100,1)}% de ${fmt(t.programada)})`:'';
-    return [`*REPORTE DIARIO DE PRODUCCIÓN · ${m.nombre}*`,`${m.fechaTexto} · ${m.diaSemana} · Turno ${m.bloque}`,'',
+    return [`*REPORTE DIARIO DE PRODUCCIÓN · ${m.titulo||m.nombre}*`,`${m.fechaTexto} · ${m.diaSemana} · Turno ${m.bloque}`,'',
       `Producción efectiva: *${fmt(t.efectiva)} ${U}*${pct}`,
       `Ratio real (con paradas): ${fmt(t.ratioReal)} ${UR} · sin paradas: ${fmt(t.ratioSin)} ${UR}`,
       `Paradas: ${fmtH(m.turno.pProg)} h programadas · ${fmtH(m.turno.pNoProg)} h no programadas`,
@@ -667,6 +667,33 @@
 
   /* 03/12/2026: reporte del turno desde un registro que se está llenando (al «Finalizar marca», sin «Finalizar reporte»).
      rec: el reporte tal como está (con la marca recién finalizada). Se junta con los otros reportes del mismo turno (vigentes). */
+  /* 04/12/2026: título con lo producido al lado de la línea: «PET 2 – SCALA S/G 625 ML»; con varias marcas
+     «PET 2 – GLACIAL S/G · SCALA C/G 625 ML». S/G = sin gas, C/G = con gas; la saborizada lleva su sabor (SCALA MANZANA). */
+  function volumenDe(pres){
+    const m=/(\d+(?:[.,]\d+)?)\s*(ml|l(?:itros?)?)(?![a-wyz])/i.exec(String(pres||''));
+    if(!m)return '';
+    return m[1].replace(',','.')+' '+(/^ml$/i.test(m[2])?'ML':'L');
+  }
+  function etiquetaMarca(marca){
+    const t=String(marca||'').trim(),n=t.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+    const partes=t.split('_').filter(Boolean);
+    if(/(^|[_\s-])gas($|[_\s-])/.test(n))return partes.filter(x=>!/^gas$/i.test(x)).join(' ').toUpperCase()+' C/G';
+    if(/manzana|maracuy|pina|kion|sabor|fresa|limon|naranja|durazno|mango/.test(n))return partes.join(' ').toUpperCase();
+    return partes.join(' ').toUpperCase()+' S/G';
+  }
+  function tituloLinea(nombre,cuadros){
+    const grupos=new Map();
+    (cuadros||[]).filter(c=>c&&String(c.marca||'').trim()).forEach(c=>{
+      const v=volumenDe(c.presentacion);
+      if(!grupos.has(v))grupos.set(v,[]);
+      const e=etiquetaMarca(c.marca);
+      if(!grupos.get(v).includes(e))grupos.get(v).push(e);
+    });
+    // Si el nombre de la línea ya dice el volumen (BIDONES 7 L, CAJAS 20 L), no se repite.
+    const norm=x=>String(x||'').replace(/\s+/g,'').toUpperCase();
+    const partes=[...grupos].map(([v,es])=>es.join(' · ')+(v&&!norm(nombre).endsWith(norm(v))?' '+v:''));
+    return partes.length?nombre+' – '+partes.join(' · '):nombre;
+  }
   function modeloDesdeRegistro(rec,todosDados){
     if(!rec)return null;
     const base=Array.isArray(todosDados)?todosDados:(typeof raiz.loadRecords==='function'?(raiz.loadRecords()||[]):[]);
@@ -687,7 +714,7 @@
     }catch(e){console.error(e);alert('No se pudo generar el reporte: '+((e&&e.message)||e));}
   }
 
-  const API={vigentes,repetidoEnOtroReporte,combinarReportes,modeloDesdeRegistro,exportarDesdeRegistro,textoParada,paradasFueraDelReporte,nombreArchivo,agruparMermasPorCuadro,agruparInsumosPorCuadro,disposicionMarcas,COLORES_MARCA,modelo,dibujar,partes,exportar,exportarExcel,vistaExcel,compartir,resumenTexto,editarRequerido,personalRequerido,puedeConfigurar,semanaDe,semanaISO,alto,REQUERIDO_INICIAL};
+  const API={tituloLinea,vigentes,repetidoEnOtroReporte,combinarReportes,modeloDesdeRegistro,exportarDesdeRegistro,textoParada,paradasFueraDelReporte,nombreArchivo,agruparMermasPorCuadro,agruparInsumosPorCuadro,disposicionMarcas,COLORES_MARCA,modelo,dibujar,partes,exportar,exportarExcel,vistaExcel,compartir,resumenTexto,editarRequerido,personalRequerido,puedeConfigurar,semanaDe,semanaISO,alto,REQUERIDO_INICIAL};
   if(typeof module!=='undefined'&&module.exports)module.exports=API;
   raiz.glacialReporteDiario=API;
 })(typeof window!=='undefined'?window:globalThis);
