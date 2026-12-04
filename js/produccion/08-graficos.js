@@ -3850,7 +3850,10 @@ function renderGraficosTab(){
   }
 
 
-  const rec =
+  /* 04/12/2026: un reporte abierto desde el Historial que no cuenta como «oficial» (p. ej. una copia EN REGISTRO de un turno que ya
+     tiene uno FINALIZADO) no está en la lista oficial: antes la pestaña quedaba en blanco. Se busca entre todos y se avisa. */
+  let fueraDeOficial = false;
+  let rec =
 
     state.viewingRecordId
 
@@ -3862,9 +3865,15 @@ function renderGraficosTab(){
 
       : all[all.length - 1];
 
+  if(!rec && state.viewingRecordId){
+    rec = (loadRecords() || []).find(r => r && r.id === state.viewingRecordId) || null;
+    fueraDeOficial = !!rec;
+  }
 
   if(!rec){
 
+    c.innerHTML = `<div class="panel"><div class="empty-state"><h4>No se encontró ese reporte</h4>
+      <p>Puede que lo hayan eliminado. Vuelve al Historial y elige otro.</p></div></div>`;
     return;
 
   }
@@ -3878,6 +3887,7 @@ function renderGraficosTab(){
 
 
   c.innerHTML = `
+    ${fueraDeOficial ? `<div class="panel" style="background:#fff7e6;border:1px solid #f5c26b;color:#8a4b00;padding:10px 14px;margin-bottom:12px;">⚠ Este reporte está <b>${String(rec.estadoRegistro||'').replace('_',' ')}</b> y el turno ya tiene otro FINALIZADO: no cuenta en los indicadores ni en el Reporte diario. Se muestra solo para consulta.</div>` : ''}
 
     <div
       class="main-head"
