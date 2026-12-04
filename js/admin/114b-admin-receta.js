@@ -237,7 +237,7 @@
 
   function html(){
     estilos();
-    // 04/12/2026: etiquetas por ROLLO (ROLL FEED / ANTIGUA (TERMO)) con versiones · 95b-conversiones-etiquetas.js
+    // 04/12/2026: etiquetas por KG (ROLL FEED / ANTIGUA (TERMO)) con versiones · 95b-conversiones-etiquetas.js
     if(R.modo==='etiquetas')return `${modoHtml()}${W.glacialEtiquetasUI?W.glacialEtiquetasUI.html():'<div class="adm-msg e">Las conversiones de etiquetas no están disponibles en esta versión.</div>'}`;
     if(R.modo==='insumo'){const err=AD()&&AD().cache.error&&(AD().cache.error.factores||AD().cache.error.insumos);
       return `${R.msg?`<div class="adm-msg ${R.msg.t}" role="status">${esc(R.msg.x)}</div>`:''}${err?`<div class="adm-msg e">${esc(err)}</div>`:''}

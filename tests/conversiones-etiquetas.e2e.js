@@ -1,7 +1,7 @@
 /* Conversiones de etiquetas (95b, 04/12/2026) en el navegador, 390 y 1280 px. Datos ficticios; base de datos de mentira en la página.
    · Receta por línea › «Conversiones de etiquetas»: dos grupos (ROLL FEED / ANTIGUA (TERMO)) con la tabla oficial.
    · Modificar: validación, paso de confirmación, guardado de UNA versión nueva (las anteriores intactas) e historial.
-   · Insumos › «Etiquetas en rollos»: 50 000 UND de 380 ml RF = 10 rollos; real registrado; aviso de factor sospechoso.
+   · Insumos › «Etiquetas en kg» (04/12/2026: la conversión es por kg): 50 000 UND de 380 ml RF = 10 kg; real registrado; aviso de factor sospechoso.
    · Un usuario sin «administrar factores» solo consulta.
    Uso: GLX_LIBS=/ruta node tests/conversiones-etiquetas.e2e.js (GLX_CAPTURAS=/carpeta guarda capturas) */
 'use strict';
@@ -37,7 +37,7 @@ const ok = (c, t) => { console.log((c ? '✔ ' : '✘ FALLA ') + t); if (!c) fal
     ok(/CONVERSIONES DE ETIQUETAS/.test(t) && /ROLL FEED/.test(t) && /ANTIGUA \(TERMO\)/.test(t), `${ancho} px: sección con los dos grupos`);
     const vals = await P.evaluate(() => [...document.querySelectorAll('[data-ce-sel]')].map(b => b.getAttribute('data-ce-sel') + '=' + b.querySelector('.ce-val').firstChild.textContent.replace(/\D/g, '')));
     ok(JSON.stringify(vals) === JSON.stringify(['ROLL_FEED|380=5000', 'ROLL_FEED|625=3500', 'ROLL_FEED|1000=2250', 'ROLL_FEED|1500=1600', 'ANTIGUA|380=1562', 'ANTIGUA|625=1100', 'ANTIGUA|1000=1000', 'ANTIGUA|2500=570']), `${ancho} px: tabla oficial exacta ` + vals.join(' '));
-    ok(/10 rollos/.test(t) || /10 rollos/.test(await P.evaluate(() => document.getElementById('ce-res').textContent)), `${ancho} px: calculadora 50 000 × 1 ÷ 5 000 = 10 rollos`);
+    ok(/10 kg/.test(await P.evaluate(() => document.getElementById('ce-res').textContent)) && !/rollos completos/.test(t), `${ancho} px: calculadora 50 000 × 1 ÷ 5 000 etiquetas por kg = 10 kg`);
     await P.click('[data-ce-sel="ANTIGUA|380"]'); await P.waitForTimeout(150);
     ok(/ANTIGUA \(TERMO\) · 380 ml/.test(await txt()), `${ancho} px: elegir ANTIGUA 380 ml`);
     if (process.env.GLX_CAPTURAS) await P.screenshot({ path: process.env.GLX_CAPTURAS + `/etiquetas-conversiones-${ancho}.png`, fullPage: true });
@@ -72,9 +72,9 @@ const ok = (c, t) => { console.log((c ? '✔ ' : '✘ FALLA ') + t); if (!c) fal
     });
     await P.waitForTimeout(200);
     t = await txt();
-    ok(/Etiquetas en rollos/.test(t) && /ROLL FEED · 380 ml/.test(t) && /\b10\b/.test(t), `${ancho} px: Insumos › Etiquetas en rollos con 10 rollos teóricos`);
-    ok(/Consumo alto/.test(t) && /\+2/.test(t), `${ancho} px: real 12 rollos (registrado) frente a 10: consumo alto +2`);
-    ok(/Parece el número de etiquetas por rollo/.test(t), `${ancho} px: aviso del factor 570 en la receta de PET1`);
+    ok(/Etiquetas en kg/.test(t) && /ROLL FEED · 380 ml/.test(t) && /\b10\b/.test(t) && /kg teóricos/i.test(t) && !/rollos teóricos/i.test(t), `${ancho} px: Insumos › Etiquetas en kg con 10 kg teóricos`);
+    ok(/Consumo alto/.test(t) && /\+2/.test(t), `${ancho} px: real 12 kg (registrado) frente a 10: consumo alto +2`);
+    ok(/Parece el número de etiquetas por kg/.test(t), `${ancho} px: aviso del factor 570 en la receta de PET1`);
     ok(/Por turno/.test(t) && /Por línea/.test(t), `${ancho} px: acumulado por turno y por línea`);
     if (process.env.GLX_CAPTURAS) await P.screenshot({ path: process.env.GLX_CAPTURAS + `/etiquetas-rollos-${ancho}.png`, fullPage: true });
     ok(await P.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), `${ancho} px: sin desborde lateral`);

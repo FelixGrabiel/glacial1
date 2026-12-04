@@ -16,10 +16,11 @@ La tabla oficial vive en el código como **versión 0**. Cada tipo y presentaci�
 ## Fórmulas
 
 - Etiquetas requeridas = Producción (UND) × factor de la receta (etiquetas por unidad). No se asume 1 por unidad.
-- Rollos equivalentes = Etiquetas requeridas ÷ Etiquetas por rollo. Se guardan con todos sus decimales (consumo teórico).
-- Rollos completos a entregar = redondeo hacia arriba de los rollos equivalentes. Es el único caso que redondea.
-- Rollos reales = consumo real registrado (UND) ÷ Etiquetas por rollo.
-- Diferencia = rollos reales − rollos teóricos.
+- **La conversión es POR KG** (04/12/2026, Producción: «Es 5000 por kg»): cuántas etiquetas hay en 1 kg de rollo, para ROLL FEED y ANTIGUA (TERMO).
+- Kg equivalentes = Etiquetas requeridas ÷ Etiquetas por kg. Se guardan con todos sus decimales (consumo teórico). No se redondea.
+- Kg reales = consumo real registrado (UND) ÷ Etiquetas por kg.
+- Diferencia = kg reales − kg teóricos.
+- En el código los campos internos siguen llamándose `rollos`, `porRollo`, `etqPorRollo` (compatibilidad); en pantalla y Excel dice kg.
 - Estado: «Normal» si la diferencia es menor que 1 rollo (redondeo) o no pasa la tolerancia (3 %, o la de Administración). Si no, «Consumo alto» o «Consumo bajo».
 
 Cada producción usa la conversión **vigente en su fecha**.
@@ -32,20 +33,20 @@ Cada producción usa la conversión **vigente en su fecha**.
   - una calculadora;
   - el historial de versiones.
   
-  «Modificar conversión» pide el tipo, la presentación, las etiquetas por rollo, la fecha de vigencia y un motivo obligatorio. Luego muestra un paso de **confirmación** con el valor anterior, el nuevo y la variación. Una versión **programada** (que aún no rige) se puede anular, con motivo.
+  «Modificar conversión» pide el tipo, la presentación, las etiquetas por kg, la fecha de vigencia y un motivo obligatorio. Luego muestra un paso de **confirmación** con el valor anterior, el nuevo y la variación. Una versión **programada** (que aún no rige) se puede anular, con motivo.
 - **Asistente › Insumos › «Etiquetas en rollos»**. Muestra el consumo teórico y el real:
   - por presentación y tipo, por turno, por línea, y el detalle por orden;
   - el período puede ser el día, 7 días o 30 días;
   - una comparación entre ROLL FEED y ANTIGUA.
   
   Almacén también entra a esta vista.
-- **Reporte General (Excel)**: hoja «Etiquetas (rollos)» con estas columnas:
+- **Reporte General (Excel)**: hoja «Etiquetas (kg)» con estas columnas:
   - Presentación, Tipo de etiqueta, Producción;
   - Factor de consumo, Etiquetas requeridas, Conversión;
-  - Rollos equivalentes, Consumo real, Diferencia, Estado.
+  - Kg equivalentes, Consumo real (kg), Diferencia (kg), Estado.
 - **Resumen del Asistente** (avisos de los últimos 7 días):
   - consumo alto o bajo frente al estándar, nunca por redondeo;
-  - un factor de receta mayor que 5 etiquetas por unidad, que probablemente es el número de etiquetas por rollo.
+  - un factor de receta mayor que 5 etiquetas por unidad, que probablemente es el número de etiquetas por kg.
 - **GLACIAL AI e informes**: `glacialEtiquetas.analisis(desde, hasta)` devuelve en un solo objeto:
   - las filas;
   - los totales por turno, por línea y por presentación;
@@ -92,7 +93,7 @@ Reglas:
 - La vigencia no puede ser anterior a hoy, así que las producciones cerradas no cambian.
 - No puede haber dos versiones de la misma conversión con la misma fecha.
 - No se guarda una versión con el mismo valor que ya rige.
-- Las etiquetas por rollo deben ser un número entero mayor que 0.
+- Las etiquetas por kg deben ser un número entero mayor que 0.
 
 `glacial_76` hace cumplir en el servidor que:
 
