@@ -138,8 +138,9 @@
       const cands=[insumo,...cache.insumos.filter(i=>i.grupo===insumo).map(i=>i.codigo)];
       const aciertos=[];
       cands.forEach(code=>{const r=N.consumoCatalogo(cache.factores,{insumo:code,linea,marca,presentacion,fecha:f},cant||{});if(!r.error)aciertos.push({code,r});});
-      if(aciertos.length!==1)return null;                       // sin factor o dos variantes a la vez: quien llama usa su cálculo anterior
-      const {code,r}=aciertos[0],ins=cache.insumos.find(i=>i.codigo===code);
+      const elegido=N.elegirVariante(aciertos);
+      if(!elegido)return null;                                  // sin factor o dos variantes a la vez: quien llama usa su cálculo anterior
+      const {code,r}=elegido,ins=cache.insumos.find(i=>i.codigo===code);
       const kg=ins&&Number(ins.kgPorUnidad)>0?Number(ins.kgPorUnidad):0;   // stretch por rollo: el Nuevo registro y el Inicio lo siguen mostrando en kg
       if(kg){const base=ins.grupo&&cache.insumos.find(i=>i.codigo===ins.grupo);
         return {valor:r.valor*kg,factor:{...r.factor,factor:Number(r.factor.factor)*kg},paletas:r.paletas,unidad:(base&&base.unidad)||'kg',nombre:(base&&base.nombre)||insumo};}

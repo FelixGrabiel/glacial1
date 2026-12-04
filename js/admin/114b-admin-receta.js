@@ -22,6 +22,10 @@
   function presentaciones(factores,linea){
     const m=new Map();
     (factores||[]).forEach(f=>{if(f&&f.linea===linea&&f.presentacion&&f.presentacion!=='*'){const k=normP(f.presentacion);if(!m.has(k))m.set(k,f.presentacion);}});
+    /* 04/12/2026: en B7L las presentaciones son pocas y fijas (7 y 10 Litros). Si alguna tiene un factor propio (Fontlife 7 L), las demás
+       también se muestran para que su receta (la general) siga a la vista. */
+    const fijas=linea==='B7L'?['7 Litros','10 Litros']:[];
+    if(m.size)fijas.forEach(p=>{const k=normP(p);if(!m.has(k))m.set(k,p);});
     return [...m.values()].sort((a,b)=>tamano(a)-tamano(b)||String(a).localeCompare(String(b),'es'));
   }
   /** Tamaño en ml de una presentación («pack_regular_625mlx15und/ln» → 625, «2.5Lx6und» → 2500), para ordenar. */
@@ -195,7 +199,7 @@
   function filas(){return receta(FACT(),R.linea,R.pres,hoy());}
   function pendientes(){
     // Insumos que esta línea ya usa (tienen algún factor) y que faltan para esta presentación.
-    const usados=new Set(FACT().filter(f=>f.linea===R.linea).map(f=>f.insumo)),tiene=new Set(filas().map(r=>r.insumo));
+    const usados=new Set(FACT().filter(f=>f.linea===R.linea&&(!f.marca||f.marca==='*')).map(f=>f.insumo)),tiene=new Set(filas().map(r=>r.insumo));
     return [...usados].filter(i=>!tiene.has(i)).map(insumo);
   }
   function filaHtml(r){

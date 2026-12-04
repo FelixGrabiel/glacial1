@@ -909,6 +909,18 @@ const MARCAS_POLIETILENO_B7L_SI = [
   'aro'
 ];
 
+/* 04/12/2026: Fontlife ahora también sale en 7 Litros y va igual que las otras marcas de 7 L: 2 bidones por paquete,
+   126 por paleta, lámina (polietileno; en el catálogo, el de 56 cm) y stretch (en el catálogo, rollo de 2 kg).
+   Fontlife 10 Litros sigue igual: 1 bidón por paquete, 85 por paleta y sin lámina. */
+function esFontlife7L(marca, presentacion){
+  const m = normalizarTexto(marca), p = normalizarTexto(presentacion);
+  return /font ?life|fontilfe/.test(m) && /(^|[^0-9.])7 ?(l|lt|lts|litros?)\b/.test(p);
+}
+
+function usaPolietilenoB7L(marca, presentacion){
+  return MARCAS_POLIETILENO_B7L_SI.includes(normalizarTexto(marca)) || esFontlife7L(marca, presentacion);
+}
+
 
 /* =========================================================
    REGLAS DE STRETCH FILM — B7L / C20L / B20L
@@ -1168,9 +1180,7 @@ function calcularPolietileno(){
 
   if(draft.linea === 'B7L'){
 
-    const m = normalizarTexto(draft.marca);
-
-    if(MARCAS_POLIETILENO_B7L_SI.includes(m)){
+    if(usaPolietilenoB7L(draft.marca, draft.presentacion)){
 
       return Math.round(
         (paletas * POLIETILENO_B7L_FACTOR) * 100
@@ -1392,7 +1402,7 @@ function obtenerUnidadesPorPalet(linea, marca, presentacion){
     }
     if(m === 'fontlife'){
 
-      return 85;
+      return esFontlife7L(marca, presentacion) ? 126 : 85;
 
     }
 

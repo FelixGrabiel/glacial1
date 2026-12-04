@@ -38,7 +38,7 @@ const NOMBRES=['CAJAS_PREFORMAS_DIVISOR','FACTOR_CARTON_PET','FACTOR_POLIETILENO
   'POLIETILENO_B7L_FACTOR','POLIETILENO_C20L_FACTOR','MARCAS_POLIETILENO_B7L_SI','STRETCHFILM_B7L_FACTOR','STRETCHFILM_C20L_FACTOR','STRETCHFILM_B20L_FACTOR'];
 ['RATIOS_PRESENTACION_PET1','RATIOS_PRESENTACION_PET2'].forEach(n=>{su[n]=tomarDe(c01,n);});
 const cfg={PRESENTACIONES_POR_LINEA:tomarDe(c01,'PRESENTACIONES_POR_LINEA')};NOMBRES.forEach(n=>{cfg[n]=tomarDe(u,n);su[n]=cfg[n];});
-const FUN=['num','normalizarTexto','consumoInsumoCatalogo','obtenerDivisorCajasPreformas','calcularCajasPreformas','obtenerFactorCartonPET','calcularPlanchasCarton',
+const FUN=['num','normalizarTexto','esFontlife7L','usaPolietilenoB7L','consumoInsumoCatalogo','obtenerDivisorCajasPreformas','calcularCajasPreformas','obtenerFactorCartonPET','calcularPlanchasCarton',
   'obtenerFactorPolietileno','calcularPolietileno','obtenerFactorStretchFilm','calcularStretchFilm'];
 vm.runInContext(FUN.map(f=>funcion(u,f)).join('\n')+'\nvar draft=null;',su);
 const mig=N.factoresDesdeCodigo(cfg,'2020-01-01');
