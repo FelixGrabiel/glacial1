@@ -771,7 +771,13 @@
     if(ta.concat(tb).some(t=>t.i===null))return false;                 // sin horario no se puede comprobar: no se suma
     const marcas=new Set(ta.map(t=>t.marca));
     if(tb.some(t=>marcas.has(t.marca)))return false;                    // repite marca: es otra versión del mismo reporte
-    return ta.every(x=>tb.every(y=>Math.min(x.f,y.f)-Math.max(x.i,y.i)<=TOLERANCIA_CRUCE_MIN));
+    return ta.every(x=>tb.every(y=>Math.min(x.f,y.f)-Math.max(x.i,y.i)<=TOLERANCIA_CRUCE_MIN||cambioCortoDentro(x,y)));
+  }
+  /* 04/12/2026 (PET1 02/12 DÍA): un cambio corto de otra marca DENTRO del horario de la otra (Aro 14:00–14:50 en medio de
+     Scala 07:00–17:00) es producción distinta, no otra versión del reporte: cuenta. Una versión repetida tiene casi el mismo horario. */
+  function cambioCortoDentro(x,y){
+    const [c,l]=(x.f-x.i)<=(y.f-y.i)?[x,y]:[y,x];
+    return c.i>=l.i&&c.f<=l.f&&(c.f-c.i)*4<=(l.f-l.i);
   }
 
   const API=Object.freeze({
