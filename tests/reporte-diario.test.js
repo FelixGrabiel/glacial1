@@ -74,7 +74,7 @@ ok(m.numeroSemana===48&&m3.secundaria==='Bidones disponibles'&&m3.columnas[0].se
 
 /* 4b) envío por WhatsApp: resumen que acompaña al archivo */
 {const txt=D.resumenTexto(m);
-ok(/\*REPORTE DIARIO DE PRODUCCIÓN · BIDONES 7 L\*/.test(txt)&&/29\/11\/2026 · DOMINGO · Turno DÍA/.test(txt)&&/Producción efectiva: \*9,324 bidones\* \(93\.2% de 10,000\)/.test(txt),'resumen para WhatsApp: título, fecha, turno y producción con % del programado');
+ok(/\*REPORTE DIARIO DE PRODUCCIÓN · BIDONES 7 L – SCALA S\/G\*/.test(txt)&&/29\/11\/2026 · DOMINGO · Turno DÍA/.test(txt)&&/Producción efectiva: \*9,324 bidones\* \(93\.2% de 10,000\)/.test(txt),'resumen para WhatsApp: título, fecha, turno y producción con % del programado');
 ok(/Ratio real \(con paradas\): 777 B\/H · sin paradas: 981 B\/H/.test(txt)&&/Semana 48: 39,436 bidones/.test(txt),'incluye los dos ratios y la producción de la semana');
 ok(m.paradasDetalle.length===2&&m.paradasDetalle[0].tipo==='PROGRAMADA'&&m.paradasDetalle[0].minutos===110&&m.mermasDetalle[0].unidades===111&&m.personalLista.length===14,'el modelo trae el detalle para el Excel: paradas, mermas en unidades y personal');}
 
@@ -84,5 +84,16 @@ ok(/glacialReporteDiario\.exportar\(\)/.test(f08)&&/glacialReporteDiario\.editar
 ok(html.indexOf('62b-reporte-diario.js?v=')>html.indexOf('62-reporte-registro.js?v='),'index.html carga 62b después de 62');
 ok(/personalRequerido:Object\.assign\(\{\},remota\.personalRequerido/.test(f47),'la configuración expone personalRequerido');
 ok(D.alto(m)>2000,'la imagen calcula su alto según el contenido');
+
+/* 04/12/2026: la presentación al lado de la línea en el título (imagen, Excel y texto de WhatsApp) */
+{const T=D.tituloLinea,c=(marca,presentacion)=>({marca,presentacion});
+ok(T('PET 2',[c('Scala','Pack_Regular_625mlx15und/ln')])==='PET 2 – SCALA S/G 625 ML','una marca: «PET 2 – SCALA S/G 625 ML»');
+ok(T('PET 2',[c('Glacial','Pack_Regular_625mlx15und/ln'),c('Scala_Gas','Pack_Regular_625mlx15und/ln')])==='PET 2 – GLACIAL S/G · SCALA C/G 625 ML','dos marcas del mismo formato: «GLACIAL S/G · SCALA C/G 625 ML»');
+ok(T('PET 1',[c('Scala','Pack_Regular_2.5Lx6und'),c('Aro','Pack_Regular_2.5Lx6und'),c('Scala','Pack_Regular_2.5Lx6und')])==='PET 1 – SCALA S/G · ARO S/G 2.5 L','2.5 L y sin repetir la misma marca');
+ok(T('PET 1',[c('scala_Manzana','Pack_Regular_2.5Lx6und')])==='PET 1 – SCALA MANZANA 2.5 L','saborizada: lleva su sabor, sin S/G');
+ok(T('PET 2',[c('Scala','Pack_Regular_625mlx15und/ln'),c('Bells','Pack_Regular_2.5Lx6und')])==='PET 2 – SCALA S/G 625 ML · BELLS S/G 2.5 L','formatos distintos: cada marca con su volumen');
+ok(T('CAJAS 20 L',[c('Cuisine','Caja 20 Litros')])==='CAJAS 20 L – CUISINE S/G'&&T('PET 2',[])==='PET 2','si la línea ya dice el volumen (CAJAS 20 L) no se repite; sin marcas queda solo la línea');
+ok(/^PET|^B|^C/.test(m.titulo||'')&&m.titulo.indexOf(m.nombre)===0&&m.titulo.length>m.nombre.length,'el modelo trae el título con la presentación: '+m.titulo);
+ok(/m\.titulo\|\|m\.nombre/.test(leer('js/produccion/62c-reporte-diario-excel.js'))&&/txt\(x,m\.titulo\|\|m\.nombre/.test(leer('js/produccion/62b-reporte-diario.js')),'la imagen y el Excel usan el título con la presentación');}
 
 console.log(fallas?fallas+' fallas':'todo correcto');process.exit(fallas?1:0);

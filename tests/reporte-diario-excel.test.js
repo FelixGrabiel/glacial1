@@ -30,6 +30,9 @@ const png='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEh
 const wb=X.construir(ExcelJS,m,{imagenPng:png,imagenAncho:1,imagenAlto:1});
 ok(wb.worksheets.map(w=>w.name).join('|')==='Reporte diario|Gráficos|Datos','tres hojas: Reporte diario, Gráficos y Datos');
 const ws=wb.getWorksheet('Reporte diario');
+ok(ws.getCell('F3').value==='BIDONES 7 L','sin título con presentación (modelo antiguo): el encabezado sigue con el nombre de la línea');
+{const wt=X.construir(ExcelJS,Object.assign({},m,{titulo:'PET 2 – GLACIAL S/G · SCALA C/G 625 ML'}),{imagenPng:png,imagenAncho:1,imagenAlto:1});
+ok(wt.getWorksheet('Reporte diario').getCell('F3').value==='PET 2 – GLACIAL S/G · SCALA C/G 625 ML','el encabezado del Excel muestra la presentación al lado de la línea (04/12/2026)');}
 const formulas=[];ws.eachRow(r=>r.eachCell(c=>{if(c.formula)formulas.push([c.address,c.formula,c.result]);}));
 const f=t=>formulas.find(x=>x[1].includes(t));
 ok(f('MOD(')&&/MOD\(\w+\d+-\w+\d+,1\)\*24/.test(f('MOD(')[1]),'horas de producción con fórmula (cruza la medianoche con MOD)');

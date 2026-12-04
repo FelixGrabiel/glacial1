@@ -180,7 +180,7 @@
     ws.getRow(1).height=6;r=2;
     unir('B2','E3','GLACIAL',{neg:true,tam:22,color:C.blanco,fondo:C.navy,indent:1});
     unir('F2','J2','REPORTE DIARIO DE PRODUCCIÓN',{neg:true,tam:14,color:C.blanco,fondo:C.navy});
-    unir('F3','J3',m.nombre,{neg:true,tam:20,color:C.blanco,fondo:C.navy});
+    unir('F3','J3',m.titulo||m.nombre,{neg:true,tam:(m.titulo||'').length>26?14:20,color:C.blanco,fondo:C.navy});
     unir('K2','M2',m.fechaTexto+' · '+m.diaSemana,{neg:true,tam:11,color:C.blanco,fondo:C.navy,al:'right'});
     unir('K3','M3','TURNO '+m.bloque+' · '+m.estado,{neg:true,tam:11,color:'BFE3F5',fondo:C.navy,al:'right'});
     ws.getRow(2).height=26;ws.getRow(3).height=32;
