@@ -20,12 +20,16 @@ const ok = (c, t) => { console.log((c ? '✔ ' : '✘ FALLA ') + t); if (!c) fal
     const oficial = loadRecordsOficiales().some(x => x.id === 'r_copia');
     vergraficosHistorial('r_copia'); await new Promise(z => setTimeout(z, 900));
     const t = document.getElementById('tab-content').innerText;
+    let alerta = ''; window.alert = m => { alerta = String(m); };
+    const ex = obtenerRegistroExportacion();
+    const exporta = !!(ex && ex.rec && ex.rec.id === 'r_copia') && !alerta;
     vergraficosHistorial('r_no_existe'); await new Promise(z => setTimeout(z, 300));
     const t2 = document.getElementById('tab-content').innerText;
-    return { oficial, largo: t.length, aviso: /no cuenta en los indicadores/.test(t), registro: /2026-12-02/.test(t), t2 };
+    return { oficial, largo: t.length, aviso: /no cuenta en los indicadores/.test(t), registro: /2026-12-02/.test(t), t2, exporta, alerta };
   });
   ok(r.oficial === false, 'la copia EN REGISTRO no está en la lista oficial (por eso salía en blanco)');
   ok(r.largo > 500 && r.registro, 'ahora «Gráficos» de esa copia muestra el tablero (antes quedaba en blanco): ' + r.largo + ' caracteres');
+  ok(r.exporta, '«Exportar Excel» de ese reporte funciona (antes: «No se encontró el registro seleccionado»): ' + r.alerta);
   ok(r.aviso, 'con un aviso: no cuenta en los indicadores ni en el Reporte diario');
   ok(/No se encontró ese reporte/.test(r.t2), 'un reporte que ya no existe dice «No se encontró ese reporte» en vez de quedar en blanco');
   ok(!D.errores.length, 'sin errores en la página' + (D.errores.length ? ': ' + D.errores.slice(0, 3).join(' | ') : ''));

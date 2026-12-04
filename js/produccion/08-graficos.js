@@ -929,9 +929,13 @@ function obtenerRegistroExportacion(){
     return null;
   }
 
-  const rec = state.viewingRecordId
+  let rec = state.viewingRecordId
     ? all.find(r => r.id === state.viewingRecordId)
     : all[all.length - 1];
+  // 04/12/2026: un reporte que no cuenta en los oficiales (otro del turno ya lo reemplaza) igual se puede exportar.
+  if(!rec && state.viewingRecordId){
+    rec = (loadRecords() || []).find(r => r && r.id === state.viewingRecordId) || null;
+  }
 
   if(!rec){
     alert('No se encontró el registro seleccionado.');
