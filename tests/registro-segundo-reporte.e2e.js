@@ -77,6 +77,17 @@ const ok = (c, t) => { console.log((c ? '✔ ' : '✘ FALLA ') + t); if (!c) fal
     return draft.cuadros[3].marca;
   });
   ok(r3 === AB.A.marca, 'si en esa producción ya se escribió algo a mano (botellas sopladas), la marca se respeta');
+  /* 04/12/2026 (PET2 03/12): la marca ya finalizada en el otro reporte, escrita a mano con horario cruzado, NO se deja finalizar */
+  const r4 = await P.evaluate(async () => {
+    const cs = normalizarCuadros(draft); Object.assign(cs[3], { horaInicio: '07:20', horaFin: '16:30' });
+    const f = validarReporteParaFinalizar(); let msg = ''; window.alert = t => { msg = String(t); };
+    await finalizarCuadroProduccion(3);
+    return { f: f.filter(t => /Producción 4:.*ya está en otro reporte finalizado/.test(t)), msg, est: draft.cuadros[3].estadoCuadro || '' };
+  });
+  ok(r4.f.length === 1, '«Falta para finalizar» avisa que la marca ya está en otro reporte finalizado del turno: ' + r4.f.join(' | '));
+  ok(/No se puede finalizar Producción 4/.test(r4.msg) && r4.est !== 'FINALIZADO', 'finalizar esa producción se bloquea con el aviso (no queda finalizada): ' + r4.msg.slice(0, 160));
+  const r5 = await P.evaluate(() => { const cs = normalizarCuadros(draft); Object.assign(cs[3], { horaInicio: '16:30', horaFin: '18:30' }); return validarReporteParaFinalizar().filter(t => /ya está en otro reporte/.test(t)).length; });
+  ok(r5 === 0, 'la misma marca en un tramo POSTERIOR (16:30–18:30) sí se permite');
   const errores = D.errores.filter(e => !/Guardado de "reportes" bloqueado|Error guardando avance/.test(e));
   ok(errores.length === 0, 'sin errores en la página' + (errores.length ? ': ' + errores.slice(0, 3).join(' | ') : ''));
   await H.cerrar();
