@@ -1,4 +1,4 @@
--- GLACIAL · glacial_76 · CONVERSIONES DE ETIQUETAS (apParametros/conversionesEtiquetas · js/asistente/95b-conversiones-etiquetas.js) *** APLICADA en PRUEBAS (04/12/2026) ***
+-- GLACIAL · glacial_76 · CONVERSIONES DE ETIQUETAS (apParametros/conversionesEtiquetas · js/asistente/95b-conversiones-etiquetas.js) *** APLICADA en PRUEBAS y PRODUCCIÓN (04/12/2026) ***
 --
 -- Por qué: cuántas etiquetas trae cada rollo (ROLL FEED / ANTIGUA (TERMO)) por presentación, con versiones y fecha de vigencia.
 -- La tabla oficial vive en el código (versión 0); el documento solo guarda las versiones nuevas.
