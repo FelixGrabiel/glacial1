@@ -19,10 +19,10 @@ ok(/id="ap-rec-linea"/.test(p72)&&/sinCuadros\?valor\('ap-rec-linea'\)/.test(p72
 ok(/alert\('Elige el cuadro al que se destina lo recibido\.'\)/.test(p72)&&/return;\}\s*if\(!String\(datos\.linea/.test(p72),'se avisa antes de cerrar la ventana (no se pierde lo escrito)');
 
 /* Resumen: «Para empezar» (configuración pendiente) y flujo del turno */
-ok(/function pasosEmpezar\(ctx\)/.test(p72)&&/function tarjetaEmpezar\(ctx\)/.test(p72)&&/\$\{tarjetaEmpezar\(ctx\)\}/.test(p72),'el Resumen muestra «Para empezar»');
+ok(/function pasosEmpezar\(ctx\)/.test(p72)&&/function tarjetaEmpezar\(ctx\)/.test(p72)&&/configPend\?tarjetaEmpezar\(ctx\)/.test(p72),'el Resumen muestra «Para empezar»');
 ok(['Catálogo de insumos','Factores de consumo','Programación de este turno','Conteo de existencias en Producción'].every(t=>p72.includes(t)),'revisa catálogo, factores, programación y conteo');
 ok(['Contar','Ver faltantes','Solicitar','Recibir','Consumo y merma'].every(t=>p72.includes("'"+t+"'")),'el flujo del turno tiene sus cinco pasos con botón');
-ok(/'Para empezar · '\+pend\.length/.test(p72)&&/'Flujo del turno'/.test(p72),'la tarjeta se reduce a «Flujo del turno» cuando todo está configurado');
+ok(/'Para empezar · '\+\(pasos\.length-pend\.length\)/.test(p72)&&/'Flujo del turno'/.test(p72),'la tarjeta se reduce a «Flujo del turno» cuando todo está configurado');
 
 /* Orden visual (31/10/2026) */
 ok(/\.ap input\[type=checkbox\],\.ap input\[type=radio\]\{width:18px;height:18px;min-height:0/.test(p72),'las casillas dejan de heredar el tamaño de los campos de texto (en Historial salían gigantes)');
