@@ -545,14 +545,17 @@
 
     if(!e || e==='PENDIENTE')return boton('iniciar','Iniciar presentación')+
       boton('cancelar','✕ Cancelar');
+    // 04/12/2026: «Terminar y cambiar» cierra SOLO esta presentación con su hora real de fin e inicia la siguiente con la suya
+    // (p. ej. Regular terminó 10:00 y Scala Gas empezó 10:20). «Finalizar presentación» sigue cerrando la línea completa.
+    const cambio=otrasPresentacionesAbiertas(x).length ? boton('terminar','⇄ Terminar y cambiar de presentación') : '';
     if(e==='DETENIDA' || e==='LISTA')return boton('corregirInicio','Corregir hora inicio')+
-      boton('reanudar','Reanudar producción')+compl+boton('finalizar','Finalizar presentación')+
+      boton('reanudar','Reanudar producción')+compl+cambio+boton('finalizar','Finalizar presentación')+
       boton('cancelar','✕ Cancelar');
     if(e==='PAUSA')return boton('corregirInicio','Corregir hora inicio')+
-      boton('reanudar','Reanudar producción')+compl+boton('cancelar','✕ Cancelar');
+      boton('reanudar','Reanudar producción')+compl+cambio+boton('cancelar','✕ Cancelar');
     if(e==='EN_PRODUCCION')return boton('corregirInicio','Corregir hora inicio')+
       boton('detener','Detener línea')+boton('pausa','Pausa programada')+
-      boton('finalizar','Finalizar presentación')+boton('cancelar','✕ Cancelar');
+      cambio+boton('finalizar','Finalizar presentación')+boton('cancelar','✕ Cancelar');
     return '';
   }
   function avisoAccion(x){
@@ -1678,6 +1681,51 @@
   // Cierra los registros de parada abiertos. Al reanudar/cancelar: ahora.
   // Al finalizar sin hora informada (usarEstandar): inicio + estándar si es
   // programada con estándar; si no, la hora de cierre. Nunca después del cierre.
+  /* Otras presentaciones del MISMO plan y línea que todavía no terminan (candidatas a «la que sigue»). */
+  function otrasPresentacionesAbiertas(x){
+    const propia=llave(x.linea,x.fecha,x.turnoPlan || x.turno,x.marca,x.presentacion);
+    return (loadProgramaciones() || []).filter(p=>{
+      if(!p || p.linea!==x.linea || p.fecha!==x.fecha || p.clave===propia || num(p.cantidadProgramada)<=0)return false;
+      const mismo=x.turnoPlan==='DÍA' ? ['DÍA','INTERMEDIO'].includes(p.turno) : p.turno===(x.turnoPlan || x.turno);
+      return mismo && !['FINALIZADA','CANCELADA'].includes(p.estadoOperacion?.estado);
+    });
+  }
+  function hhmmDe(ms){const d=new Date(ms);return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');}
+  /* «Terminar y cambiar de presentación»: hora real de fin de esta, cuál sigue y a qué hora empezó. null = cancelado. */
+  function pedirCambioPresentacion(x){
+    const leerHora=(texto,sugerida)=>{
+      const v=prompt(texto,sugerida);
+      if(v===null)return null;
+      const h=String(v).trim();
+      if(!/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(h)){alert('Hora inválida. Usa HH:MM, por ejemplo 10:00.');return null;}
+      const ms=instanteDeTurno(x.fecha,h,x.turno);
+      if(!Number.isFinite(ms) || ms>ahoraServidor()+60000){alert('La hora '+h+' no es válida o está en el futuro.');return null;}
+      return {ms,hora:h};
+    };
+    const fin=leerHora('¿A qué hora TERMINÓ '+x.marca+' ('+x.linea+')? (HH:MM)',hhmmDe(ahoraServidor()));
+    if(!fin)return null;
+    const inicioActual=num(x.op?.inicio);
+    if(inicioActual && fin.ms<inicioActual){alert('La hora de fin ('+fin.hora+') no puede ser antes de su inicio ('+hhmmDe(inicioActual)+').');return null;}
+    const otras=otrasPresentacionesAbiertas(x);
+    let sig=null,ini=null;
+    if(otras.length){
+      const lista=otras.map((p,n)=>(n+1)+') '+p.marca+' · '+(p.presentacion || '')).join('\n');
+      const v=prompt('¿Qué presentación SIGUE en '+x.linea+'?\n\n'+lista+'\n0) Ninguna (la línea queda sin producir)\n\nEscribe el número:',otras.length===1?'1':'');
+      if(v===null)return null;
+      const n=parseInt(String(v).trim(),10);
+      if(!(n>=0 && n<=otras.length)){alert('Número inválido.');return null;}
+      if(n>0){
+        sig=otras[n-1];
+        ini=leerHora('¿A qué hora EMPEZÓ '+sig.marca+'? (HH:MM)',fin.hora);
+        if(!ini)return null;
+        if(ini.ms<fin.ms){alert('La siguiente no puede empezar ('+ini.hora+') antes de que termine '+x.marca+' ('+fin.hora+').');return null;}
+      }
+    }
+    if(!confirm(x.marca+': termina a las '+fin.hora+'.\n'+(sig?sig.marca+': empieza a las '+ini.hora+'.\n':'No sigue otra presentación por ahora.\n')+
+      '\nEl Avance mostrará cada una en su horario. No se modifican unidades ni Paletas.\n\n¿Confirmar?'))return null;
+    return {finMs:fin.ms,finHora:fin.hora,sig:sig?{clave:sig.clave,marca:sig.marca}:null,inicioMs:ini?ini.ms:0,inicioHora:ini?ini.hora:''};
+  }
+
   function cerrarParadasAbiertas(paradas,ahora,finMs,usarEstandar){
     return (Array.isArray(paradas)?paradas:[]).map(r=>{
       if(!r || num(r.fin)>0)return r;
@@ -2184,7 +2232,7 @@
        !(esSupervisor || esControlOperativo))return;
 
     // FINALIZAR y CANCELAR siguen siendo exclusivos de Producción.
-    if(['finalizar','cancelar','corregirInicio'].includes(accion) && !esSupervisor)return;
+    if(['finalizar','terminar','cancelar','corregirInicio'].includes(accion) && !esSupervisor)return;
 
     // REABRIR exige el permiso específico, independientemente del rol.
     if(accion==='reabrir' && !puedeReabrirProduccion())return;
@@ -2279,6 +2327,11 @@
         finParadaMs=r;                    // null = usar estándar / hora de cierre
       }
     }
+    let cambio=null;
+    if(accion==='terminar'){
+      cambio=pedirCambioPresentacion(x);
+      if(!cambio)return;
+    }
     let motivoReactivacion='';
     if(accion==='reactivar'){
       if(x.op?.estado!=='CANCELADA'){alert('Esta presentación no está cancelada.');return;}
@@ -2317,6 +2370,7 @@
         pausa:e==='EN_PRODUCCION',lista:e==='DETENIDA',
         reanudar:['DETENIDA','LISTA','PAUSA'].includes(e),
         finalizar:['EN_PRODUCCION','DETENIDA','LISTA'].includes(e),
+        terminar:['EN_PRODUCCION','DETENIDA','LISTA','PAUSA'].includes(e),
         cancelar:e!=='CANCELADA' && e!=='FINALIZADA',
         reabrir:e==='FINALIZADA',
         reactivar:e==='CANCELADA',
@@ -2389,6 +2443,34 @@
         op.inicioCorregido=true;
         op.inicioCorregidoEn=ahora;
         op.inicioCorregidoPor=nombreOperador();
+      } else if(accion==='terminar'){
+        const f=Math.min(ahora,cambio.finMs);
+        if(e==='PAUSA' && num(op.pausaDesde)>0)op.pausaAcumuladaMs=num(op.pausaAcumuladaMs)+Math.max(0,f-num(op.pausaDesde));
+        if(['DETENIDA','LISTA'].includes(e) && num(op.detenidaDesde)>0)op.detencionAcumuladaMs=num(op.detencionAcumuladaMs)+Math.max(0,f-num(op.detenidaDesde));
+        op.paradas=cerrarParadasAbiertas(op.paradas,ahora,f);
+        Object.assign(op,{estado:'FINALIZADA',finalizadaEn:f,finalizadaPor:nombreOperador(),finHoraManual:cambio.finHora,terminadaPorCambio:true,
+          finRegistradoEn:ahora,pausaDesde:0,detenidaDesde:0,motivo:'',motivoPausa:'',equipo:'',causa:''});
+        if(cambio.sig){
+          const j=items.findIndex(p=>p.clave===cambio.sig.clave);
+          if(j<0 || j===i)throw new Error('La presentación siguiente ya no está en la programación. Actualiza el tablero.');
+          const p=items[j],po=p.estadoOperacion || {},pe=po.estado;
+          if(['FINALIZADA','CANCELADA'].includes(pe))throw new Error('La presentación siguiente ya está '+pe.toLowerCase()+'. Actualiza el tablero.');
+          const no={...po,actualizadoEn:ahora,actualizadoPor:nombreOperador(),inicioPorCambio:true};
+          if(!pe || pe==='PENDIENTE'){
+            Object.assign(no,{estado:'EN_PRODUCCION',inicio:cambio.inicioMs,inicioRegistradoEn:ahora,inicioRegistradoPor:nombreOperador(),inicioHoraManual:cambio.inicioHora,
+              baseUnidades:num(resumenProgramacionCombinacionTurnos(p.linea,p.fecha,[p.turno],p.marca,p.presentacion).unidadesProducidas),
+              pausaDesde:0,pausaAcumuladaMs:0,detenidaDesde:0,detencionAcumuladaMs:0,motivo:'',equipo:''});
+          }else{
+            // Ya estaba iniciada (a menudo a las 07:00 junto con las demás) o en «cambio temporal»: vale la hora que indica el supervisor.
+            if(pe==='PAUSA' && po.motivoPausa==='Cambio temporal de producción'){no.estado='EN_PRODUCCION';no.pausaDesde=0;no.motivoPausa='';}
+            if(num(po.inicio)!==cambio.inicioMs){
+              Object.assign(no,{inicioAnterior:num(po.inicio) || null,inicio:cambio.inicioMs,inicioHoraManual:cambio.inicioHora,inicioCorregido:true,
+                inicioCorregidoMotivo:'Cambio de presentación: '+x.marca+' terminó a las '+cambio.finHora,inicioCorregidoEn:ahora,inicioCorregidoPor:nombreOperador()});
+            }
+          }
+          items[j]={...p,estadoOperacion:no,historialAlertas:[...(Array.isArray(p.historialAlertas)?p.historialAlertas:[]),{
+            id:`${p.clave}|${ahora}|inicio_por_cambio`,tipo:'inicio_por_cambio',momento:ahora,operador:nombreOperador(),inicio:cambio.inicioMs,anterior:x.marca}].slice(-300)};
+        }
       } else if(accion==='detener'){
         op.estado='DETENIDA';op.motivo=motivo;op.detenidaDesde=ahora;op.equipo=equipoElegido;op.causa=causaElegida;
         // Registro de parada con hora de inicio (fin se completa al reanudar).
@@ -2545,6 +2627,17 @@
           estadoAnterior: 'FINALIZADA',
           finalizadaEnAnterior: num(previo.finalizadaEn),
           finalizadaPorAnterior: previo.finalizadaPor || ''
+        });
+      }
+
+      if(accion === 'terminar'){
+        historialAlertas.push({
+          id: `${k}|${ahora}|terminada_por_cambio`,
+          tipo: 'terminada_por_cambio',
+          momento: ahora,
+          operador: op.actualizadoPor || '',
+          fin: num(op.finalizadaEn),
+          siguiente: cambio.sig ? cambio.sig.marca : ''
         });
       }
 
