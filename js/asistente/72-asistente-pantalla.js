@@ -57,7 +57,7 @@
   const ico=(n,cls)=>`<svg class="ap-ico ${cls||''}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[n]||P.info}</svg>`;
 
   const PESTANAS=[['resumen','Resumen','resumen'],['seguimiento','Seguimiento del turno','barras'],['insumos','Insumos','cajas'],['evidencias','Evidencias','doc'],['lotes','Lotes','cajas'],['proveedores','Proveedores','doc'],['consumo','Consumo','lista'],['receta','Receta por línea','lista'],['merma','Merma','alerta'],['mermas-linea','Mermas por línea','alerta'],['conversiones','Conversiones','lista'],['hielo','Hielo','cajas'],['historial','Historial','reloj']];      // Hielo: 99-asistente-hielo.js (25/11/2026)
-  const SUBINSUMOS=[['existencias','Existencias en Producción'],['factores','Factores'],['requerimientos','Requerimientos'],['solicitudes','Solicitudes'],['prevision','Previsión'],['desviacion','Desviación de consumo']];
+  const SUBINSUMOS=[['existencias','Existencias en Producción'],['factores','Factores'],['requerimientos','Requerimientos'],['solicitudes','Solicitudes'],['prevision','Previsión'],['desviacion','Desviación de consumo'],['etiquetas','Etiquetas en rollos']];      // etiquetas: 95b-conversiones-etiquetas.js (04/12/2026)
   const ESTADO_TXT={EN_PRODUCCION:['En curso','curso'],PAUSA:['En pausa','pausa'],DETENIDA:['Detenida','rojo'],LISTA:['Programada','prog'],PENDIENTE:['Programada','prog'],
     FINALIZADA:['Finalizada','verde'],CANCELADA:['Cancelada','gris']};
   const SOL_TXT={BORRADOR:'Borrador',SOLICITADA:'Solicitada',EN_PREPARACION:'En preparación',ENTREGADA_PARCIAL:'Entregada parcialmente',ENTREGADA:'Entregada',RECIBIDA:'Recibida',
@@ -247,7 +247,7 @@
     if(netos.length)atender.push({ico:'doc',cls:'rojo',txt:`${netos.length===1?'Falta':'Faltan'} ${nombres(netos.map(x=>x.insumo.nombre))} para este turno`,
       acc:puede('asistenteProduccion')?'apSolicitarFaltantes()':`apIr('insumos','solicitudes')`,btn:puede('asistenteProduccion')?'Solicitar a Almacén':'Ver detalle'});
     else if(falt.length)atender.push({ico:'reloj',cls:'gris',txt:`Faltantes ya pedidos a Almacén (en camino): ${nombres(falt.map(r=>r.insumo.nombre))}`,acc:`apIr('insumos','solicitudes')`});
-    const accDe=x=>x.acc==='solicitudes'?`apIr('insumos','solicitudes')`:x.acc==='desviacion'?`apIr('insumos','desviacion')`:`apIr('insumos','prevision')`;
+    const accDe=x=>/^apIr\(/.test(String(x.acc||''))?x.acc:x.acc==='solicitudes'?`apIr('insumos','solicitudes')`:x.acc==='desviacion'?`apIr('insumos','desviacion')`:`apIr('insumos','prevision')`;
     const cls=x=>x.nivel==='critico'?'rojo':x.nivel==='atencion'?'ambar':'gris';
     const prevAt=extra.filter(x=>x.tipo==='PREVISION'&&x.nivel==='atencion');
     extra.filter(x=>!(x.tipo==='PREVISION'&&x.nivel==='atencion')).forEach(x=>atender.push({ico:x.nivel==='info'?'reloj':'alerta',cls:cls(x),txt:x.texto,acc:accDe(x)}));
@@ -371,7 +371,10 @@
       const mins=[];
       D.cache.insumos.filter(i=>i.activo!==false).forEach(i=>{const st=stockAlm_(i.codigo);
         if(st&&st.estado==='OK'&&st.articulo&&num(st.articulo.stockMinimo)>0)mins.push({insumo:i,disponible:st.disponible,minimo:num(st.articulo.stockMinimo)});});
-      return PV().alertasExtra({prevision:prev,desviaciones:desv,solicitudes:D.cache.solicitudes,ahora:D.ahora(),stockMinimoAlmacen:mins});
+      const extra=PV().alertasExtra({prevision:prev,desviaciones:desv,solicitudes:D.cache.solicitudes,ahora:D.ahora(),stockMinimoAlmacen:mins});
+      // Etiquetas en rollos (95b): exceso / defecto frente al estándar (nunca por redondeo) y factores de receta sospechosos, últimos 7 días.
+      let etq=[];try{const G=window.glacialEtiquetas;if(G){const desde=PV().sumarDias(AP.fecha,-6);etq=G.analisis(desde,AP.fecha).alertas.filter(a=>a.nivel!=='info').map(a=>Object.assign({},a,{acc:"apIr('insumos','etiquetas')"}));}}catch(e){console.warn('Asistente: alertas de etiquetas',e);}
+      return extra.concat(etq);
     }catch(e){console.warn('Asistente: alertas de previsión',e);return [];}
   }
   const diaCorto=f=>{const d=new Date(f+'T00:00:00');return ['dom','lun','mar','mié','jue','vie','sáb'][d.getDay()]+' '+f.slice(8,10)+'/'+f.slice(5,7);};
@@ -451,11 +454,15 @@
   function tabInsumos(ctx){
     const ed=puede('asistenteProduccion');
     const sub=SUBINSUMOS.map(([k,t])=>`<button type="button" class="ap-sub ${AP.sub===k?'ap-sub-act':''}" onclick="AP_set('sub','${k}')">${t}</button>`).join('');
-    const cuerpo={existencias:subExistencias,factores:subFactores,requerimientos:subRequerimientos,solicitudes:subSolicitudes,prevision:subPrevision,desviacion:subDesviacion}[AP.sub]||subExistencias;
+    const cuerpo={existencias:subExistencias,factores:subFactores,requerimientos:subRequerimientos,solicitudes:subSolicitudes,prevision:subPrevision,desviacion:subDesviacion,etiquetas:subEtiquetas}[AP.sub]||subExistencias;
     return `<section class="ap-card"><div class="ap-tit-acc"><h2 class="ap-h2 ap-h2-in">Existencias y requerimientos</h2><div class="ap-acc">
         ${ed?`<button type="button" class="ap-btn ap-btn-o" onclick="apIrConteo()">${ico('mas')} Registrar conteo</button>
         <button type="button" class="ap-btn" onclick="apIr('insumos','solicitudes')">${ico('doc')} Preparar solicitud</button>`:''}</div></div>
       <nav class="ap-subs">${sub}</nav>${cuerpo(ctx)}</section>`;
+  }
+  /* Etiquetas en rollos (04/12/2026): consumo teórico en rollos por presentación, turno y línea, con lo real que registra Almacén. */
+  function subEtiquetas(){
+    return window.glacialEtiquetasUI?window.glacialEtiquetasUI.htmlConsumo(AP.fecha):vacio('Las conversiones de etiquetas no están disponibles en esta versión.');
   }
   function subExistencias(ctx){
     const ins=D.cache.insumos.filter(i=>i.activo!==false&&(!AP.exLinea||D.cache.factores.some(f=>f.insumo===i.codigo&&f.linea===AP.exLinea&&Number(f.factor)!==0)));
@@ -1056,7 +1063,7 @@
     if(state.currentTab!=='asistente')return;
     const main=document.getElementById('main');if(!main)return;
     contextoInicial();D.escucharTodo(AP.fecha);
-    if(!puede('ver_asistente')&&puede('moduloAlmacen')){AP.tab='insumos';AP.sub='solicitudes';}
+    if(!puede('ver_asistente')&&puede('moduloAlmacen')){AP.tab='insumos';if(AP.sub!=='etiquetas')AP.sub='solicitudes';}      // Almacén también consulta las etiquetas en rollos
     const ctx=contexto();
     const ev=window.glacialEvidenciasDatos;
     const evVisible=!!(ev&&ev.puedeVer());                                   // la bandeja usa los permisos del Inventario de insumos

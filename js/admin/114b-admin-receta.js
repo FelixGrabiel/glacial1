@@ -192,10 +192,12 @@
         <div class="rc-bot"><button type="button" data-rc-descartar="1">Descartar</button><button type="button" class="p" data-rc-revisar="1">Revisar y guardar (${n})</button></div></div>
       ${R.modal?modalHtml():''}`;
   }
-  const modoHtml=()=>`<div class="rc-chips" role="tablist" aria-label="Ver la receta"><button type="button" class="rc-chip ${R.modo==='pres'?'on':''}" data-rc-modo="pres" aria-selected="${R.modo==='pres'}">Por presentación</button><button type="button" class="rc-chip ${R.modo==='insumo'?'on':''}" data-rc-modo="insumo" aria-selected="${R.modo==='insumo'}">Por insumo (ej. etiquetas)</button></div>`;
+  const modoHtml=()=>`<div class="rc-chips" role="tablist" aria-label="Ver la receta"><button type="button" class="rc-chip ${R.modo==='pres'?'on':''}" data-rc-modo="pres" aria-selected="${R.modo==='pres'}">Por presentación</button><button type="button" class="rc-chip ${R.modo==='insumo'?'on':''}" data-rc-modo="insumo" aria-selected="${R.modo==='insumo'}">Por insumo (ej. etiquetas)</button><button type="button" class="rc-chip ${R.modo==='etiquetas'?'on':''}" data-rc-modo="etiquetas" aria-selected="${R.modo==='etiquetas'}">Conversiones de etiquetas</button></div>`;
 
   function html(){
     estilos();
+    // 04/12/2026: etiquetas por ROLLO (ROLL FEED / ANTIGUA (TERMO)) con versiones · 95b-conversiones-etiquetas.js
+    if(R.modo==='etiquetas')return `${modoHtml()}${W.glacialEtiquetasUI?W.glacialEtiquetasUI.html():'<div class="adm-msg e">Las conversiones de etiquetas no están disponibles en esta versión.</div>'}`;
     if(R.modo==='insumo'){const err=AD()&&AD().cache.error&&(AD().cache.error.factores||AD().cache.error.insumos);
       return `${R.msg?`<div class="adm-msg ${R.msg.t}" role="status">${esc(R.msg.x)}</div>`:''}${err?`<div class="adm-msg e">${esc(err)}</div>`:''}
       <div class="rc-chips" role="tablist">${AN2().LINEAS.map(l=>`<button type="button" role="tab" aria-selected="${l===R.linea}" class="rc-chip ${l===R.linea?'on':''}" data-rc-linea="${l}">${l}</button>`).join('')}</div>${modoHtml()}${htmlInsumo()}`;}

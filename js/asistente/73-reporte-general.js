@@ -146,7 +146,7 @@
     lineas.forEach(l=>{l.personal=dedup(l.personal);});
     if(f.simulado)observaciones.push({nivel:'info',texto:'Factores, identidades y cantidades de este archivo son simulados.'});
     lineas.forEach(l=>l.insumos.filter(i=>i.conTransferencias).slice(0,1).forEach(()=>observaciones.push({nivel:'info',texto:`${l.nombre}: «Entregado» incluye transferencias netas entre líneas.`})));
-    return {fecha:f.fecha,bloque:f.bloque?N.bloqueDe(f.bloque):'',turnoTexto:f.bloque?BLOQUE_TXT[N.bloqueDe(f.bloque)]:'',simulado:!!f.simulado,lineas,apoyo:dedup(apoyo),observaciones};
+    return {fecha:f.fecha,bloque:f.bloque?N.bloqueDe(f.bloque):'',turnoTexto:f.bloque?BLOQUE_TXT[N.bloqueDe(f.bloque)]:'',simulado:!!f.simulado,lineas,apoyo:dedup(apoyo),observaciones,conversionesEtiquetas:f.conversionesEtiquetas||[]};
   }
   function filaPersonal(p,bloque){
     return {codigo:String(p.trabajadorId||p.dni||p.codigo||'').trim()||'—',nombre:String(p.nombre||p.trabajador||'').trim(),puesto:String(p.cargo||p.puesto||'').trim(),
@@ -173,7 +173,39 @@
     m.lineas.forEach(l=>{pos[l.codigo]=hojaLinea(hojas[l.codigo],l,m);});
     hojaResumen(res,m,pos,opc);
     hojaDatos(wb,m);
+    hojaEtiquetas(wb,m);
     return wb;
+  }
+  /* Etiquetas en rollos (04/12/2026 · 95b-conversiones-etiquetas.js): por cuadro, con la conversión vigente EN LA FECHA del reporte.
+     Real = saldo inicial + entregado − devuelto − saldo final registrado (Almacén / conciliación); sin saldos no se estima. */
+  function filasEtiquetas(m,E){
+    E=E||global.GlacialEtiquetasNucleo;if(!E)return [];
+    const lista=E.completa(m.conversionesEtiquetas||[]),out=[];
+    m.lineas.forEach(l=>(l.insumos||[]).forEach(x=>{
+      const c=(l.cuadros||[]).find(q=>q.codigo===x.cuadro);if(!c)return;
+      const realUnd=x.consumoReal!==null&&x.consumoReal!==undefined&&x.consumoReal!==''?Number(x.consumoReal)
+        :(x.saldoInicial!==null&&x.saldoInicial!==undefined&&x.saldoFinal!==null&&x.saldoFinal!==undefined?x.saldoInicial+x.entregado-x.devuelto-x.saldoFinal:null);
+      const f=E.calcularFila({fecha:x.fecha||m.fecha,bloque:c.bloque,linea:l.codigo,lineaNombre:l.nombre,cuadro:c.codigo,marca:c.marca,presentacion:c.presentacion,
+        insumo:{codigo:x.insumoCodigo,nombre:x.insumo},producido:Number(c.producido)||0,factorPorUnd:x.factorPorUnd,realUnd},lista);
+      if(f)out.push(f);
+    }));
+    return out;
+  }
+  function hojaEtiquetas(wb,m){
+    const filas=filasEtiquetas(m);
+    const ws=wb.addWorksheet('Etiquetas (rollos)',{properties:{tabColor:{argb:'FF005B96'}},views:[{state:'frozen',ySplit:1}]});
+    const enc=['Fecha','Turno','Línea','Cuadro','Marca','Presentación','Tipo de etiqueta','Producción (UND)','Factor de consumo (etq./und)','Etiquetas requeridas','Conversión (etq./rollo)','Rollos equivalentes','Consumo real (rollos)','Diferencia (rollos)','Estado'];
+    const est={NORMAL:'Normal',EXCESO:'Consumo alto',DEFECTO:'Consumo bajo',SIN_REAL:'Sin registro de Almacén',SIN_CONVERSION:'Sin conversión',SIN_FACTOR:'Sin factor'};
+    const rows=filas.map(f=>[isoAFecha(f.fecha),BLOQUE_TXT[f.bloque]||f.bloque,f.lineaNombre||f.linea,f.cuadro,f.marca,f.presentacion,f.tipoTexto+' · '+f.presentacionEtiqueta,f.producido,
+      f.factor===null?'':f.factor,f.etiquetas===null?'':f.etiquetas,f.etqPorRollo===null?'':f.etqPorRollo,f.rollos===null?'':f.rollos,f.realRollos===null?'':f.realRollos,f.difRollos===null?'':f.difRollos,
+      (est[f.estado]||f.estado)+(f.factorSospechoso?' · revisar factor de la receta':'')]);
+    ws.addTable({name:'EtiquetasRollos',ref:'A1',headerRow:true,style:{theme:'TableStyleMedium2',showRowStripes:true},columns:enc.map(n=>({name:n,filterButton:true})),
+      rows:rows.length?rows:[['','','','','','','Sin producción con etiquetas ROLL FEED o ANTIGUA (TERMO)','','','','','','','','']]});
+    [12,18,12,8,14,26,24,14,12,14,13,13,13,13,26].forEach((w,i)=>{ws.getColumn(i+1).width=w;const h=ws.getCell(1,i+1);h.font=font({size:10,bold:true,color:C.blanco});h.fill=fill('005B96');h.alignment={wrapText:true,vertical:'middle'};});
+    ws.getRow(1).height=30;ws.getColumn(1).numFmt='dd/mm/yyyy';[8,10,11].forEach(c=>{ws.getColumn(c).numFmt='#,##0';});ws.getColumn(9).numFmt='0.####';[12,13,14].forEach(c=>{ws.getColumn(c).numFmt='#,##0.00';});
+    const n=ws.getCell(rows.length+3,1);n.value='Rollos equivalentes = etiquetas requeridas ÷ etiquetas por rollo vigentes en la fecha de la producción. Etiquetas requeridas = producción × factor de la receta. Consumo real: lo registrado por Almacén (no se estima).';
+    n.font=font({size:8.5,italic:true,color:C.gris});
+    ws.pageSetup={orientation:'landscape',fitToPage:true,fitToWidth:1,fitToHeight:0,paperSize:9};
   }
   /* Hoja «Datos» (03/12/2026, como el Reporte diario): una fila por fecha · turno · línea · cuadro · tipo · concepto · valor, con filtros,
      para tablas dinámicas y comparar días, semanas o meses. */
@@ -594,6 +626,7 @@
       produccionAlCorte:global.glacialProduccionPaletasAlCorte,unidadesPorPaleta:typeof obtenerUnidadesPorPalet==='function'?obtenerUnidadesPorPalet:null,
       mermas:extra.mermas,conciliaciones:extra.conciliaciones,movimientos:D.cache.movimientos.concat(extra.movimientos.filter(x=>!D.cache.movimientos.some(y=>y.opId===x.opId))),
       factores,insumos,tareos:typeof obtenerTareos==='function'?obtenerTareos():[],
+      conversionesEtiquetas:global.glacialEtiquetas&&global.glacialEtiquetas.guardadas?global.glacialEtiquetas.guardadas():[],
       paradasAvance:(linea,f,b)=>{
         // 03/12/2026: las paradas de Avance/Cierre con su id y su comentario («categoría — comentario»).
         if(typeof global.paradasOperativasActuales==='function'){const RD=global.glacialReporteDiario,tx=p=>RD&&RD.textoParada?RD.textoParada(p):(p.descripcion||p.causa||'');
@@ -624,4 +657,5 @@
   }
 
   global.glacialReporteGeneral={modelo,modeloDeFecha,nombreArchivo,escribir,exportar,graficos,asegurarExcelJS,HOJA,FMT};
+  global.glacialReporteGeneral.filasEtiquetas=filasEtiquetas;      // 04/12/2026: hoja «Etiquetas (rollos)»
 })(typeof window!=='undefined'?window:globalThis);
