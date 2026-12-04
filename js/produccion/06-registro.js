@@ -4075,11 +4075,30 @@ async function reabrirReporteProduccion(id){
   renderMain();
 }
 
+/* 04/12/2026 · Quien puede corregir reportes (permiso «Reabrir reportes de producción», p. ej. la Asistente de Producción) también puede
+   editar uno que sigue EN REGISTRO desde el Historial, sin esperar a que el supervisor lo finalice. Antes solo había «Continuar» para los
+   REABIERTOS y 🔓 para los FINALIZADOS: un reporte que el supervisor no cerró no se podía corregir. Quien lo registró también puede. */
+function usuarioPuedeEditarReporteAbierto(r){
+  if(!state.user || !r || r.estadoRegistro==='FINALIZADO') return false;
+  if(usuarioPuedeReabrirReporte()) return true;
+  const yo=String(state.user.nombre||'').trim().toLowerCase();
+  return !!yo && String(r.registradoPor||'').trim().toLowerCase()===yo;
+}
+
 function cargarReporteParaCorreccion(id){
   const r=loadRecords().find(x=>x.id===id);
   if(!r) return;
   if(r.estadoRegistro==='FINALIZADO' && !usuarioPuedeReabrirReporte()) return;
+  if(r.estadoRegistro!=='FINALIZADO' && r.estadoRegistro!=='REABIERTO' && !usuarioPuedeEditarReporteAbierto(r)){
+    alert('No tienes permiso para editar este reporte.');
+    return;
+  }
+  if(!puedeEscribirRegistro()){
+    alert('Estás en modo VISUALIZAR (solo consulta): cambia a modo TRABAJAR para editar el reporte.');
+    return;
+  }
   draft=JSON.parse(JSON.stringify(r));
+  fijarBaseReporte(r);
   state.currentLine=r.linea;
   state.currentTab='nuevo';
   renderMain();

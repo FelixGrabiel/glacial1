@@ -239,7 +239,9 @@ function renderHistorialTab(){
                         <button class="btn btn-ghost btn-sm" onclick="event.stopPropagation();vergraficosHistorial('${r.id}')">📊 Gráficos</button>
                         ${r.estadoRegistro==='REABIERTO'
                           ? `<button class="btn btn-ghost btn-sm" onclick="event.stopPropagation();cargarReporteParaCorreccion('${r.id}')">✏️ Continuar</button>`
-                          : ''}
+                          : (r.estadoRegistro||'FINALIZADO')!=='FINALIZADO' && typeof usuarioPuedeEditarReporteAbierto==='function' && usuarioPuedeEditarReporteAbierto(r)
+                            ? `<button class="btn btn-ghost btn-sm" title="Editar este reporte sin finalizarlo" onclick="event.stopPropagation();cargarReporteParaCorreccion('${r.id}')">✏️ Editar</button>`
+                            : ''}
                         ${r.estadoRegistro==='FINALIZADO' && typeof usuarioPuedeReabrirReporte==='function' && usuarioPuedeReabrirReporte()
                           ? `<button class="btn btn-ghost btn-sm" title="Reabrir reporte" onclick="event.stopPropagation();reabrirReporteProduccion('${r.id}')">🔓</button>`
                           : ''}
