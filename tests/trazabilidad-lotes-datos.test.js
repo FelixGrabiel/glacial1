@@ -200,7 +200,7 @@ const auditoria=sb=>coleccion(sb,'insumosAuditoria');
   const html=leer('index.html'),pos=n=>html.indexOf('js/asistente/'+n);
   ok(pos('87-trazabilidad-lotes-nucleo.js')>pos('86-evidencias-insumos-pantalla.js')&&pos('88-trazabilidad-lotes-datos.js')>pos('87-trazabilidad-lotes-nucleo.js')&&pos('89-trazabilidad-lotes-pantalla.js')>pos('88-trazabilidad-lotes-datos.js')&&pos('89-trazabilidad-lotes-pantalla.js')<html.indexOf('js/nucleo/12-init.js'),'index.html carga 87, 88 y 89 después de Evidencias y antes de 12-init');
   const p72=leer('js/asistente/72-asistente-pantalla.js'),p76=leer('js/asistente/76-inventario-insumos-pantalla.js');
-  ok(/\['lotes','Lotes','cajas'\]/.test(p72)&&/lotes:tabLotes/.test(p72)&&/function tabLotes\(\)/.test(p72)&&/iiLotesUI/.test(p72)&&/glacialTrazabilidadDatos/.test(p72),'el Asistente de Producción tiene la pestaña «Lotes» y cierra su escucha al salir');
+  ok(/\['lotes','Lotes'\]/.test(p72)&&/lotes:tabLotes/.test(p72)&&/function tabLotes\(\)/.test(p72)&&/iiLotesUI/.test(p72)&&/glacialTrazabilidadDatos/.test(p72),'el Asistente de Producción tiene la pestaña «Lotes» y cierra su escucha al salir');
   ok(/iiLotesUI\.css/.test(p76),'los estilos de Lotes viajan con los del Inventario');
   const n74=vm.runInContext('window.glacialInventarioNucleo',sb);
   ok(['CREAR_LOTE','AGREGAR_UNIDAD_LOTE'].every(t=>n74.TIPOS_AUDITORIA[t]&&n74.GRUPOS_AUDITORIA[n74.TIPOS_AUDITORIA[t].grupo]==='Trazabilidad de lotes'),'los tipos de auditoría de lotes existen en el grupo «Trazabilidad de lotes»');
