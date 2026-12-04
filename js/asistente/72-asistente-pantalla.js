@@ -61,7 +61,7 @@
      Cada sección es una pestaña de siempre ('consumo') o una subpestaña de Insumos ('insumos/solicitudes'): apIr y AP_set siguen igual. */
   const GRUPOS=[
     {k:'turno',t:'Turno',i:'resumen',items:[['resumen','Resumen'],['seguimiento','Seguimiento del turno'],['hielo','Hielo']]},
-    {k:'insumos',t:'Insumos',i:'cajas',items:[['insumos/existencias','Existencias'],['insumos/requerimientos','Requerimientos'],['insumos/solicitudes','Solicitudes'],['insumos/prevision','Previsión'],['consumo','Consumo'],['insumos/desviacion','Desviación de consumo'],['insumos/etiquetas','Etiquetas en rollos']]},
+    {k:'insumos',t:'Insumos',i:'cajas',items:[['insumos/existencias','Existencias'],['insumos/requerimientos','Requerimientos'],['insumos/solicitudes','Solicitudes'],['insumos/prevision','Previsión'],['consumo','Consumo'],['insumos/desviacion','Desviación de consumo'],['insumos/etiquetas','Etiquetas en kg']]},
     {k:'mermas',t:'Mermas',i:'alerta',items:[['merma','Merma del turno'],['mermas-linea','Mermas por línea'],['conversiones','Conversiones']]},
     {k:'trazabilidad',t:'Trazabilidad',i:'doc',ev:true,items:[['lotes','Lotes'],['evidencias','Evidencias'],['proveedores','Proveedores']]},
     {k:'recetas',t:'Recetas y factores',i:'lista',items:[['receta','Receta por línea'],['insumos/factores','Factores de consumo']]},
@@ -70,7 +70,7 @@
   const grupoNav=()=>GRUPOS.find(g=>g.items.some(([k])=>k===claveNav()))||GRUPOS[0];
   window.apNav=k=>{const [t,sb]=String(k).split('/');AP.tab=t;if(sb)AP.sub=sb;pintar();};
   window.apGrupo=k=>{const g=GRUPOS.find(x=>x.k===k);if(g&&g!==grupoNav())window.apNav(g.items[0][0]);};
-  const SUBINSUMOS=[['existencias','Existencias en Producción'],['factores','Factores'],['requerimientos','Requerimientos'],['solicitudes','Solicitudes'],['prevision','Previsión'],['desviacion','Desviación de consumo'],['etiquetas','Etiquetas en rollos']];      // etiquetas: 95b-conversiones-etiquetas.js (04/12/2026)
+  const SUBINSUMOS=[['existencias','Existencias en Producción'],['factores','Factores'],['requerimientos','Requerimientos'],['solicitudes','Solicitudes'],['prevision','Previsión'],['desviacion','Desviación de consumo'],['etiquetas','Etiquetas en kg']];      // etiquetas: 95b-conversiones-etiquetas.js (04/12/2026)
   const ESTADO_TXT={EN_PRODUCCION:['En curso','curso'],PAUSA:['En pausa','pausa'],DETENIDA:['Detenida','rojo'],LISTA:['Programada','prog'],PENDIENTE:['Programada','prog'],
     FINALIZADA:['Finalizada','verde'],CANCELADA:['Cancelada','gris']};
   const SOL_TXT={BORRADOR:'Borrador',SOLICITADA:'Solicitada',EN_PREPARACION:'En preparación',ENTREGADA_PARCIAL:'Entregada parcialmente',ENTREGADA:'Entregada',RECIBIDA:'Recibida',
@@ -387,7 +387,7 @@
       D.cache.insumos.filter(i=>i.activo!==false).forEach(i=>{const st=stockAlm_(i.codigo);
         if(st&&st.estado==='OK'&&st.articulo&&num(st.articulo.stockMinimo)>0)mins.push({insumo:i,disponible:st.disponible,minimo:num(st.articulo.stockMinimo)});});
       const extra=PV().alertasExtra({prevision:prev,desviaciones:desv,solicitudes:D.cache.solicitudes,ahora:D.ahora(),stockMinimoAlmacen:mins});
-      // Etiquetas en rollos (95b): exceso / defecto frente al estándar (nunca por redondeo) y factores de receta sospechosos, últimos 7 días.
+      // Etiquetas en kg (95b): exceso / defecto frente al estándar (nunca por redondeo) y factores de receta sospechosos, últimos 7 días.
       let etq=[];try{const G=window.glacialEtiquetas;if(G){const desde=PV().sumarDias(AP.fecha,-6);etq=G.analisis(desde,AP.fecha).alertas.filter(a=>a.nivel!=='info').map(a=>Object.assign({},a,{acc:"apIr('insumos','etiquetas')"}));}}catch(e){console.warn('Asistente: alertas de etiquetas',e);}
       return extra.concat(etq);
     }catch(e){console.warn('Asistente: alertas de previsión',e);return [];}
@@ -475,7 +475,7 @@
         <button type="button" class="ap-btn" onclick="apIr('insumos','solicitudes')">${ico('doc')} Preparar solicitud</button>`:''}</div></div>
       ${cuerpo(ctx)}</section>`;
   }
-  /* Etiquetas en rollos (04/12/2026): consumo teórico en rollos por presentación, turno y línea, con lo real que registra Almacén. */
+  /* Etiquetas en kg (04/12/2026, conversión por kg): consumo teórico en kg por presentación, turno y línea, con lo real que registra Almacén. */
   function subEtiquetas(){
     return window.glacialEtiquetasUI?window.glacialEtiquetasUI.htmlConsumo(AP.fecha):vacio('Las conversiones de etiquetas no están disponibles en esta versión.');
   }

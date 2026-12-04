@@ -176,7 +176,7 @@
     hojaEtiquetas(wb,m);
     return wb;
   }
-  /* Etiquetas en rollos (04/12/2026 · 95b-conversiones-etiquetas.js): por cuadro, con la conversión vigente EN LA FECHA del reporte.
+  /* Etiquetas en kg (04/12/2026, conversión POR KG · 95b-conversiones-etiquetas.js): por cuadro, con la conversión vigente EN LA FECHA del reporte.
      Real = saldo inicial + entregado − devuelto − saldo final registrado (Almacén / conciliación); sin saldos no se estima. */
   function filasEtiquetas(m,E){
     E=E||global.GlacialEtiquetasNucleo;if(!E)return [];
@@ -193,17 +193,17 @@
   }
   function hojaEtiquetas(wb,m){
     const filas=filasEtiquetas(m);
-    const ws=wb.addWorksheet('Etiquetas (rollos)',{properties:{tabColor:{argb:'FF005B96'}},views:[{state:'frozen',ySplit:1}]});
-    const enc=['Fecha','Turno','Línea','Cuadro','Marca','Presentación','Tipo de etiqueta','Producción (UND)','Factor de consumo (etq./und)','Etiquetas requeridas','Conversión (etq./rollo)','Rollos equivalentes','Consumo real (rollos)','Diferencia (rollos)','Estado'];
+    const ws=wb.addWorksheet('Etiquetas (kg)',{properties:{tabColor:{argb:'FF005B96'}},views:[{state:'frozen',ySplit:1}]});
+    const enc=['Fecha','Turno','Línea','Cuadro','Marca','Presentación','Tipo de etiqueta','Producción (UND)','Factor de consumo (etq./und)','Etiquetas requeridas','Conversión (etq./kg)','Kg equivalentes','Consumo real (kg)','Diferencia (kg)','Estado'];
     const est={NORMAL:'Normal',EXCESO:'Consumo alto',DEFECTO:'Consumo bajo',SIN_REAL:'Sin registro de Almacén',SIN_CONVERSION:'Sin conversión',SIN_FACTOR:'Sin factor'};
     const rows=filas.map(f=>[isoAFecha(f.fecha),BLOQUE_TXT[f.bloque]||f.bloque,f.lineaNombre||f.linea,f.cuadro,f.marca,f.presentacion,f.tipoTexto+' · '+f.presentacionEtiqueta,f.producido,
       f.factor===null?'':f.factor,f.etiquetas===null?'':f.etiquetas,f.etqPorRollo===null?'':f.etqPorRollo,f.rollos===null?'':f.rollos,f.realRollos===null?'':f.realRollos,f.difRollos===null?'':f.difRollos,
       (est[f.estado]||f.estado)+(f.factorSospechoso?' · revisar factor de la receta':'')]);
-    ws.addTable({name:'EtiquetasRollos',ref:'A1',headerRow:true,style:{theme:'TableStyleMedium2',showRowStripes:true},columns:enc.map(n=>({name:n,filterButton:true})),
+    ws.addTable({name:'EtiquetasKg',ref:'A1',headerRow:true,style:{theme:'TableStyleMedium2',showRowStripes:true},columns:enc.map(n=>({name:n,filterButton:true})),
       rows:rows.length?rows:[['','','','','','','Sin producción con etiquetas ROLL FEED o ANTIGUA (TERMO)','','','','','','','','']]});
     [12,18,12,8,14,26,24,14,12,14,13,13,13,13,26].forEach((w,i)=>{ws.getColumn(i+1).width=w;const h=ws.getCell(1,i+1);h.font=font({size:10,bold:true,color:C.blanco});h.fill=fill('005B96');h.alignment={wrapText:true,vertical:'middle'};});
     ws.getRow(1).height=30;ws.getColumn(1).numFmt='dd/mm/yyyy';[8,10,11].forEach(c=>{ws.getColumn(c).numFmt='#,##0';});ws.getColumn(9).numFmt='0.####';[12,13,14].forEach(c=>{ws.getColumn(c).numFmt='#,##0.00';});
-    const n=ws.getCell(rows.length+3,1);n.value='Rollos equivalentes = etiquetas requeridas ÷ etiquetas por rollo vigentes en la fecha de la producción. Etiquetas requeridas = producción × factor de la receta. Consumo real: lo registrado por Almacén (no se estima).';
+    const n=ws.getCell(rows.length+3,1);n.value='Kg equivalentes = etiquetas requeridas ÷ etiquetas por kg vigentes en la fecha de la producción. Etiquetas requeridas = producción × factor de la receta. Consumo real: lo registrado por Almacén (no se estima).';
     n.font=font({size:8.5,italic:true,color:C.gris});
     ws.pageSetup={orientation:'landscape',fitToPage:true,fitToWidth:1,fitToHeight:0,paperSize:9};
   }
@@ -657,5 +657,5 @@
   }
 
   global.glacialReporteGeneral={modelo,modeloDeFecha,nombreArchivo,escribir,exportar,graficos,asegurarExcelJS,HOJA,FMT};
-  global.glacialReporteGeneral.filasEtiquetas=filasEtiquetas;      // 04/12/2026: hoja «Etiquetas (rollos)»
+  global.glacialReporteGeneral.filasEtiquetas=filasEtiquetas;      // 04/12/2026: hoja «Etiquetas (kg)» (por kg, no por rollo)
 })(typeof window!=='undefined'?window:globalThis);

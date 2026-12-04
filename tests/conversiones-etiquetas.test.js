@@ -59,7 +59,7 @@ ok(ene.etqPorRollo===600&&cerca(ene.rollos,9.5),'… desde el 01/01 usa 600 (9,5
 const err=p=>(E.planCambio(L1,Object.assign({tipo:'ROLL_FEED',ml:380,valor:4900,vigenteDesde:'2026-12-20',motivo:'Motivo válido',hoy:'2026-12-04'},p)).errores||[]).join(' ');
 ok(/anterior a hoy/.test(err({vigenteDesde:'2026-12-01'})),'No se acepta vigencia pasada (no toca producciones cerradas)');
 ok(/motivo/.test(err({motivo:'x'})),'Motivo obligatorio');
-ok(/entero mayor que 0/.test(err({valor:0}))&&/entero/.test(err({valor:'12.5'})),'Etiquetas por rollo: entero > 0');
+ok(/entero mayor que 0/.test(err({valor:0}))&&/entero/.test(err({valor:'12.5'})),'Etiquetas por kg: entero > 0');
 ok(/ya hay una versión/i.test(err({vigenteDesde:'2026-12-10'})),'No hay dos versiones con la misma fecha de vigencia (sin contradicciones)');
 ok(/no tiene la presentación/.test(err({tipo:'ROLL_FEED',ml:2500})),'ROLL FEED 2.5 LT no existe: no se mezcla con ANTIGUA');
 ok(/no hay cambio/.test(err({valor:4800,vigenteDesde:'2026-12-15'})),'El mismo valor que ya rige no crea versión');
@@ -102,10 +102,10 @@ const i95=idx.indexOf('js/asistente/95-conversiones.js'),i95b=idx.indexOf('js/as
 ok(i95>0&&i95b>i95,'index.html carga 95b después de las conversiones de mermas');
 ok(/data-rc-modo="etiquetas"/.test(leer('js/admin/114b-admin-receta.js'))&&/glacialEtiquetasUI/.test(leer('js/admin/114b-admin-receta.js')),'Receta por línea tiene la sección «Conversiones de etiquetas»');
 const a72=leer('js/asistente/72-asistente-pantalla.js');
-ok(/\['etiquetas','Etiquetas en rollos'\]/.test(a72)&&/htmlConsumo/.test(a72),'Asistente › Insumos › Etiquetas en rollos (Producción y Almacén)');
+ok(/\['etiquetas','Etiquetas en kg'\]/.test(a72)&&/htmlConsumo/.test(a72),'Asistente › Insumos › Etiquetas en rollos (Producción y Almacén)');
 ok(/glacialEtiquetas/.test(a72)&&/alertas/.test(a72),'Las alertas de etiquetas entran en el Resumen del Asistente');
 const r73=leer('js/asistente/73-reporte-general.js');
-ok(/Etiquetas \(rollos\)/.test(r73),'Reporte General: hoja «Etiquetas (rollos)»');
+ok(/Etiquetas \(kg\)/.test(r73)&&/Conversión \(etq\.\/kg\)/.test(r73)&&!/Etiquetas \(rollos\)/.test(r73),'Reporte General: hoja «Etiquetas (kg)» (por kg, no por rollo)');
 const sql=leer('supabase/migraciones/glacial_76_conversiones_etiquetas.sql');
 ok(/conversionesEtiquetas/.test(sql)&&/lista_solo_agrega/.test(sql)&&/fac and autor and ver and hist/.test(sql),'glacial_76: solo Administración (ap_fac), versión +1, historial y conversiones solo se agregan');
 
@@ -115,7 +115,7 @@ if(M73&&typeof M73.filasEtiquetas==='function'){
   const m={fecha:'2026-12-04',lineas:[{codigo:'PET2',nombre:'PET2',cuadros:[{codigo:'C01',bloque:'DIA',marca:'Scala',presentacion:'pack_regular_625mlx15und/ln',producido:35000}],
     insumos:[{cuadro:'C01',insumo:'Etiqueta roll feed 625 ml',insumoCodigo:'ETIQUETA_RF_625',unidad:'UND',factorPorUnd:1,saldoInicial:4000,entregado:35000,devuelto:0,saldoFinal:4000,fecha:'2026-12-04'}]}]};
   const fe=M73.filasEtiquetas(m,E);
-  ok(fe.length===1&&fe[0].rollos===10&&fe[0].realRollos===10&&fe[0].estado==='NORMAL','Excel: 35 000 UND de 625 ml RF → 10 rollos teóricos, 10 reales');
+  ok(fe.length===1&&fe[0].rollos===10&&fe[0].realRollos===10&&fe[0].estado==='NORMAL','Excel: 35 000 UND de 625 ml RF → 10 kg teóricos, 10 reales');
 }else ok(false,'73-reporte-general.js exporta filasEtiquetas');
 
 console.log(fallas?`\n${fallas} falla(s)`:'\nTodo correcto');

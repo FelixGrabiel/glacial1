@@ -1,10 +1,11 @@
 /* =====================================================================================================================
    GLACIAL · CONVERSIONES DE ETIQUETAS (ROLL FEED / ANTIGUA (TERMO)) · docs/asistente/conversiones-etiquetas.md
-   Cuántas ETIQUETAS trae un ROLLO, por tipo de etiqueta y presentación. NO es cuántas etiquetas lleva cada botella:
+   Cuántas ETIQUETAS hay en 1 KG de rollo, por tipo de etiqueta y presentación (04/12/2026: es POR KG, no por rollo;
+   los rollos pesan distinto).   NO es cuántas etiquetas lleva cada botella:
    eso sigue siendo el factor de la receta (apFactores, «Receta por línea»).
-     Rollos equivalentes = Etiquetas requeridas ÷ Etiquetas por rollo
+     Kg equivalentes = Etiquetas requeridas ÷ Etiquetas por kg   (nombres internos «rollos»/«porRollo» se conservan)
      Etiquetas requeridas = Producción (UND) × factor de la receta (etiquetas por unidad)
-   Se guarda con precisión (consumo teórico). Solo «rollos completos a entregar» redondea hacia arriba.
+   Se guarda con precisión (consumo teórico).
    Valores oficiales (04/12/2026) en el código = versión 0, «desde siempre». Cada cambio es una versión NUEVA que se AGREGA al
    documento apParametros/conversionesEtiquetas (nunca se reescribe una anterior: la base de datos solo deja agregar, glacial_76):
      { id:'conversionesEtiquetas', version, conversiones:[{id, accion:'CAMBIO'|'ANULAR', clave:'TIPO|ml', tipo, ml, valor, antes,
@@ -21,8 +22,8 @@
   /* Tabla oficial. No se intercambian valores entre tipos ni presentaciones: cada (tipo, presentación) es una conversión aparte. */
   const OFICIAL={ROLL_FEED:{380:5000,625:3500,1000:2250,1500:1600},ANTIGUA:{380:1562,625:1100,1000:1000,2500:570}};
   const DESDE_CODIGO='2000-01-01';
-  const TOLERANCIA=0.03;          // desviación aceptada (3 %) — además debe pasar de 1 rollo para avisar (no por redondeo)
-  const FACTOR_SOSPECHOSO=5;      // > 5 etiquetas por botella: casi seguro se escribió «etiquetas por rollo» en la receta
+  const TOLERANCIA=0.03;          // desviación aceptada (3 %) — además debe pasar de 1 kg para avisar (no por redondeo)
+  const FACTOR_SOSPECHOSO=5;      // > 5 etiquetas por botella: casi seguro se escribió «etiquetas por kg» en la receta
   const esFecha=f=>/^\d{4}-\d{2}-\d{2}$/.test(String(f||''));
   const num=v=>{const n=Number(String(v==null?'':v).replace(',','.'));return Number.isFinite(n)?n:NaN;};
   const red=(n,d)=>{const x=Number(n);if(!Number.isFinite(x))return x;const p=Math.pow(10,d===undefined?6:d);return Math.round(x*p)/p;};
@@ -66,8 +67,8 @@
     if(!TIPOS[tipo])errores.push('Elige el tipo de etiqueta: ROLL FEED o ANTIGUA (TERMO).');
     else if(!existe(tipo,ml))errores.push(`${TIPOS[tipo]} no tiene la presentación ${PRES_TXT[ml]||ml}.`);
     const valor=num(p.valor);
-    if(!(Number.isInteger(valor)&&valor>0))errores.push('Las etiquetas por rollo deben ser un número entero mayor que 0.');
-    else if(valor>100000)errores.push('Las etiquetas por rollo no pueden pasar de 100 000: revisa el número.');
+    if(!(Number.isInteger(valor)&&valor>0))errores.push('Las etiquetas por kg deben ser un número entero mayor que 0.');
+    else if(valor>100000)errores.push('Las etiquetas por kg no pueden pasar de 100 000: revisa el número.');
     if(!esFecha(p.vigenteDesde))errores.push('Indica la fecha de vigencia.');
     else if(esFecha(p.hoy)&&p.vigenteDesde<p.hoy)errores.push('La fecha de vigencia no puede ser anterior a hoy: las producciones pasadas conservan su conversión.');
     const motivo=String(p.motivo||'').trim();
@@ -77,7 +78,7 @@
     if(activas(lista,k).some(x=>x.vigenteDesde===p.vigenteDesde&&x.origen!=='codigo'))
       return {errores:[`Ya hay una versión de ${TIPOS[tipo]} ${PRES_TXT[ml]} con vigencia ${p.vigenteDesde.split('-').reverse().join('/')}. Anúlala o elige otra fecha.`]};
     const ant=vigenteEntrada(lista,tipo,ml,p.vigenteDesde);
-    if(ant&&Number(ant.valor)===valor)return {errores:[`Desde esa fecha ya rige ${valor} etiquetas por rollo: no hay cambio.`]};
+    if(ant&&Number(ant.valor)===valor)return {errores:[`Desde esa fecha ya rige ${valor} etiquetas por kg: no hay cambio.`]};
     const version=siguienteVersion(lista,k);
     return {nueva:{id:'CE-'+tipo+'-'+ml+'-v'+version,accion:'CAMBIO',clave:k,tipo,ml,valor,antes:ant?Number(ant.valor):null,vigenteDesde:p.vigenteDesde,
       version,origen:'manual',motivo,por:p.por||'',uid:p.uid||'',en:p.en||0}};
@@ -94,9 +95,9 @@
     return {nueva:{id:x.id+'-anulada',accion:'ANULAR',anulaA:x.id,clave:x.clave,tipo:x.tipo,ml:x.ml,valor:x.valor,antes:null,vigenteDesde:x.vigenteDesde,
       version,origen:'manual',motivo,por:p.por||'',uid:p.uid||'',en:p.en||0}};
   }
-  /* Rollos equivalentes con precisión (consumo teórico). */
+  /* Kg equivalentes con precisión (consumo teórico). Nombre interno «rollos» por compatibilidad. */
   function rollos(etiquetas,etqPorRollo){const e=Number(etiquetas),r=Number(etqPorRollo);return Number.isFinite(e)&&r>0?e/r:null;}
-  /* Rollos completos a entregar desde Almacén: ÚNICO caso en que se redondea hacia arriba. */
+  /* Unidades completas hacia arriba (ya no se muestra: la conversión es por kg). */
   function rollosCompletos(etiquetas,etqPorRollo){const x=rollos(etiquetas,etqPorRollo);return x===null?null:Math.ceil(red(x,6));}
   /* Tipo de etiqueta de un insumo: campo etiquetaTipo si existe; si no, por su código o nombre (RF / roll feed; bobina / termo / antigua). */
   function tipoDeInsumo(ins){
@@ -140,7 +141,7 @@
     const pct=dif===null||!(teo>0)?null:dif/teo;
     let estado;
     if(!conv)estado='SIN_CONVERSION';else if(factor===null)estado='SIN_FACTOR';else if(real===null)estado='SIN_REAL';
-    else estado=Math.abs(dif)<1||Math.abs(pct)<=tol?'NORMAL':(dif>0?'EXCESO':'DEFECTO');      // < 1 rollo = redondeo, no se avisa
+    else estado=Math.abs(dif)<1||Math.abs(pct)<=tol?'NORMAL':(dif>0?'EXCESO':'DEFECTO');      // < 1 kg = redondeo, no se avisa
     return Object.assign({},f,{tipo,tipoTexto:TIPOS[tipo],ml,presentacionEtiqueta:ml?(PRES_TXT[ml]||ml+' ml'):'—',conversionId:conv?conv.id:'',conversionVersion:conv?Number(conv.version)||0:null,
       etqPorRollo:etqRollo,factor,etiquetas,rollos:teo,rollosCompletos:etiquetas===null?null:rollosCompletos(etiquetas,etqRollo),realUnd,realRollos:real,difRollos:dif,difPct:pct,estado,
       factorSospechoso:factor!==null&&factor>FACTOR_SOSPECHOSO});
@@ -166,20 +167,20 @@
       return Object.assign(x,{rollos:red(x.rollos),etiquetas:red(x.etiquetas),realRollos:x.conReal?red(x.realRollos):null,difRollos:dif===null?null:red(dif),difPct:pct===null?null:red(pct),estado});
     });
   }
-  /* Avisos (Asistente, informes y GLACIAL AI). Nunca por diferencias de redondeo: hace falta ≥ 1 rollo Y más que la tolerancia. */
+  /* Avisos (Asistente, informes y GLACIAL AI). Nunca por diferencias de redondeo: hace falta ≥ 1 kg Y más que la tolerancia. */
   function alertas(filas,o){
     o=o||{};const tol=o.tolerancia===undefined||o.tolerancia===null?TOLERANCIA:Number(o.tolerancia);
     const out=[];const ok=(filas||[]).filter(Boolean);
     const sosp=new Map();ok.filter(f=>f.factorSospechoso).forEach(f=>{const k=f.linea+'|'+(f.insumo&&f.insumo.codigo);if(!sosp.has(k))sosp.set(k,f);});
-    sosp.forEach(f=>out.push({nivel:'critico',tipo:'ETIQUETA_FACTOR',texto:`Receta de ${f.linea}: ${f.insumo.nombre} tiene ${red(f.factor,4)} etiquetas por unidad. Parece el número de etiquetas por rollo; revisa el factor en Receta por línea.`,linea:f.linea,insumo:f.insumo.codigo}));
+    sosp.forEach(f=>out.push({nivel:'critico',tipo:'ETIQUETA_FACTOR',texto:`Receta de ${f.linea}: ${f.insumo.nombre} tiene ${red(f.factor,4)} etiquetas por unidad. Parece el número de etiquetas por kg; revisa el factor en Receta por línea.`,linea:f.linea,insumo:f.insumo.codigo}));
     agrupar(ok.filter(f=>!f.factorSospechoso),['linea','tipo','ml'],{tolerancia:tol}).forEach(g=>{
       if(g.estado!=='EXCESO'&&g.estado!=='DEFECTO')return;
       const p=Math.abs(g.difPct)*100;
       out.push({nivel:p>2*tol*100?'critico':'atencion',tipo:g.estado==='EXCESO'?'ETIQUETA_EXCESO':'ETIQUETA_DEFECTO',linea:g.linea,
-        texto:`${g.linea} · ${TIPOS[g.tipo]} ${PRES_TXT[g.ml]||g.ml}: ${g.estado==='EXCESO'?'se usaron':'faltan justificar'} ${red(Math.abs(g.difRollos),2)} rollos ${g.estado==='EXCESO'?'más':'menos'} que el estándar (${g.difPct>0?'+':'−'}${red(p,1)} %).`});
+        texto:`${g.linea} · ${TIPOS[g.tipo]} ${PRES_TXT[g.ml]||g.ml}: ${g.estado==='EXCESO'?'se usaron':'faltan justificar'} ${red(Math.abs(g.difRollos),2)} kg ${g.estado==='EXCESO'?'más':'menos'} que el estándar (${g.difPct>0?'+':'−'}${red(p,1)} %).`});
     });
     const sinC=new Set(ok.filter(f=>f.estado==='SIN_CONVERSION').map(f=>f.tipoTexto+' '+(f.ml?PRES_TXT[f.ml]||f.ml+' ml':'(sin presentación)')));
-    sinC.forEach(t=>out.push({nivel:'info',tipo:'ETIQUETA_SIN_CONVERSION',texto:`Sin conversión de etiquetas por rollo para ${t}: no se calculan rollos.`}));
+    sinC.forEach(t=>out.push({nivel:'info',tipo:'ETIQUETA_SIN_CONVERSION',texto:`Sin conversión de etiquetas por kg para ${t}: no se calculan kg.`}));
     return out;
   }
   /* ROLL FEED frente a ANTIGUA (TERMO): etiquetas reales por cada 1 000 unidades frente a las teóricas. */
@@ -256,7 +257,7 @@
   const guardarCambio=p=>agregar(planCambio,p);
   const anular=p=>agregar(planAnulacion,p);
 
-  /* ---------- consumo en rollos desde la producción registrada ---------- */
+  /* ---------- consumo en kg desde la producción registrada ---------- */
   const conciliacionesPeriodo={desde:'',docs:[],cargando:false,error:''};
   async function cargarConciliaciones(desde){
     if(!hayDb()||conciliacionesPeriodo.cargando||conciliacionesPeriodo.desde===desde)return;
@@ -313,7 +314,7 @@
     const filas=filasPeriodo(desde,hasta,o);
     return {desde,hasta,filas,porTurno:agrupar(filas,['fecha','bloque']),porLinea:agrupar(filas,['linea']),porPresentacion:agrupar(filas,['linea','tipo','ml']),
       porTipo:comparativoTipos(filas),alertas:alertas(filas),conversionesVigentes:ORDEN_TIPOS.flatMap(t=>presentaciones(t).map(ml=>{const e=vigenteEntrada(lista(),t,ml,hasta);
-        return {tipo:t,tipoTexto:TIPOS[t],ml,presentacion:PRES_TXT[ml],etiquetasPorRollo:e?Number(e.valor):null,version:e?Number(e.version)||0:null,vigenteDesde:e?e.vigenteDesde:''};}))};
+        return {tipo:t,tipoTexto:TIPOS[t],ml,presentacion:PRES_TXT[ml],etiquetasPorKg:e?Number(e.valor):null,etiquetasPorRollo:e?Number(e.valor):null,version:e?Number(e.version)||0:null,vigenteDesde:e?e.vigenteDesde:''};}))};
   }
   window.glacialEtiquetas={
     listo:()=>cache.listo&&!cache.error,lista,guardadas:()=>{escuchar();return guardadas();},escuchar,detener,hoy,
@@ -369,7 +370,7 @@
       const e=vigenteEntrada(L,tipo,ml,h),prog=versiones(L,tipo,ml,h).filter(v=>v.estado==='PROGRAMADA');
       const on=UI.tipo===tipo&&UI.ml===ml;
       return `<button type="button" class="ce-it ${on?'on':''}" data-ce-sel="${tipo}|${ml}" aria-pressed="${on}"><span><span class="ce-pres">${esc(PRES_TXT[ml])}</span>${prog.length?'<span class="ce-tag ce-t-prog">Cambio programado</span>':''}<br><small class="ce-sub">${e&&e.origen==='codigo'?'Tabla oficial':'v'+esc(e&&e.version)+' desde '+esc(fechaTxt(e&&e.vigenteDesde))}</small></span>
-        <span class="ce-val">${fmt(e&&e.valor,0)}<small>etiquetas por rollo</small></span></button>`;}).join('');
+        <span class="ce-val">${fmt(e&&e.valor,0)}<small>etiquetas por kg</small></span></button>`;}).join('');
     return `<section class="ce-grupo ${tipo==='ANTIGUA'?'ant':''}"><h3>${esc(TIPOS[tipo])}</h3><p>${tipo==='ANTIGUA'?'Etiqueta antigua de rollo termoencogible (bobina).':'Etiqueta en rollo continuo de la etiquetadora roll feed.'}</p>${items}</section>`;
   }
   function detalleHtml(L,h){
@@ -380,12 +381,12 @@
       <td>${esc(fechaTxt(v.vigenteDesde))}</td><td>${esc(v.origen==='codigo'?'—':enTxt(v.en))}</td><td>${esc(v.por||'—')}</td><td>${esc(v.motivo||'')}${v.anulacion?`<br><small class="ce-sub">Anulada por ${esc(v.anulacion.por||'')} el ${esc(enTxt(v.anulacion.en))}: ${esc(v.anulacion.motivo)}</small>`:''}</td>
       <td>${ed&&v.estado==='PROGRAMADA'?`<button type="button" class="ce-b" data-ce-anular="${esc(v.id)}">Anular</button>`:''}</td></tr>`).join('');
     return `<section class="ce-card"><div class="ce-acc" style="justify-content:space-between;align-items:center"><div><h3>${esc(TIPOS[tipo])} · ${esc(PRES_TXT[ml])}</h3>
-        <p class="ce-sub">Vigente hoy: <b>${fmt(e&&e.valor,0)} etiquetas por rollo</b>${e?` · ${e.origen==='codigo'?'tabla oficial':'versión '+esc(e.version)+' desde '+esc(fechaTxt(e.vigenteDesde))}`:''}</p></div>
+        <p class="ce-sub">Vigente hoy: <b>${fmt(e&&e.valor,0)} etiquetas por kg</b>${e?` · ${e.origen==='codigo'?'tabla oficial':'versión '+esc(e.version)+' desde '+esc(fechaTxt(e.vigenteDesde))}`:''}</p></div>
         ${ed?`<button type="button" class="ce-b p" data-ce-cambiar="1">Modificar conversión</button>`:''}</div>
       <div class="ce-calc"><label>Producción (UND)<input inputmode="decimal" data-ce-calc="calcProd" value="${esc(UI.calcProd)}"></label>
         <label>Etiquetas por unidad (receta)<input inputmode="decimal" data-ce-calc="calcFactor" value="${esc(UI.calcFactor)}"></label>
-        <div><div class="ce-sub">Rollos equivalentes</div><div class="ce-res" id="ce-res">${r===null?'—':fmt(r,4)+' rollos'}</div><div class="ce-sub" id="ce-res2">${r===null?'':`${fmt(etq,0)} etiquetas ÷ ${fmt(e.valor,0)} · Almacén entrega ${fmt(rollosCompletos(etq,e.valor),0)} rollos completos`}</div></div></div>
-      <p class="ce-sub">Rollos = etiquetas requeridas ÷ etiquetas por rollo. Las etiquetas requeridas salen de la producción × el factor de la receta (no siempre 1 por unidad).</p></section>
+        <div><div class="ce-sub">Kg equivalentes</div><div class="ce-res" id="ce-res">${r===null?'—':fmt(r,4)+' kg'}</div><div class="ce-sub" id="ce-res2">${r===null?'':`${fmt(etq,0)} etiquetas ÷ ${fmt(e.valor,0)} etiquetas por kg`}</div></div></div>
+      <p class="ce-sub">Kg = etiquetas requeridas ÷ etiquetas por kg. Las etiquetas requeridas salen de la producción × el factor de la receta (no siempre 1 por unidad).</p></section>
       <section class="ce-card"><h3>Versiones e historial</h3><div class="ce-tw"><table class="ce-t"><thead><tr><th>Versión</th><th class="n">Valor anterior</th><th class="n">Valor nuevo</th><th>Vigente desde</th><th>Registrado</th><th>Usuario</th><th>Motivo</th><th></th></tr></thead><tbody>${hist}</tbody></table></div>
       <p class="ce-sub">Cada cambio crea una versión nueva; las anteriores no se modifican. Cada producción usa la conversión vigente en su fecha.</p></section>`;
   }
@@ -394,22 +395,22 @@
     if(m.tipo==='anular'){
       const v=L.find(x=>x.id===m.id)||{};
       return `<div class="ce-mod" role="dialog" aria-modal="true" aria-label="Anular versión"><div><h3 style="margin:0">Anular versión programada</h3>
-        <p>${esc(TIPOS[v.tipo]||'')} ${esc(PRES_TXT[v.ml]||'')}: <b>${fmt(v.valor,0)}</b> etiquetas por rollo desde ${esc(fechaTxt(v.vigenteDesde))}. Queda en el historial como anulada.</p>
+        <p>${esc(TIPOS[v.tipo]||'')} ${esc(PRES_TXT[v.ml]||'')}: <b>${fmt(v.valor,0)}</b> etiquetas por kg desde ${esc(fechaTxt(v.vigenteDesde))}. Queda en el historial como anulada.</p>
         <div class="ce-form"><label style="grid-column:1/-1">Motivo (obligatorio)<textarea data-ce-m="motivo" maxlength="300">${esc(m.motivo||'')}</textarea></label></div>
         ${m.error?`<div class="ce-msg e" role="alert">${esc(m.error)}</div>`:''}
         <div class="ce-acc"><button type="button" class="ce-b" data-ce-cerrar="1">Volver</button><button type="button" class="ce-b p" data-ce-ok-anular="1" ${m.guardando?'disabled':''}>Anular versión</button></div></div></div>`;
     }
     const e=vigenteEntrada(L,UI.tipo,UI.ml,m.desde||h),nuevo=num(m.valor),pct=e&&nuevo>0?(nuevo-e.valor)/e.valor*100:null;
     const conf=m.paso==='confirmar';
-    const resumen=conf?`<div class="ce-msg a"><b>Confirma el cambio</b><br>${esc(TIPOS[UI.tipo])} ${esc(PRES_TXT[UI.ml])}: ${fmt(e&&e.valor,0)} → <b>${fmt(nuevo,0)}</b> etiquetas por rollo (${pct>0?'+':''}${fmt(pct,1)} %) desde ${esc(fechaTxt(m.desde))}.<br>
-        Ejemplo con 50 000 etiquetas: ${fmt(rollos(50000,e&&e.valor),2)} → ${fmt(rollos(50000,nuevo),2)} rollos. Las producciones con fecha anterior no cambian.<br>Motivo: ${esc(m.motivo)}</div>`:'';
+    const resumen=conf?`<div class="ce-msg a"><b>Confirma el cambio</b><br>${esc(TIPOS[UI.tipo])} ${esc(PRES_TXT[UI.ml])}: ${fmt(e&&e.valor,0)} → <b>${fmt(nuevo,0)}</b> etiquetas por kg (${pct>0?'+':''}${fmt(pct,1)} %) desde ${esc(fechaTxt(m.desde))}.<br>
+        Ejemplo con 50 000 etiquetas: ${fmt(rollos(50000,e&&e.valor),2)} → ${fmt(rollos(50000,nuevo),2)} kg. Las producciones con fecha anterior no cambian.<br>Motivo: ${esc(m.motivo)}</div>`:'';
     return `<div class="ce-mod" role="dialog" aria-modal="true" aria-label="Modificar conversión"><div><h3 style="margin:0">Modificar ${esc(TIPOS[UI.tipo])} · ${esc(PRES_TXT[UI.ml])}</h3>
-      <p class="ce-sub">Ahora: <b>${fmt(e&&e.valor,0)} etiquetas por rollo</b>. Es la cantidad de etiquetas que trae UN rollo, no las que lleva cada botella.</p>
+      <p class="ce-sub">Ahora: <b>${fmt(e&&e.valor,0)} etiquetas por kg</b>. Es la cantidad de etiquetas que hay en 1 kg de rollo, no las que lleva cada botella.</p>
       <div class="ce-form"><label>Tipo de etiqueta<select data-ce-m="tipo" ${conf?'disabled':''}>${ORDEN_TIPOS.map(t=>`<option value="${t}" ${t===UI.tipo?'selected':''}>${esc(TIPOS[t])}</option>`).join('')}</select></label>
         <label>Presentación<select data-ce-m="ml" ${conf?'disabled':''}>${presentaciones(UI.tipo).map(x=>`<option value="${x}" ${x===UI.ml?'selected':''}>${esc(PRES_TXT[x])}</option>`).join('')}</select></label>
-        <label>Etiquetas por rollo<input data-ce-m="valor" inputmode="numeric" value="${esc(m.valor)}" ${conf?'disabled':''}></label>
+        <label>Etiquetas por kg<input data-ce-m="valor" inputmode="numeric" value="${esc(m.valor)}" ${conf?'disabled':''}></label>
         <label>Vigente desde<input type="date" data-ce-m="desde" min="${esc(h)}" value="${esc(m.desde)}" ${conf?'disabled':''}></label>
-        <label style="grid-column:1/-1">Motivo (obligatorio)<textarea data-ce-m="motivo" maxlength="300" placeholder="Ej.: el proveedor cambió el largo del rollo" ${conf?'disabled':''}>${esc(m.motivo)}</textarea></label></div>
+        <label style="grid-column:1/-1">Motivo (obligatorio)<textarea data-ce-m="motivo" maxlength="300" placeholder="Ej.: el proveedor cambió el material de la etiqueta" ${conf?'disabled':''}>${esc(m.motivo)}</textarea></label></div>
       ${resumen}${m.error?`<div class="ce-msg e" role="alert">${esc(m.error)}</div>`:''}
       <div class="ce-acc">${conf?`<button type="button" class="ce-b" data-ce-atras="1">Corregir</button><button type="button" class="ce-b p" data-ce-guardar="1" ${m.guardando?'disabled':''}>Confirmar y guardar</button>`
         :`<button type="button" class="ce-b" data-ce-cerrar="1">Cancelar</button><button type="button" class="ce-b p" data-ce-revisar="1">Revisar cambio</button>`}</div></div></div>`;
@@ -422,10 +423,10 @@
     const estado=cache.error?`<div class="ce-msg e" role="alert">No se pudieron leer los cambios guardados (${esc(cache.error)}). Se muestra la tabla oficial.</div>`
       :!cache.listo&&hayDb()?'<div class="ce-msg i">Consultando las conversiones…</div>':'';
     return `<div class="ce">${estado}${UI.msg?`<div class="ce-msg ${UI.msg.t}" role="status">${esc(UI.msg.x)}</div>`:''}
-      <section class="ce-card"><h3>CONVERSIONES DE ETIQUETAS</h3><p class="ce-sub">Cuántas etiquetas trae <b>cada rollo</b>, por tipo y presentación. No es el consumo por botella: ese es el factor de la receta. ${puedeEditar()?'':'Solo Administración puede modificarlas.'}</p></section>
+      <section class="ce-card"><h3>CONVERSIONES DE ETIQUETAS</h3><p class="ce-sub">Cuántas etiquetas hay en <b>1 kg</b> de rollo, por tipo y presentación. No es el consumo por botella: ese es el factor de la receta. ${puedeEditar()?'':'Solo Administración puede modificarlas.'}</p></section>
       <div class="ce-grupos">${ORDEN_TIPOS.map(t=>grupoHtml(t,L,h)).join('')}</div>${detalleHtml(L,h)}${modalHtml(L,h)}</div>`;
   }
-  /* Consumo en rollos (Producción y Almacén): por presentación, turno y línea, con lo real registrado. */
+  /* Consumo en kg (Producción y Almacén): por presentación, turno y línea, con lo real registrado. */
   function htmlConsumo(fecha){
     estilos();escuchar();if(!quitar)quitar=window.glacialEtiquetas.alCambiar(repintar);
     const hasta=esFecha(fecha)?fecha:hoy(),desde=sumarDias(hasta,-(UI.dias-1));
@@ -434,21 +435,21 @@
     const est=x=>x==='NORMAL'?'<span class="ce-okt">Normal</span>':x==='EXCESO'?'<span class="ce-up">Consumo alto</span>':x==='DEFECTO'?'<span class="ce-dn">Consumo bajo</span>':x==='SIN_CONVERSION'?'Sin conversión':x==='SIN_FACTOR'?'Sin factor':'Sin registro de Almacén';
     const dif=x=>x.difRollos===null||x.difRollos===undefined?'—':`${x.difRollos>0?'+':''}${fmt(x.difRollos,2)} (${x.difPct>0?'+':''}${fmt(x.difPct*100,1)} %)`;
     const filas=A.filas.map(f=>`<tr><td>${esc(fechaTxt(f.fecha))} · ${f.bloque==='NOCHE'?'Noche':'Día'}</td><td>${esc(f.linea)}</td><td>${esc(f.cuadro)} · ${esc(f.marca)}<br><small class="ce-sub">${esc(f.presentacion)}</small></td>
-      <td>${esc(f.tipoTexto)} · ${esc(f.presentacionEtiqueta)}</td><td class="n">${fmt(f.producido,0)}</td><td class="n">${fmt(f.factor,4)}${f.factorSospechoso?' <span class="ce-up" title="Parece etiquetas por rollo">⚠</span>':''}</td>
+      <td>${esc(f.tipoTexto)} · ${esc(f.presentacionEtiqueta)}</td><td class="n">${fmt(f.producido,0)}</td><td class="n">${fmt(f.factor,4)}${f.factorSospechoso?' <span class="ce-up" title="Parece etiquetas por kg">⚠</span>':''}</td>
       <td class="n">${fmt(f.etiquetas,0)}</td><td class="n">${fmt(f.etqPorRollo,0)}</td><td class="n"><b>${fmt(f.rollos,2)}</b></td><td class="n">${fmt(f.realRollos,2)}</td><td class="n">${dif(f)}</td><td>${est(f.estado)}</td></tr>`).join('');
     const tot=(arr,cols)=>arr.map(g=>`<tr>${cols.map(c=>`<td>${esc(c(g))}</td>`).join('')}<td class="n">${fmt(g.producido,0)}</td><td class="n">${fmt(g.etiquetas,0)}</td><td class="n"><b>${fmt(g.rollos,2)}</b></td><td class="n">${fmt(g.realRollos,2)}</td><td class="n">${dif(g)}</td><td>${est(g.estado)}</td></tr>`).join('');
-    const cab=c=>`<thead><tr>${c.map(x=>`<th>${x}</th>`).join('')}<th class="n">Producción</th><th class="n">Etiquetas req.</th><th class="n">Rollos teóricos</th><th class="n">Rollos reales</th><th class="n">Diferencia</th><th>Estado</th></tr></thead>`;
+    const cab=c=>`<thead><tr>${c.map(x=>`<th>${x}</th>`).join('')}<th class="n">Producción</th><th class="n">Etiquetas req.</th><th class="n">Kg teóricos</th><th class="n">Kg reales</th><th class="n">Diferencia</th><th>Estado</th></tr></thead>`;
     const avisos=A.alertas.map(a=>`<div class="ce-msg ${a.nivel==='critico'?'e':a.nivel==='atencion'?'a':'i'}">${esc(a.texto)}</div>`).join('');
-    const cmp=A.porTipo.map(g=>`<div class="ce-kpi"><span>${esc(g.tipoTexto)}</span><b>${fmt(g.rollos,2)} rollos</b><small class="ce-sub">${fmt(g.etiquetas,0)} etiquetas · real ${g.realRollos===null?'sin registro':fmt(g.realRollos,2)+' rollos'}${g.realPorMil!==null?` · ${fmt(g.realPorMil,1)} etq. reales por 1 000 und (estándar ${fmt(g.teoPorMil,1)})`:''}</small></div>`).join('');
+    const cmp=A.porTipo.map(g=>`<div class="ce-kpi"><span>${esc(g.tipoTexto)}</span><b>${fmt(g.rollos,2)} kg</b><small class="ce-sub">${fmt(g.etiquetas,0)} etiquetas · real ${g.realRollos===null?'sin registro':fmt(g.realRollos,2)+' kg'}${g.realPorMil!==null?` · ${fmt(g.realPorMil,1)} etq. reales por 1 000 und (estándar ${fmt(g.teoPorMil,1)})`:''}</small></div>`).join('');
     return `<div class="ce">${avisos}
-      <section class="ce-card"><div class="ce-acc" style="justify-content:space-between;align-items:center"><h3>Etiquetas en rollos</h3>
+      <section class="ce-card"><div class="ce-acc" style="justify-content:space-between;align-items:center"><h3>Etiquetas en kg</h3>
         <label class="ce-sub">Período <select data-ce-dias>${[[1,'Solo el '+fechaTxt(hasta)],[7,'Últimos 7 días'],[30,'Últimos 30 días']].map(([n,t])=>`<option value="${n}" ${n===UI.dias?'selected':''}>${esc(t)}</option>`).join('')}</select></label></div>
-        <p class="ce-sub">Teórico = producción × etiquetas por unidad de la receta ÷ etiquetas por rollo vigentes en la fecha de cada producción. Real = consumo registrado por Almacén (entregas, devoluciones y saldos conciliados); si no hay registro no se estima.</p>
+        <p class="ce-sub">Teórico = producción × etiquetas por unidad de la receta ÷ etiquetas por kg vigentes en la fecha de cada producción. Real = consumo registrado por Almacén (entregas, devoluciones y saldos conciliados); si no hay registro no se estima.</p>
         ${cmp?`<div class="ce-kpis">${cmp}</div>`:''}</section>
       <section class="ce-card"><h3>Por presentación y tipo</h3><div class="ce-tw"><table class="ce-t">${cab(['Línea','Etiqueta'])}<tbody>${tot(A.porPresentacion,[g=>g.linea,g=>TIPOS[g.tipo]+' · '+(PRES_TXT[g.ml]||g.ml)])||'<tr><td colspan="8">Sin producción con etiquetas ROLL FEED o ANTIGUA en el período.</td></tr>'}</tbody></table></div></section>
       <section class="ce-card"><h3>Por turno</h3><div class="ce-tw"><table class="ce-t">${cab(['Fecha','Turno'])}<tbody>${tot(A.porTurno,[g=>fechaTxt(g.fecha),g=>g.bloque==='NOCHE'?'Noche':'Día'])||'<tr><td colspan="8">—</td></tr>'}</tbody></table></div></section>
       <section class="ce-card"><h3>Por línea</h3><div class="ce-tw"><table class="ce-t">${cab(['Línea'])}<tbody>${tot(A.porLinea,[g=>g.linea])||'<tr><td colspan="7">—</td></tr>'}</tbody></table></div></section>
-      <section class="ce-card"><h3>Detalle por orden de producción</h3><div class="ce-tw"><table class="ce-t"><thead><tr><th>Fecha</th><th>Línea</th><th>Orden</th><th>Etiqueta</th><th class="n">Producción</th><th class="n">Etq./und</th><th class="n">Etiquetas req.</th><th class="n">Etq./rollo</th><th class="n">Rollos</th><th class="n">Rollos reales</th><th class="n">Diferencia</th><th>Estado</th></tr></thead><tbody>${filas||'<tr><td colspan="12">—</td></tr>'}</tbody></table></div></section></div>`;
+      <section class="ce-card"><h3>Detalle por orden de producción</h3><div class="ce-tw"><table class="ce-t"><thead><tr><th>Fecha</th><th>Línea</th><th>Orden</th><th>Etiqueta</th><th class="n">Producción</th><th class="n">Etq./und</th><th class="n">Etiquetas req.</th><th class="n">Etq./kg</th><th class="n">Kg</th><th class="n">Kg reales</th><th class="n">Diferencia</th><th>Estado</th></tr></thead><tbody>${filas||'<tr><td colspan="12">—</td></tr>'}</tbody></table></div></section></div>`;
   }
 
   /* ---------- eventos ---------- */
@@ -462,7 +463,7 @@
     try{
       if(m.tipo==='anular'){await anular({id:m.id,motivo:m.motivo});UI.msg={t:'k',x:'Versión anulada. Queda en el historial.'};}
       else{const n=await guardarCambio({tipo:UI.tipo,ml:UI.ml,valor:m.valor,vigenteDesde:m.desde,motivo:m.motivo});
-        UI.msg={t:'k',x:`${TIPOS[n.tipo]} ${PRES_TXT[n.ml]}: ${fmt(n.valor,0)} etiquetas por rollo desde ${fechaTxt(n.vigenteDesde)} (versión ${n.version}).`};}
+        UI.msg={t:'k',x:`${TIPOS[n.tipo]} ${PRES_TXT[n.ml]}: ${fmt(n.valor,0)} etiquetas por kg desde ${fechaTxt(n.vigenteDesde)} (versión ${n.version}).`};}
       UI.modal=null;
     }catch(e){m.guardando=false;m.error=String(e&&e.message||e);}
     repintar();
@@ -484,7 +485,7 @@
       const c=t.getAttribute('data-ce-calc');
       if(c){UI[c]=t.value;const L=lista(),e=vigenteEntrada(L,UI.tipo,UI.ml,hoy()),etq=num(UI.calcProd)*num(UI.calcFactor),r=e&&Number.isFinite(etq)?rollos(etq,e.valor):null;
         const o=document.getElementById('ce-res'),o2=document.getElementById('ce-res2');
-        if(o)o.textContent=r===null?'—':fmt(r,4)+' rollos';if(o2)o2.textContent=r===null?'':`${fmt(etq,0)} etiquetas ÷ ${fmt(e.valor,0)} · Almacén entrega ${fmt(rollosCompletos(etq,e.valor),0)} rollos completos`;}
+        if(o)o.textContent=r===null?'—':fmt(r,4)+' kg';if(o2)o2.textContent=r===null?'':`${fmt(etq,0)} etiquetas ÷ ${fmt(e.valor,0)} etiquetas por kg`;}
     });
     document.addEventListener('change',ev=>{
       const t=ev.target;if(!t||!t.getAttribute)return;
