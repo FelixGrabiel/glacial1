@@ -31,7 +31,7 @@ const ok = (c, t) => { console.log((c ? '✔ ' : '✘ FALLA ') + t); if (!c) fal
     const txt = () => P.evaluate(() => document.querySelector('.adm').innerText.replace(/\s+/g, ' '));
     let t = await txt();
     ok(/PET1/.test(t) && /PET2/.test(t) && /B7L/.test(t) && /C20L/.test(t) && /B20L/.test(t), ancho + ' px: chips de las 5 líneas');
-    ok(/Receta de PET1 · Regular 625 ml × 15 · LN/.test(t) && /Cajas de preformas/.test(t) && /1 caja cada/.test(t) && /POR PALETA/.test(t) && /Stretch film/.test(t), ancho + ' px: receta de 625 ml con «1 caja cada …» y la sección POR PALETA');
+    ok(/Receta de PET1 · 625 ml × 15/.test(t) && /Vale para 1 presentación \(Regular · LN\)/.test(t) && /380 ml|1 L/.test(t) && /Cajas de preformas/.test(t) && /1 caja cada/.test(t) && /POR PALETA/.test(t) && /Stretch film/.test(t), ancho + ' px: receta de 625 ml con «1 caja cada …» y la sección POR PALETA');
     ok(/Etiquetas\s*todas las presentaciones/.test(t) && /Stretch film\s*esta presentación/.test(t), ancho + ' px: dice si el valor es de todas las presentaciones o de esta');
     ok(/1 insumo sin factor/.test(t) && /Tapas/.test(t), ancho + ' px: aviso amarillo: la línea usa «Tapas» y falta en esta presentación');
     ok(await P.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), ancho + ' px: sin desborde lateral');
@@ -45,7 +45,7 @@ const ok = (c, t) => { console.log((c ? '✔ ' : '✘ FALLA ') + t); if (!c) fal
     t = await P.evaluate(() => document.querySelector('.adm-mod').innerText.replace(/\s+/g, ' '));
     ok(/CONFIRMAR CAMBIOS · RECETA PET1/.test(t) && /2 cambios/.test(t) && /Stretch film/.test(t) && /0[.,]30? kg/.test(t) && /\+25 %|\+25,0 %/.test(t), ancho + ' px: confirmación con antes / nuevo / % (cajas +25 %)');
     ok(/Impacto en un turno típico/.test(t) && await P.evaluate(() => document.querySelector('[data-rc-m="upp"]').value) === '1200', ancho + ' px: impacto en un turno típico; und por paleta tomadas de Paletas (1,200)');
-    ok(/Rige desde/.test(t) && /Solo Regular 625 ml/.test(t) && /Todas las presentaciones de PET1/.test(t) && /conservan su cálculo/.test(t), ancho + ' px: «Rige desde», «Aplica a» y el aviso de que lo anterior conserva su cálculo');
+    ok(/Rige desde/.test(t) && /Solo 625 ml × 15 \(1 presentación: Regular · LN\)/.test(t) && /Todas las presentaciones de PET1/.test(t) && /conservan su cálculo/.test(t), ancho + ' px: «Rige desde», «Aplica a» y el aviso de que lo anterior conserva su cálculo');
     // toda la línea: las cajas tienen valores distintos → no deja
     if (process.env.GLX_CAPTURAS) { await P.fill('[data-rc-m="motivo"]', 'Nuevo proveedor de stretch'); await P.screenshot({ path: path.join(process.env.GLX_CAPTURAS, 'receta-confirmar-' + ancho + '.png') }); await P.fill('[data-rc-m="motivo"]', ''); }
     await P.check('input[name="rc-ap"][value="LINEA"]'); await P.waitForTimeout(150);
@@ -60,8 +60,29 @@ const ok = (c, t) => { console.log((c ? '✔ ' : '✘ FALLA ') + t); if (!c) fal
     ok(g.gs.length === 2 && st && st.ant === 'h' && st.f.factor === 0.30 && cj && cj.ant === 'a' && cj.f.cantidadBase === 15000 && cj.f.factor === 1 && /^\d{4}-\d{2}-\d{2}$/.test(st.f.vigenteDesde), ancho + ' px: guarda 2 versiones nuevas con guardarFactor (stretch 0.30 y cajas 1 cada 15,000), cerrando las anteriores');
     ok(g.aud.length === 1 && /receta de PET1/.test(g.aud[0].accion) && /proveedor/.test(g.aud[0].motivo) && !g.mod && /Receta guardada: 2 factores/.test(g.msg), ancho + ' px: una sola constancia en la auditoría con el motivo; mensaje «Receta guardada»');
     // otra presentación
-    await P.selectOption('[data-rc-pres]', 'pack_regular_sc_1lx12und/ln'); await P.waitForTimeout(150);
-    ok(/Receta de PET1 · Regular 1 L × 12 SC · LN/.test(await txt()) && /Tapas/.test(await txt()), ancho + ' px: al elegir otra presentación (1 L) muestra su receta');
+    await P.click('[data-rc-tam="1000"]'); await P.waitForTimeout(150);
+    ok(/Receta de PET1 · 1 L × 12 SC/.test(await txt()) && /Tapas/.test(await txt()), ancho + ' px: al tocar el tamaño «1 L» muestra su receta');
+    // 625 ml con 8 presentaciones (Alcalina/Regular, LA/LN, ×15 y ×6): 2 chips de pack; un cambio va a todo el grupo
+    await P.evaluate(() => {
+      const AD = glacialAsistenteDatos, f = (id, ins, pres, fac) => ({ id, insumo: ins, linea: 'PET2', marca: '*', presentacion: pres, base: 'PALETA', cantidadBase: 1, factor: fac, vigenteDesde: '2020-01-01', vigenteHasta: null, activo: true, version: 1 });
+      const ps = []; ['regular', 'alcalina'].forEach(t => ['la', 'ln'].forEach(s => { ps.push(['pack_' + t + '_625mlx15und/' + s, 2.8], ['pack_' + t + '_625mlx6und/' + s, 2.93]); }));
+      AD.cache.factores = AD.cache.factores.concat(ps.map(([p, v], i) => f('g' + i, 'STRETCH', p, v)), [f('g380', 'STRETCH', 'pack_regular_380mlx24und/ln', 0.3)]);
+      window.__guardados = [];
+    });
+    await P.click('[data-rc-linea="PET2"]'); await P.waitForTimeout(150);
+    t = await txt();
+    const chips = await P.evaluate(() => ({ tam: [...document.querySelectorAll('[data-rc-tam]')].map(b => b.innerText), varr: [...document.querySelectorAll('[data-rc-grupo]')].map(b => b.innerText) }));
+    ok(chips.tam.join('|') === '380 ml|625 ml' && !chips.varr.length && !(await P.$('[data-rc-pres]')), ancho + ' px: PET2 muestra tamaños (380 ml | 625 ml), no una lista de presentaciones · ' + chips.tam.join(' | '));
+    await P.click('[data-rc-tam="625"]'); await P.waitForTimeout(150);
+    const v2 = await P.evaluate(() => [...document.querySelectorAll('[data-rc-grupo]')].map(b => b.innerText));
+    t = await txt();
+    ok(v2.join('|') === '× 15|× 6' && /625 ml × 15/.test(t) && /Vale para 4 presentaciones \(Alcalina y Regular · LA y LN\)/.test(t), ancho + ' px: 625 ml → solo «× 15 | × 6»; «× 15» vale para 4 presentaciones');
+    if (process.env.GLX_CAPTURAS) await P.screenshot({ path: path.join(process.env.GLX_CAPTURAS, 'receta-tamanos-' + ancho + '.png'), fullPage: true });
+    await P.fill('[data-rc-k^="STRETCH"]', '3'); await P.click('[data-rc-revisar]'); await P.waitForSelector('.adm-mod .rc-cl');
+    ok(/Solo 625 ml × 15 \(4 presentaciones/.test(await P.evaluate(() => document.querySelector('.adm-mod').innerText)), ancho + ' px: la confirmación dice que aplica a las 4 presentaciones del grupo');
+    await P.fill('[data-rc-m="motivo"]', 'Nuevo polietileno del proveedor'); await P.click('[data-rc-guardar]'); await P.waitForTimeout(400);
+    const gg = await P.evaluate(() => window.__guardados.map(x => x.f.presentacion + '=' + x.f.factor));
+    ok(gg.length === 4 && gg.every(x => /x15und/.test(x) && /=3$/.test(x)), ancho + ' px: guarda 4 versiones (las ×15), las ×6 intactas');
     // otra línea
     await P.click('[data-rc-linea="B7L"]'); await P.waitForTimeout(150);
     ok(/Receta de B7L/.test(await txt()) && /Planchas de cartón/.test(await txt()), ancho + ' px: al tocar B7L muestra su receta');
