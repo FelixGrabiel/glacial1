@@ -16,7 +16,7 @@
   if(typeof document==='undefined')return;
   const U=()=>W.glacialAsistenteUI,RD=()=>W.glacialReporteDiario,RX=()=>W.glacialReporteDiarioExcel;
   const LINEAS=[['PET1','PET 1'],['PET2','PET 2'],['B7L','B7L'],['C20L','Cajas 20L'],['B20L','B20L']];
-  const S={lineas:[],linea:'',id:'',vista:'marca',abiertas:new Set(),firma:'',reloj:null,msg:null};
+  const S={lineas:[],linea:'',id:'',vista:'marca',abiertas:new Set(),firma:'',reloj:null,msg:null,editar:'',guardando:false};
   const num=v=>{const n=Number(v);return Number.isFinite(n)?n:0;};
   const f2=v=>num(v).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
   const f0=v=>Math.round(num(v)).toLocaleString('en-US');
@@ -45,6 +45,34 @@
     const rs=registros(S.linea),rec=rs.length?recDe(rs):null;
     if(rec)S.id=rec.id;
     return {rs,rec,m:rec?modeloDe(rec):null};
+  }
+
+  /* 04/12/2026 · Corregir aquí mismo una producción de un reporte que el supervisor no finalizó (permiso «Reabrir reportes de
+     producción» o quien lo registró). Reportes combinados (varios del turno) o finalizados: no; esos se reabren desde el Historial. */
+  const corregible=rec=>!!rec&&!rec.__combinado&&rec.estadoRegistro!=='FINALIZADO'&&typeof W.corregirCuadroReporteAbierto==='function'&&
+    typeof W.usuarioPuedeEditarReporteAbierto==='function'&&W.usuarioPuedeEditarReporteAbierto(rec)&&!(typeof W.esModoSoloLectura==='function'&&W.esModoSoloLectura());
+  function cuadroDe(rec,x){const cs=Array.isArray(rec&&rec.cuadros)?rec.cuadros:[];return cs[num(x.cuadro)-1]||null;}
+  /* Índice de esa producción en el reporte GUARDADO (el modelo puede traer el reporte depurado, con menos cuadros). */
+  function indiceOriginal(rec,q){
+    const lista=typeof W.loadRecords==='function'?W.loadRecords():[];
+    const o=(lista||[]).find(r=>r&&r.id===rec.id),cs=o&&Array.isArray(o.cuadros)?o.cuadros:[];
+    let i=cs.indexOf(q);
+    if(i<0)i=cs.findIndex(c=>c&&q&&c.marca===q.marca&&String(c.presentacion||'')===String(q.presentacion||'')&&String(c.horaInicio||'')===String(q.horaInicio||'')&&String(c.horaFin||'')===String(q.horaFin||''));
+    return i;
+  }
+  function formCorregir(rec,x,u){
+    const q=cuadroDe(rec,x)||{},p=q.produccion||{};
+    if(q.estadoCuadro==='FINALIZADO')return `<div class="rd-nota">Esta producción ya está finalizada en el reporte: para corregirla hay que reabrirla.</div>`;
+    if(indiceOriginal(rec,q)<0)return `<div class="rd-nota">No se ubicó esta producción en el reporte guardado: <a href="#" onclick="rdAsignar('${u.esc(rec.id)}');return false;">abre el reporte completo</a> para corregirla.</div>`;
+    const campo=(k,et,v,tipo)=>`<label class="rd-f"><span>${et}</span><input data-rdc="${k}" type="${tipo||'number'}" ${tipo==='time'?'':'inputmode="numeric" min="0" step="1"'} value="${u.esc(v===undefined||v===null?'':v)}"></label>`;
+    const desdePaletas=q.autoPaletas?`<div class="rd-nota">La PT viene de Paletas (${f0(q.autoPaletas.total)} und). Si la corriges aquí, queda escrita a mano y Paletas ya no la cambia.</div>`:'';
+    return `<div class="rd-edit" data-rd-edit="${u.esc(x.clave)}"><div class="rd-sec">✎ CORREGIR ${u.esc(x.marca)} · producción ${num(x.cuadro)}</div>${desdePaletas}
+      <div class="rd-fs">${campo('efectiva','Producción efectiva (PT)',num(p.efectiva))}${campo('programada','Programada',num(p.programada))}
+        ${campo('sopladas','Botellas sopladas',num(p.sopladas))}${campo('calidad','Botellas calidad',num(p.calidad))}
+        ${campo('horaInicio','Hora de inicio',q.horaInicio||'','time')}${campo('horaFin','Hora de fin',q.horaFin||'','time')}</div>
+      <label class="rd-f rd-f-mot"><span>Motivo (obligatorio)</span><input data-rdc-motivo type="text" maxlength="200" placeholder="Ej.: faltó registrar 450 und en Paletas"></label>
+      <div class="rd-acc"><button type="button" class="ap-btn" ${S.guardando?'disabled':''} onclick="rdGuardarCorreccion('${u.esc(rec.id)}',${indiceOriginal(rec,q)},'${u.esc(x.clave)}')">${S.guardando?'Guardando…':'Guardar corrección'}</button>
+        <button type="button" class="ap-btn ap-btn-o" onclick="rdCorregir('')">Cancelar</button></div></div>`;
   }
 
   /* ---------- tarjeta en Historial › Reportes ---------- */
@@ -78,7 +106,10 @@
 .rd-aviso{border:1px solid #f2cf63;background:#fff8db;color:#7a4a00;border-radius:12px;padding:10px 12px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}
 .rd-ok{border:1px solid #bcd8f5;background:#eef6ff;color:#0b4f8a;border-radius:12px;padding:10px 12px}
 .rd-pie{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}.rd-pie .ap-btn{width:100%;min-height:44px;white-space:normal;height:auto;line-height:1.25}.rd-nota{font-size:12.5px;color:#587087}
-.rd-regs{display:flex;gap:6px;flex-wrap:wrap}`;document.head.appendChild(st);};
+.rd-regs{display:flex;gap:6px;flex-wrap:wrap}
+.rd-edit{border:1px dashed #0877a6;background:#f3f9fd;border-radius:12px;padding:10px 12px;display:grid;gap:8px}.rd-fs{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px}
+.rd-f{display:grid;gap:3px;font-size:12.5px;color:#36506a;min-width:0}.rd-f input{min-height:40px;border:1px solid #cfdde7;border-radius:8px;padding:6px 8px;font-size:15px;width:100%;box-sizing:border-box}
+.rd-acc{display:flex;gap:8px;flex-wrap:wrap}.rd-corr{justify-self:start}`;document.head.appendChild(st);};
   const colorNivel=n=>n==='verde'?'rd-v':n==='ambar'?'rd-a':n==='rojo'?'rd-r':'rd-g';
   function tablaMermas(lista,u){
     const filas=(lista||[]).filter(f=>f.unidades||f.peso).map(f=>{const poli=/polietileno/i.test(f.item);
@@ -87,13 +118,13 @@
   }
   const tablaInsumos=(lista,u)=>{const f=(lista||[]).map(([n,v])=>`<tr><td>${u.esc(n)}</td><td>${f2(v)}</td></tr>`).join('');return `<table class="rd-t"><tbody>${f}</tbody></table>`;};
   const tablaParadas=(lista,u)=>(lista||[]).length?`<table class="rd-t"><tbody>${lista.map(p=>`<tr><td>${u.esc((p.hora?p.hora+' ':'')+p.descripcion)} · <b class="${p.tipo==='P'?'rd-a':'rd-r'}">${p.tipo}</b></td><td>${f0(p.minutos)}</td></tr>`).join('')}</tbody></table>`:'<div class="rd-nota">Sin paradas.</div>';
-  function tarjetaMarca(x,u,k){
+  function tarjetaMarca(x,u,k,rec){
     const oee=(x.indicadores||[]).find(i=>i.clave==='oee')||{},min=(x.paradas||[]).reduce((a,p)=>a+num(p.minutos),0);
     const abierta=S.abiertas.has(x.clave)||(!S.abiertas.size&&k===0)||S.vista!=='todas'&&S.abiertas.has('*');
     return `<details class="rd-card" style="--c:#${x.color}" data-rd="${u.esc(x.clave)}" ${abierta?'open':''} ontoggle="rdPlegar('${u.esc(x.clave)}',this.open)">
       <summary><b>${u.esc(x.marca+' '+(x.presentacion||''))}</b><small>${u.esc((x.inicio||'—')+'–'+(x.fin||'—'))} · ${f0(x.efectiva)} und</small>
         <small style="flex-basis:100%">Mermas ${(x.mermas||[]).filter(f=>f.unidades||f.peso).length} · Insumos ${(x.insumos||[]).length} · Paradas ${(x.paradas||[]).length}</small></summary>
-      <div class="rd-in"><div class="rd-kpi rd-pt"><small>Producción efectiva (PT)</small><b>${f0(x.efectiva)} und</b>${x.programada?`<small>de ${f0(x.programada)} programadas</small>`:''}</div><div class="rd-kpis"><div class="rd-kpi"><small>OEE</small><b class="${colorNivel(oee.nivel)}">${pct(oee.valor)}</b></div><div class="rd-kpi"><small>Paradas</small><b>${f0(min)} min</b></div>
+      <div class="rd-in">${corregible(rec)?(S.editar===x.clave?formCorregir(rec,x,u):`<button type="button" class="ap-btn ap-btn-o ap-btn-s rd-corr" onclick="rdCorregir('${u.esc(x.clave)}')">✎ Corregir esta producción</button>`):''}<div class="rd-kpi rd-pt"><small>Producción efectiva (PT)</small><b>${f0(x.efectiva)} und</b>${x.programada?`<small>de ${f0(x.programada)} programadas</small>`:''}</div><div class="rd-kpis"><div class="rd-kpi"><small>OEE</small><b class="${colorNivel(oee.nivel)}">${pct(oee.valor)}</b></div><div class="rd-kpi"><small>Paradas</small><b>${f0(min)} min</b></div>
         <div class="rd-kpi"><small>Horas efectivas</small><b>${f2(x.horasEfectivas)}</b></div><div class="rd-kpi"><small>Cumplimiento</small><b class="${colorNivel(((x.indicadores||[]).find(i=>i.clave==='cumplimiento')||{}).nivel)}">${pct(((x.indicadores||[]).find(i=>i.clave==='cumplimiento')||{}).valor)}</b></div></div>
         <div class="rd-sec">MERMAS</div>${tablaMermas(x.mermas,u)}
         <div class="rd-sec">INSUMOS</div>${tablaInsumos(x.insumos,u)}
@@ -117,7 +148,7 @@
     const nombreL=c=>(LINEAS.find(x=>x[0]===c)||[c,c])[1];
     const tabsL=S.lineas.length>1?`<div class="rd-regs" aria-label="Línea">${S.lineas.map(c=>`<button type="button" class="rd-tab ${c===S.linea?'sel':''}" onclick="rdVerLinea('${c}')">${u.esc(nombreL(c))}</button>`).join('')}</div>`:'';
     const tabs=[['todas','Todas'],['marca','Por marca'],['total','Total']].map(([k,t])=>`<button type="button" class="rd-tab ${S.vista===k?'sel':''}" onclick="rdVista('${k}')" aria-pressed="${S.vista===k}">${t}</button>`).join('');
-    const marcas=S.vista==='total'?'':(m.marcas||[]).map((x,k)=>tarjetaMarca(x,u,k)).join('')+
+    const marcas=S.vista==='total'?'':(m.marcas||[]).map((x,k)=>tarjetaMarca(x,u,k,rec)).join('')+
       (m.sinMarca?`<details class="rd-card rd-sin" open><summary><b>SIN MARCA</b><small>no se reparte entre las marcas</small></summary><div class="rd-in"><div class="rd-sec">MERMAS</div>${tablaMermas(m.sinMarca.mermas,u)}<div class="rd-sec">INSUMOS</div>${tablaInsumos(m.sinMarca.insumos.filter(x=>x[1]),u)}<div class="rd-sec">PARADAS</div>${tablaParadas(m.sinMarca.paradas,u)}</div></details>`:'');
     const total=S.vista==='marca'&&(m.marcas||[]).length>1?'':tarjetaTotal(m,u);
     const aviso=m.sinMarca||(m.avisosMarca||[]).length?`<div class="rd-aviso" role="status"><span>⚠ ${(m.avisosMarca||[]).map(u.esc).join(' · ')}</span>${rec.estadoRegistro!=='FINALIZADO'&&!rec.__combinado?`<button type="button" class="ap-btn ap-btn-o ap-btn-s" onclick="rdAsignar('${u.esc(rec.id)}')">Asignar marca</button>`:''}</div>`
@@ -130,6 +161,7 @@
       ${tabsL}${regs}<div class="rd-tabs">${tabs}</div>${marcas}${total}${aviso}${fuera}
       <div class="rd-pie"><button type="button" class="ap-btn ap-btn-excel" onclick="rdExcel()">Descargar Excel</button><button type="button" class="ap-btn" onclick="rdImagen()">Imagen WhatsApp</button>
         <button type="button" class="ap-btn ap-btn-o" onclick="rdCorregirAsistente()">✎ Mermas y saldos del Asistente</button></div>
+      ${corregible(rec)?`<div class="rd-nota">Este reporte sigue <b>${u.esc(String(rec.estadoRegistro||'EN_REGISTRO').replace('_',' '))}</b>: puedes corregir aquí la producción de cada marca (✎ Corregir esta producción) o <a href="#" onclick="rdAsignar('${u.esc(rec.id)}');return false;">abrir el reporte completo</a>.</div>`:''}
       <div class="rd-nota">Se actualiza solo con los datos vivos. ✎ = lo que se corrige en el Asistente (mermas pendientes y saldos, con motivo). Lo demás se corrige donde nace (Nuevo registro, Agregar paradas, Paletas).</div></div>`;
   }
   function pintar(){
@@ -145,16 +177,42 @@
     S.firma=JSON.stringify(actual().m||null);
     S.reloj=setInterval(()=>{
       if(!document.getElementById('rd-prev')){clearInterval(S.reloj);S.reloj=null;return;}
+      if(S.editar)return;   // no se repinta mientras se corrige (se perdería lo escrito)
       let f='';try{f=JSON.stringify(actual().m||null);}catch(_){return;}
       if(f!==S.firma){S.firma=f;S.msg={tipo:'ok',texto:'Actualizado con los últimos datos.'};pintar();setTimeout(()=>{S.msg=null;},4000);}
     },2500);
   }
   /* lineas: las marcadas en «Reportes del día» (83). Con varias, la vista tiene una pestaña por línea. */
   const fijarLineas=lineas=>{if(Array.isArray(lineas)&&lineas.length){S.lineas=lineas.slice();if(!S.lineas.includes(S.linea)){S.linea=S.lineas[0];S.id='';}}else if(!S.linea)S.linea='PET1';};
-  W.rdPrevia=lineas=>{fijarLineas(lineas);if(Array.isArray(lineas)&&!lineas.length){avisar('error','Marca al menos una línea.');return;}S.msg=null;S.abiertas.clear();pintar();vigilar();};
-  W.rdVerLinea=c=>{S.linea=c;S.id='';S.abiertas.clear();S.msg=null;pintar();S.firma=JSON.stringify(actual().m||null);};
+  W.rdPrevia=lineas=>{fijarLineas(lineas);S.editar='';if(Array.isArray(lineas)&&!lineas.length){avisar('error','Marca al menos una línea.');return;}S.msg=null;S.abiertas.clear();pintar();vigilar();};
+  W.rdVerLinea=c=>{S.linea=c;S.id='';S.editar='';S.abiertas.clear();S.msg=null;pintar();S.firma=JSON.stringify(actual().m||null);};
   W.rdVista=v=>{S.vista=v;if(v!=='todas')S.abiertas.add('*');else S.abiertas.delete('*');pintar();};
   W.rdRegistro=id=>{S.id=id;S.abiertas.clear();pintar();S.firma=JSON.stringify(actual().m||null);};
+  W.rdCorregir=clave=>{S.editar=clave||'';S.msg=null;if(clave)S.abiertas.add(clave);pintar();};
+  W.rdGuardarCorreccion=async(id,indice,clave)=>{
+    const caja=document.querySelector('[data-rd-edit="'+clave+'"]');if(!caja||S.guardando)return;
+    const guardado=(typeof W.loadRecords==='function'?W.loadRecords():[]).find(r=>r&&r.id===id),q=(guardado&&Array.isArray(guardado.cuadros)&&guardado.cuadros[indice])||{},p=q.produccion||{};
+    const cambios={};
+    caja.querySelectorAll('[data-rdc]').forEach(el=>{const k=el.getAttribute('data-rdc'),v=el.value;
+      const antes=k==='horaInicio'||k==='horaFin'?String(q[k]||''):num(p[k]);
+      if(k==='horaInicio'||k==='horaFin'){if(String(v)!==antes)cambios[k]=v;}else if(v!==''&&num(v)!==antes)cambios[k]=v;});
+    const motivo=((caja.querySelector('[data-rdc-motivo]')||{}).value||'').trim();
+    if(!Object.keys(cambios).length){S.msg={tipo:'error',texto:'No cambiaste ningún dato.'};pintar();return;}
+    S.guardando=true;pintar();
+    // pintar() vuelve a dibujar el formulario: se reponen lo escrito y el motivo
+    const caja2=document.querySelector('[data-rd-edit="'+clave+'"]');
+    if(caja2){Object.keys(cambios).forEach(k=>{const el=caja2.querySelector('[data-rdc="'+k+'"]');if(el)el.value=cambios[k];});const mo=caja2.querySelector('[data-rdc-motivo]');if(mo)mo.value=motivo;}
+    try{
+      const r=await W.corregirCuadroReporteAbierto(id,indice,cambios,motivo);
+      S.guardando=false;S.editar='';
+      S.msg={tipo:'ok',texto:r.cambios?'Corrección guardada ('+r.detalle.map(d=>d.campo).join(', ')+'). El Excel y la imagen ya salen con los datos corregidos.':'No había cambios.'};
+      pintar();S.firma=JSON.stringify(actual().m||null);
+    }catch(e){
+      S.guardando=false;S.msg={tipo:'error',texto:(e&&e.message)||String(e)};pintar();
+      const c3=document.querySelector('[data-rd-edit="'+clave+'"]');
+      if(c3){Object.keys(cambios).forEach(k=>{const el=c3.querySelector('[data-rdc="'+k+'"]');if(el)el.value=cambios[k];});const mo=c3.querySelector('[data-rdc-motivo]');if(mo)mo.value=motivo;}
+    }
+  };
   W.rdPlegar=(k,abierta)=>{if(abierta)S.abiertas.add(k);else S.abiertas.delete(k);};
   W.rdAsignar=id=>{if(typeof W.closeModal==='function')W.closeModal();if(typeof W.cargarReporteParaCorreccion==='function')W.cargarReporteParaCorreccion(id);};
   W.rdCorregirAsistente=()=>{const R=W.glacialAsistenteReportes;if(R&&R.SEL)R.SEL.lineas=[S.linea];if(typeof W.apRepCorregir==='function')W.apRepCorregir('lineas');};
