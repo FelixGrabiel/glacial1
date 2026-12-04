@@ -56,7 +56,20 @@
   };
   const ico=(n,cls)=>`<svg class="ap-ico ${cls||''}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[n]||P.info}</svg>`;
 
-  const PESTANAS=[['resumen','Resumen','resumen'],['seguimiento','Seguimiento del turno','barras'],['insumos','Insumos','cajas'],['evidencias','Evidencias','doc'],['lotes','Lotes','cajas'],['proveedores','Proveedores','doc'],['consumo','Consumo','lista'],['receta','Receta por línea','lista'],['merma','Merma','alerta'],['mermas-linea','Mermas por línea','alerta'],['conversiones','Conversiones','lista'],['hielo','Hielo','cajas'],['historial','Historial','reloj']];      // Hielo: 99-asistente-hielo.js (25/11/2026)
+  // Las pestañas (claves de AP.tab) se agrupan en GRUPOS; Hielo: 99-asistente-hielo.js (25/11/2026)
+  /* Navegación en grupos (04/12/2026): 13 pestañas en una fila no entraban. Fila 1 = grupos; fila 2 = secciones del grupo.
+     Cada sección es una pestaña de siempre ('consumo') o una subpestaña de Insumos ('insumos/solicitudes'): apIr y AP_set siguen igual. */
+  const GRUPOS=[
+    {k:'turno',t:'Turno',i:'resumen',items:[['resumen','Resumen'],['seguimiento','Seguimiento del turno'],['hielo','Hielo']]},
+    {k:'insumos',t:'Insumos',i:'cajas',items:[['insumos/existencias','Existencias'],['insumos/requerimientos','Requerimientos'],['insumos/solicitudes','Solicitudes'],['insumos/prevision','Previsión'],['consumo','Consumo'],['insumos/desviacion','Desviación de consumo'],['insumos/etiquetas','Etiquetas en rollos']]},
+    {k:'mermas',t:'Mermas',i:'alerta',items:[['merma','Merma del turno'],['mermas-linea','Mermas por línea'],['conversiones','Conversiones']]},
+    {k:'trazabilidad',t:'Trazabilidad',i:'doc',ev:true,items:[['lotes','Lotes'],['evidencias','Evidencias'],['proveedores','Proveedores']]},
+    {k:'recetas',t:'Recetas y factores',i:'lista',items:[['receta','Receta por línea'],['insumos/factores','Factores de consumo']]},
+    {k:'historial',t:'Historial',i:'reloj',items:[['historial','Historial']]}];
+  const claveNav=()=>AP.tab==='insumos'?'insumos/'+(AP.sub||'existencias'):AP.tab;
+  const grupoNav=()=>GRUPOS.find(g=>g.items.some(([k])=>k===claveNav()))||GRUPOS[0];
+  window.apNav=k=>{const [t,sb]=String(k).split('/');AP.tab=t;if(sb)AP.sub=sb;pintar();};
+  window.apGrupo=k=>{const g=GRUPOS.find(x=>x.k===k);if(g&&g!==grupoNav())window.apNav(g.items[0][0]);};
   const SUBINSUMOS=[['existencias','Existencias en Producción'],['factores','Factores'],['requerimientos','Requerimientos'],['solicitudes','Solicitudes'],['prevision','Previsión'],['desviacion','Desviación de consumo'],['etiquetas','Etiquetas en rollos']];      // etiquetas: 95b-conversiones-etiquetas.js (04/12/2026)
   const ESTADO_TXT={EN_PRODUCCION:['En curso','curso'],PAUSA:['En pausa','pausa'],DETENIDA:['Detenida','rojo'],LISTA:['Programada','prog'],PENDIENTE:['Programada','prog'],
     FINALIZADA:['Finalizada','verde'],CANCELADA:['Cancelada','gris']};
@@ -215,16 +228,16 @@
       {ok:ins.length>0,txt:'Catálogo de insumos',det:ins.length?ins.length+' insumo(s) cargados':'Todavía no hay insumos: son lo que se cuenta, se pide y se consume.',acc:gest||asis?`apIr('insumos','factores')`:'',btn:'Cargar insumos'},
       {ok:D.cache.factores.length>0,txt:'Factores de consumo',det:D.cache.factores.length?D.cache.factores.length+' factor(es) vigentes':'Sin factores el sistema no calcula lo que falta y no inventa valores.',acc:`apIr('insumos','factores')`,btn:'Cargar factores'},
       {ok:ctx.cuadros.length>0,txt:'Programación de este turno',det:ctx.cuadros.length?ctx.cuadros.length+' cuadro(s) programados':'No hay cuadros programados para esta fecha y turno (se cargan en Planificación).',acc:'',btn:''},
-      {ok:ctx.resumen.length>0&&ctx.resumen.every(r=>r.conteo),txt:'Conteo de existencias en Producción',det:ctx.resumen.length?(ctx.resumen.filter(r=>!r.conteo).length?ctx.resumen.filter(r=>!r.conteo).length+' insumo(s) sin conteo verificado':'Todo contado'):'Se verifica cuando hay insumos con requerimiento.',acc:asis?`apIrConteo()`:'',btn:'Registrar conteo'}
+      {diario:true,ok:ctx.resumen.length>0&&ctx.resumen.every(r=>r.conteo),txt:'Conteo de existencias en Producción',det:ctx.resumen.length?(ctx.resumen.filter(r=>!r.conteo).length?ctx.resumen.filter(r=>!r.conteo).length+' insumo(s) sin conteo verificado':'Todo contado'):'Se verifica cuando hay insumos con requerimiento.',acc:asis?`apIrConteo()`:'',btn:'Registrar conteo'}
     ];
   }
   function tarjetaEmpezar(ctx){
     if(!puede('asistenteProduccion')&&!puede('gestionarFactores'))return '';      // quien solo consulta (o es de Almacén) no tiene qué configurar ni los pasos del turno que ejecutar
-    const pasos=pasosEmpezar(ctx),pend=pasos.filter(p=>!p.ok);
+    const todos=pasosEmpezar(ctx),pasos=todos.filter(p=>!p.diario),pend=pasos.filter(p=>!p.ok);
     const flujo=[['1','Contar','lo que hay en Producción','apIrConteo()'],['2','Ver faltantes','de este turno y los próximos',`apIr('insumos','requerimientos')`],['3','Solicitar','a Almacén',`apIr('insumos','solicitudes')`],['4','Recibir','y destinar a un cuadro',`apIr('insumos','solicitudes')`],['5','Consumo y merma','conciliar al cerrar el cuadro',`apIr('consumo')`]];
     const f=`<ol class="ap-flujo">${flujo.map(([n,t,d,a])=>`<li><button type="button" class="ap-flujo-b" onclick="${a}"><b>${n}</b><span><strong>${esc(t)}</strong><small>${esc(d)}</small></span></button></li>`).join('')}</ol>`;
-    const lista=pend.length?`<ul class="ap-empezar">${pasos.map(p=>`<li class="${p.ok?'ap-em-ok':'ap-em-pend'}"><span class="ap-em-ico">${p.ok?'✔':'●'}</span><span class="ap-em-tx"><b>${esc(p.txt)}</b><small>${esc(p.det)}</small></span>${!p.ok&&p.acc?`<button type="button" class="ap-link" onclick="${p.acc}">${esc(p.btn)} ${ico('flecha')}</button>`:''}</li>`).join('')}</ul>`:'';
-    return tarjeta(pend.length?'Para empezar · '+pend.length+' pendiente'+(pend.length===1?'':'s'):'Flujo del turno',lista+f,{icono:'lista'})+`<style>.ap-empezar{list-style:none;margin:0 0 12px;padding:0;display:grid;gap:6px}.ap-empezar li{display:flex;align-items:center;gap:10px;padding:8px 10px;border:1px solid #e3e8ee;border-radius:10px;background:#fff}.ap-em-ico{width:22px;text-align:center;font-weight:700}.ap-em-ok .ap-em-ico{color:#15803d}.ap-em-pend .ap-em-ico{color:#d97706}.ap-em-tx{flex:1;display:flex;flex-direction:column}.ap-em-tx small{color:#5a6b7b;font-size:12.5px}.ap-flujo{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(5,1fr);gap:8px}.ap-flujo-b{width:100%;display:flex;gap:8px;align-items:center;text-align:left;border:1px solid #d6e2ee;background:#f7fafd;border-radius:10px;padding:8px 10px;cursor:pointer;font:inherit}.ap-flujo-b b{display:inline-flex;width:24px;height:24px;border-radius:50%;background:#0877A6;color:#fff;align-items:center;justify-content:center;font-size:13px;flex:none}.ap-flujo-b span{display:flex;flex-direction:column}.ap-flujo-b small{color:#5a6b7b;font-size:12px}@media(max-width:900px){.ap-flujo{grid-template-columns:minmax(0,1fr)}}</style>`;
+    const lista=pend.length?`<ul class="ap-empezar">${pend.map(p=>`<li class="${p.ok?'ap-em-ok':'ap-em-pend'}"><span class="ap-em-ico">${p.ok?'✔':'●'}</span><span class="ap-em-tx"><b>${esc(p.txt)}</b><small>${esc(p.det)}</small></span>${!p.ok&&p.acc?`<button type="button" class="ap-link" onclick="${p.acc}">${esc(p.btn)} ${ico('flecha')}</button>`:''}</li>`).join('')}</ul>`:'';
+    return tarjeta(pend.length?'Para empezar · '+(pasos.length-pend.length)+' de '+pasos.length+' listos':'Flujo del turno',lista+f,{icono:'lista'})+`<style>.ap-empezar{list-style:none;margin:0 0 12px;padding:0;display:grid;gap:6px}.ap-empezar li{display:flex;align-items:center;gap:10px;padding:8px 10px;border:1px solid #e3e8ee;border-radius:10px;background:#fff}.ap-em-ico{width:22px;text-align:center;font-weight:700}.ap-em-ok .ap-em-ico{color:#15803d}.ap-em-pend .ap-em-ico{color:#d97706}.ap-em-tx{flex:1;display:flex;flex-direction:column}.ap-em-tx small{color:#5a6b7b;font-size:12.5px}.ap-flujo{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(5,1fr);gap:8px}.ap-flujo-b{width:100%;display:flex;gap:8px;align-items:center;text-align:left;border:1px solid #d6e2ee;background:#f7fafd;border-radius:10px;padding:8px 10px;cursor:pointer;font:inherit}.ap-flujo-b b{display:inline-flex;width:24px;height:24px;border-radius:50%;background:#0877A6;color:#fff;align-items:center;justify-content:center;font-size:13px;flex:none}.ap-flujo-b span{display:flex;flex-direction:column}.ap-flujo-b small{color:#5a6b7b;font-size:12px}@media(max-width:900px){.ap-flujo{grid-template-columns:minmax(0,1fr)}}</style>`;
   }
   function tabResumen(ctx){
     const lineasCon=ctx.lineas.filter(l=>ctx.cuadros.some(c=>c.linea===l&&c.producido>0));
@@ -276,10 +289,12 @@
       return cs.map(c=>{const e=ESTADO_TXT[c.estado]||ESTADO_TXT.PENDIENTE;return `<li class="ap-clic" onclick="apVerCuadro('${esc(c.clave)}')"><i class="ap-dot ap-d-${c.producido>0||c.estado==='EN_PRODUCCION'?'verde':'gris'}"></i>
         <span class="ap-seg-n">${esc(nombreLinea(l))} · ${esc(c.marca)}</span>${pill(e[0],e[1])}<span class="ap-chev">${ico('chevron')}</span></li>`;}).join('');
     }).join('');
+    const configPend=pasosEmpezar(ctx).some(p=>!p.diario&&!p.ok);
     return `<h2 class="ap-h2">Resumen operativo</h2>${kpis}
-      ${tarjetaEmpezar(ctx)}
+      ${configPend?tarjetaEmpezar(ctx):''}
       ${tarjeta('Por atender',lineaConteo+porAtender,{icono:'campana'})}
-      <div class="ap-2">${tarjeta('Producción y seguimiento',`<ul class="ap-seg">${seg}</ul>`,{icono:'grafico'})}${tarjeta('Cobertura de la programación',cob,{icono:'capas'})}</div>`;
+      <div class="ap-2">${tarjeta('Producción y seguimiento',`<ul class="ap-seg">${seg}</ul>`,{icono:'grafico'})}${tarjeta('Cobertura de la programación',cob,{icono:'capas'})}</div>
+      ${configPend?'':tarjetaEmpezar(ctx)}`;
   }
   window.apVerCuadro=function(clave){
     const ctx=contexto();const c=ctx.cuadros.find(x=>x.clave===clave);if(!c)return;
@@ -453,12 +468,12 @@
   /* =========================================================== INSUMOS */
   function tabInsumos(ctx){
     const ed=puede('asistenteProduccion');
-    const sub=SUBINSUMOS.map(([k,t])=>`<button type="button" class="ap-sub ${AP.sub===k?'ap-sub-act':''}" onclick="AP_set('sub','${k}')">${t}</button>`).join('');
+    const tit=(SUBINSUMOS.find(([k])=>k===AP.sub)||SUBINSUMOS[0])[1],oper=!['factores','etiquetas','desviacion'].includes(AP.sub);
     const cuerpo={existencias:subExistencias,factores:subFactores,requerimientos:subRequerimientos,solicitudes:subSolicitudes,prevision:subPrevision,desviacion:subDesviacion,etiquetas:subEtiquetas}[AP.sub]||subExistencias;
-    return `<section class="ap-card"><div class="ap-tit-acc"><h2 class="ap-h2 ap-h2-in">Existencias y requerimientos</h2><div class="ap-acc">
-        ${ed?`<button type="button" class="ap-btn ap-btn-o" onclick="apIrConteo()">${ico('mas')} Registrar conteo</button>
+    return `<section class="ap-card"><div class="ap-tit-acc"><h2 class="ap-h2 ap-h2-in">${esc(tit)}</h2><div class="ap-acc">
+        ${ed&&oper?`<button type="button" class="ap-btn ap-btn-o" onclick="apIrConteo()">${ico('mas')} Registrar conteo</button>
         <button type="button" class="ap-btn" onclick="apIr('insumos','solicitudes')">${ico('doc')} Preparar solicitud</button>`:''}</div></div>
-      <nav class="ap-subs">${sub}</nav>${cuerpo(ctx)}</section>`;
+      ${cuerpo(ctx)}</section>`;
   }
   /* Etiquetas en rollos (04/12/2026): consumo teórico en rollos por presentación, turno y línea, con lo real que registra Almacén. */
   function subEtiquetas(){
@@ -1074,7 +1089,9 @@
     if(!TZ_TABS.includes(AP.tab)&&tz)tz.detener();
     // Banco de proveedores (96): abierto mientras se miran evidencias, lotes o proveedores (la creación de lotes usa sus nombres).
     if(window.glacialProveedores){if(TZ_TABS.includes(AP.tab)&&evVisible)window.glacialProveedores.escuchar();else window.glacialProveedores.detener();}
-    const tabs=PESTANAS.filter(([k])=>!TZ_TABS.includes(k)||evVisible).map(([k,t,i])=>`<button type="button" role="tab" class="ap-tab ${AP.tab===k?'ap-tab-act':''}" aria-selected="${AP.tab===k}" onclick="AP_set('tab','${k}')">${ico(i)}<span>${t}</span></button>`).join('');
+    const gAct=grupoNav(),kAct=claveNav();
+    const tabs=GRUPOS.filter(g=>!g.ev||evVisible).map(g=>`<button type="button" role="tab" class="ap-tab ${g===gAct?'ap-tab-act':''}" aria-selected="${g===gAct}" onclick="apGrupo('${g.k}')">${ico(g.i)}<span>${g.t}</span></button>`).join('');
+    const tabs2=gAct.items.length>1?`<nav class="ap-nav2" aria-label="${esc(gAct.t)}">${gAct.items.map(([k,t])=>`<button type="button" class="ap-n2 ${k===kAct?'ap-n2-act':''}" aria-current="${k===kAct?'page':'false'}" onclick="apNav('${k}')">${esc(t)}</button>`).join('')}</nav>`:'';
     const cuerpo={resumen:tabResumen,seguimiento:tabSeguimiento,insumos:tabInsumos,evidencias:tabEvidencias,lotes:tabLotes,proveedores:tabProveedores,consumo:tabConsumo,merma:tabMerma,conversiones:tabConversiones,historial:tabHistorial,
       // Rediseño 30/11/2026 (114b / 114c): la receta y las mermas por línea, aquí y en Administración › Mermas y consumos.
       receta:()=>window.glacialAdminReceta?window.glacialAdminReceta.html():vacio('La receta por línea no está disponible.'),
@@ -1087,7 +1104,7 @@
       <span class="ap-cab-sep" aria-hidden="true"></span>
       <label class="ap-cab-ctl"><span class="ap-cab-etq">Turno</span><span class="ap-cab-caja">${ico(noche?'luna':'sol','ap-sol')}<select onchange="apCtx('bloque',this.value)" aria-label="Turno"><option value="DIA" ${!noche?'selected':''}>MAÑANA + INTERMEDIO</option><option value="NOCHE" ${noche?'selected':''}>NOCHE</option></select></span></label>
       ${modoVista||(!puede('asistenteProduccion')&&!puede('moduloAlmacen'))?'<span class="ap-chip-vista">Solo consulta</span>':''}</div></header>
-      <nav class="ap-tabs" role="tablist">${tabs}</nav>${cargando()}${aviso()}${cuerpo(ctx)}</section>`;
+      <nav class="ap-tabs" role="tablist">${tabs}</nav>${tabs2}${cargando()}${aviso()}${cuerpo(ctx)}</section>`;
     window.scrollTo(0,scroll);
     main.querySelectorAll('.ap-clic').forEach(e=>{if(!e.hasAttribute('tabindex')){e.setAttribute('tabindex','0');e.setAttribute('role','button');}});   // filas que se abren con un clic: también con el teclado
   }
@@ -1222,7 +1239,10 @@
 .ap .ap-sol{color:#f5a400;width:22px;height:22px}.ap-cab-sep{width:1px;height:38px;background:var(--ap-linea)}.ap-chip-vista{padding:8px 14px;border-radius:10px;background:#C6EBFC;color:#0877A6;font-size:13px;font-weight:700}
 .ap-tabs{display:flex;gap:4px;overflow-x:auto;background:#fff;border:1px solid var(--ap-linea);border-radius:12px;padding:0 10px;margin-bottom:16px;scrollbar-width:thin;box-shadow:0 2px 10px rgba(15,37,71,.04)}
 .ap-tab{flex:0 0 auto;display:flex;align-items:center;gap:8px;border:0;background:none;padding:14px 16px;font:inherit;font-size:15px;font-weight:500;color:#334a66;border-bottom:3px solid transparent;cursor:pointer;min-height:52px}
-.ap .ap-tab .ap-ico{width:19px;height:19px;color:#51667f}.ap-tab-act{color:var(--ap-nar);font-weight:700;border-bottom-color:var(--ap-nar)}.ap .ap-tab-act .ap-ico{color:var(--ap-nar)}
+.ap .ap-tab .ap-ico{width:19px;height:19px;color:#51667f}.ap-tab-act{color:var(--ap-nar);font-weight:700;border-bottom-color:var(--ap-nar)}
+.ap-tabs{margin-bottom:10px}.ap-nav2{display:flex;gap:8px;overflow-x:auto;margin:0 0 18px;padding:2px 2px 4px;scrollbar-width:thin}
+.ap-n2{flex:0 0 auto;border:1px solid var(--ap-linea);background:#fff;color:#334a66;border-radius:999px;padding:8px 16px;font:inherit;font-size:14px;font-weight:600;cursor:pointer;min-height:40px}
+.ap-n2:hover{border-color:#9fc3dd}.ap-n2-act{background:#005B96;border-color:#005B96;color:#fff}.ap .ap-tab-act .ap-ico{color:var(--ap-nar)}
 .ap-h2{margin:6px 0 14px;font-size:30px;font-weight:800;color:#033350;letter-spacing:-.01em}.ap .ap-h2-in{margin-top:0}.ap-h3{margin:18px 0 10px;font-size:17px;font-weight:700}
 .ap-tit-acc{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:6px}.ap-tit-acc .ap-h2{margin-bottom:8px}
 .ap-card{background:#fff;border:1px solid var(--ap-linea);border-radius:14px;padding:18px;margin-bottom:16px;box-shadow:0 3px 14px rgba(15,37,71,.05);min-width:0}

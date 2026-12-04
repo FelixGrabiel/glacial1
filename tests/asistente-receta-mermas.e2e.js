@@ -31,7 +31,7 @@ const ok = (c, t) => { console.log((c ? '✔ ' : '✘ FALLA ') + t); if (!c) fal
     const txt = () => P.evaluate(() => document.getElementById('main').innerText.replace(/\s+/g, ' '));
     let t = await txt();
     const tabs = await P.evaluate(() => [...document.querySelectorAll('.ap-tab')].map(b => b.innerText.trim()).join('|'));
-    ok(/Receta por línea/.test(tabs) && /Mermas por línea/.test(tabs), ancho + ' px: el Asistente tiene las pestañas «Receta por línea» y «Mermas por línea» (' + tabs + ')');
+    ok(/Recetas y factores/.test(tabs) && /Mermas/.test(tabs), ancho + ' px: el Asistente tiene los grupos «Recetas y factores» y «Mermas» (' + tabs + ')');
     if (process.env.GLX_DEPURAR) console.log('T:', t.slice(0, 900));
     ok(/Receta de PET1 · 625 ml × 15/.test(t) && /625 ml/.test(t) && /Stretch film/.test(t) && /POR PALETA/.test(t), ancho + ' px: «Receta por línea» se ve en el Asistente');
     ok(await P.evaluate(() => getComputedStyle(document.querySelector('.rc-chip.on')).backgroundColor !== 'rgba(0, 0, 0, 0)' && getComputedStyle(document.querySelector('[data-rc-k]')).borderRadius !== '0px'), ancho + ' px: con sus estilos (chips y campos) fuera del panel de Administración');
