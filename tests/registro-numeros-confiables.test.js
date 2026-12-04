@@ -27,6 +27,8 @@ const gas=fin('b',2,[q('Scala_Gas','16:00','18:30')]);
 ok(G.registrosOficiales([cuatro,gas]).map(r=>r.id).sort().join()==='a,b','dos finalizados con otras marcas y otro horario (cruce ≤ 30 min): cuentan los dos');
 ok(G.registrosOficiales([cuatro,fin('c',2,[q('Glacial','12:40','16:20')])]).map(r=>r.id).join()==='c','dos finalizados que repiten marca: cuenta solo el último (es otra versión)');
 ok(G.registrosOficiales([cuatro,fin('d',2,[q('Scala_Gas','11:00','14:00')])]).map(r=>r.id).join()==='d','otra marca pero en el mismo horario: cuenta solo el último');
+ok(G.registrosOficiales([fin('s',1,[q('Scala','07:00','17:00')]),fin('ar',2,[q('Aro','14:00','14:50')])]).length===2,'un cambio corto de otra marca dentro del horario de la otra (caso real PET1 02/12: Aro 14:00–14:50 en Scala 07:00–17:00): cuentan los dos');
+ok(G.registrosOficiales([fin('s',1,[q('Scala','07:00','17:00')]),fin('sg',2,[q('Scala_Gas','07:30','16:30')])]).length===1,'otra marca con casi el mismo horario sigue siendo otra versión: cuenta solo el último');
 ok(G.registrosOficiales([cuatro,fin('e',2,[q('Scala_Gas','','')])]).map(r=>r.id).join()==='e','sin horario no se puede comprobar: cuenta solo el último');
 ok(G.registrosOficiales([cuatro,gas,Object.assign(fin('f',3,[q('Aro','16:00','17:00')]),{estadoRegistro:'EN_REGISTRO'})]).map(r=>r.id).sort().join()==='a,b','un abierto del mismo turno no se suma a los finalizados');
 const n1=fin('n1',1,[q('Scala','20:00','02:00')],'NOCHE'),n2=fin('n2',2,[q('Bells','02:00','07:00')],'NOCHE'),n3=fin('n3',3,[q('Aro','01:00','03:00')],'NOCHE');
