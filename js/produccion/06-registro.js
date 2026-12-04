@@ -4085,6 +4085,71 @@ function usuarioPuedeEditarReporteAbierto(r){
   return !!yo && String(r.registradoPor||'').trim().toLowerCase()===yo;
 }
 
+/* 04/12/2026 · Corrección desde la previsualización del Reporte diario (Asistente › Historial › Reportes): quien puede editar un reporte
+   que sigue abierto corrige ahí mismo los números de una producción, con motivo, sin abrir el formulario. Lo que se corrige a mano deja de
+   ser automático: la PT que venía de Paletas queda escrita a mano (el autollenado ya no la pisa y el formulario ofrece «Usar» lo de Paletas),
+   lo mismo la programada y las horas. Queda en la auditoría del reporte con quién, cuándo, antes/después y motivo. */
+const CAMPOS_CORRECCION_CUADRO={
+  efectiva:{ruta:['produccion','efectiva'],etiqueta:'Producción efectiva (PT)',num:true},
+  programada:{ruta:['produccion','programada'],etiqueta:'Producción programada',num:true},
+  sopladas:{ruta:['produccion','sopladas'],etiqueta:'Botellas sopladas',num:true},
+  calidad:{ruta:['produccion','calidad'],etiqueta:'Botellas calidad',num:true},
+  horaInicio:{ruta:['horaInicio'],etiqueta:'Hora de inicio',hora:true},
+  horaFin:{ruta:['horaFin'],etiqueta:'Hora de fin',hora:true}
+};
+async function corregirCuadroReporteAbierto(id,indice,cambios,motivo){
+  const lista=loadRecords().slice();
+  const idx=lista.findIndex(r=>r && r.id===id);
+  if(idx<0) throw new Error('No se encontró el reporte (quizá lo eliminaron).');
+  const original=lista[idx];
+  if(original.estadoRegistro==='FINALIZADO') throw new Error('El reporte ya está FINALIZADO: para corregirlo hay que reabrirlo (🔓 en el Historial).');
+  if(!usuarioPuedeEditarReporteAbierto(original)) throw new Error('No tienes permiso para corregir este reporte.');
+  if(!puedeEscribirRegistro()) throw new Error('Estás en modo VISUALIZAR (solo consulta): cambia a modo TRABAJAR para corregir.');
+  const mot=String(motivo||'').trim();
+  if(mot.length<5) throw new Error('Escribe el motivo de la corrección (mínimo 5 caracteres).');
+  const r=JSON.parse(JSON.stringify(original));
+  const cs=normalizarCuadros(r);
+  const q=cs[indice];
+  if(!q || !String(q.marca||'').trim()) throw new Error('No se encontró esa producción en el reporte.');
+  if(q.estadoCuadro==='FINALIZADO') throw new Error('Esa producción ya está finalizada en el reporte.');
+  q.produccion=q.produccion||{};
+  const detalle=[];
+  Object.keys(cambios||{}).forEach(k=>{
+    const def=CAMPOS_CORRECCION_CUADRO[k]; if(!def) return;
+    let v=cambios[k];
+    if(def.num){ v=Number(v); if(!Number.isFinite(v) || v<0) throw new Error(def.etiqueta+': escribe un número válido (0 o más).'); v=Math.round(v*100)/100; }
+    if(def.hora){ v=String(v||'').trim(); if(v && !/^([01]?\d|2[0-3]):[0-5]\d$/.test(v)) throw new Error(def.etiqueta+': usa el formato HH:MM.'); if(v.length===4) v='0'+v; }
+    const obj=def.ruta.length===2?q[def.ruta[0]]:q, clave=def.ruta[def.ruta.length-1];
+    const antes=obj[clave];
+    if(def.num ? num(antes)===v : String(antes||'')===v) return;
+    obj[clave]=v;
+    detalle.push({campo:def.etiqueta,antes:antes===undefined?null:antes,despues:v});
+    // Lo corregido a mano deja de ser automático (el autollenado ya no lo pisa; el formulario ofrece «Usar» lo del origen).
+    if(k==='efectiva' && q.autoPaletas){ q.autoPaletasDisponible=num(q.autoPaletas.total); delete q.autoPaletas; }
+    if(k==='programada' && q.autoProgramada){ q.autoProgramadaDisponible=num(q.autoProgramada.total); delete q.autoProgramada; }
+    if((k==='horaInicio'||k==='horaFin') && q.autoHoras){ q.autoHoras=Object.assign({},q.autoHoras); delete q.autoHoras[k==='horaInicio'?'inicio':'fin']; }
+  });
+  if(!detalle.length) return {cambios:0};
+  // Los campos de arriba del reporte repiten la producción 1 (syncLegacyFromCuadro1).
+  if(indice===0){ r.horaInicio=q.horaInicio; r.horaFin=q.horaFin; r.produccion=Object.assign({},r.produccion||{},q.produccion); }
+  const ahora=Date.now(), quien=state.user?.nombre||'';
+  r.versionReporte=num(r.versionReporte)+1;
+  r.actualizadoEn=ahora; r.actualizadoPor=quien;
+  r.auditoria=Array.isArray(r.auditoria)?r.auditoria:[];
+  r.auditoria.push({accion:'CORRECCION_ASISTENTE',fecha:ahora,usuario:quien,produccion:indice+1,marca:q.marca||'',motivo:mot,cambios:detalle});
+  const limpio=copiaReporteParaFirestore(r);
+  if(typeof saveRecordCollaborative==='function'){
+    await saveRecordCollaborative(limpio);
+  }else{
+    lista[idx]=limpio;
+    if(await saveRecords(lista)===false) throw new Error('El servidor no guardó la corrección. Inténtalo de nuevo en un momento.');
+  }
+  // Si este mismo reporte está abierto en el formulario de este equipo, se toma la versión corregida.
+  if(draft && draft.id===id){ draft=JSON.parse(JSON.stringify(limpio)); fijarBaseReporte(limpio); }
+  return {cambios:detalle.length,detalle};
+}
+if(typeof window!=='undefined'){ window.corregirCuadroReporteAbierto=corregirCuadroReporteAbierto; window.CAMPOS_CORRECCION_CUADRO=CAMPOS_CORRECCION_CUADRO; }
+
 function cargarReporteParaCorreccion(id){
   const r=loadRecords().find(x=>x.id===id);
   if(!r) return;
