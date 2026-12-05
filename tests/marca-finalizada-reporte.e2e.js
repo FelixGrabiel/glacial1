@@ -25,8 +25,27 @@ const ok = (c, t) => { console.log((c ? '✔ ' : '✘ FALLA ') + t); if (!c) fal
       guardarAvanceReporte = async () => true; renderFormTab = () => {};
       window.__bajadas = []; descargarArchivo = (b, n) => window.__bajadas.push({ n, t: b.size });
     });
-    await P.evaluate(() => finalizarCuadroProduccion(1));
+    // 05/12/2026: primero la ventana «Revisa antes de finalizar» (cada punto se marca a mano)
+    await P.evaluate(() => { window.__fin = finalizarCuadroProduccion(1); });
+    await P.waitForSelector('#reg-revision');
+    const rv = await P.evaluate(() => ({ t: document.getElementById('reg-revision').innerText.replace(/\s+/g, ' '), n: document.querySelectorAll('#reg-revision [data-rev]').length, dis: document.querySelector('#reg-revision [data-rev-ok]').disabled }));
+    ok(rv.n === 7 && rv.dis && /Producción 2 · BELLS/.test(rv.t) && /3,116 und/.test(rv.t) && /14:00 a 18:40/.test(rv.t) && /Falta revisar 7 de 7/.test(rv.t), `${ancho} px: la revisión muestra los datos de BELLS (PT 3,116, 14:00 a 18:40) y «Finalizar marca» empieza deshabilitado: ` + rv.t.slice(0, 200));
+    await P.screenshot({ path: require('path').join(process.env.GLX_CAPTURAS || require('os').tmpdir(), `revision-${ancho}.png`) });
+    ok(await P.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `${ancho} px: la revisión no se sale de la pantalla`);
+    // cancelar: no finaliza
+    await P.click('#reg-revision [data-rev-cancelar]');
+    await P.evaluate(() => window.__fin);
+    ok(await P.evaluate(() => !document.getElementById('reg-revision') && draft.cuadros[1].estadoCuadro === 'ABIERTO' && !document.getElementById('reg-marca-fin')), `${ancho} px: «Cancelar y corregir» no finaliza la marca`);
+    await P.evaluate(() => { window.__fin = finalizarCuadroProduccion(1); });
+    await P.waitForSelector('#reg-revision');
+    const cajas = await P.$$('#reg-revision [data-rev]');
+    for (const c of cajas.slice(0, 6)) await c.check();
+    ok(await P.evaluate(() => document.querySelector('#reg-revision [data-rev-ok]').disabled), `${ancho} px: con un punto sin marcar sigue deshabilitado`);
+    await cajas[6].check();
+    await P.click('#reg-revision [data-rev-ok]');
+    await P.evaluate(() => window.__fin);
     await P.waitForTimeout(300);
+    ok(await P.evaluate(() => draft.cuadros[1].estadoCuadro === 'FINALIZADO' && draft.cuadros[1].auditoriaCuadro.slice(-1)[0].revisado === true), `${ancho} px: con todo marcado se finaliza y la auditoría guarda que se revisó`);
     const t = await P.evaluate(() => { const f = document.getElementById('reg-marca-fin'); return f ? f.innerText.replace(/\s+/g, ' ') : ''; });
     ok(/Producción 2 · BELLS finalizada/.test(t) && /No hace falta «Finalizar reporte»/.test(t) && /Descargar Excel/.test(t) && /Descargar imagen/.test(t) && /Enviar Excel por WhatsApp/.test(t), `${ancho} px: al finalizar BELLS aparece la ventana con Excel, imagen y WhatsApp`);
     const ancho2 = await P.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
@@ -47,7 +66,11 @@ const ok = (c, t) => { console.log((c ? '✔ ' : '✘ FALLA ') + t); if (!c) fal
     ok(await P.evaluate(() => !document.getElementById('reg-marca-fin')), `${ancho} px: «Cerrar» quita la ventana`);
     // si el guardado falla, la marca vuelve a abierta y no se ofrece el reporte
     await P.evaluate(() => { draft.cuadros[0].estadoCuadro = 'ABIERTO'; guardarAvanceReporte = async () => false; });
-    await P.evaluate(() => finalizarCuadroProduccion(0));
+    await P.evaluate(() => { window.__fin = finalizarCuadroProduccion(0); });
+    await P.waitForSelector('#reg-revision');
+    for (const c of await P.$$('#reg-revision [data-rev]')) await c.check();
+    await P.click('#reg-revision [data-rev-ok]');
+    await P.evaluate(() => window.__fin);
     ok(await P.evaluate(() => !document.getElementById('reg-marca-fin') && draft.cuadros[0].estadoCuadro === 'ABIERTO'), `${ancho} px: si no se guarda, no aparece la ventana y la marca sigue abierta`);
     await P.context().close();
   }
