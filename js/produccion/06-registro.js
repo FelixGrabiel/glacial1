@@ -3224,8 +3224,8 @@ async function finalizarCuadroProduccion(i){
     return;
   }
 
-  const sinLotesQ=cuadrosSinLotesInsumo([q]).length;
-  if(!confirm(`¿Finalizar Producción ${i+1} · ${q.marca}?\n\nEsta producción quedará bloqueada para el turno INTERMEDIO.${sinLotesQ?'\n\n⚠ No tiene lotes de insumo marcados: no se podrá rastrear. Si los usaste, cancela y márcalos en «Lotes de insumo usados».':''}`)) return;
+  if(!(await revisarCuadroAntesDeFinalizar(q,i))) return;
+  if(q.estadoCuadro==='FINALIZADO' || reporteEstaBloqueado()) return;
 
   q.estadoCuadro='FINALIZADO';
   q.finalizadoEn=Date.now();
@@ -3235,7 +3235,8 @@ async function finalizarCuadroProduccion(i){
     accion:'FINALIZADO',
     fecha:q.finalizadoEn,
     usuario:q.finalizadoPor,
-    turno:draft.turno
+    turno:draft.turno,
+    revisado:true
   });
 
   let guardado=await guardarAvanceReporte({silencioso:true});
@@ -3248,6 +3249,61 @@ async function finalizarCuadroProduccion(i){
   }
   renderFormTab();
   if(q.estadoCuadro==='FINALIZADO') ofrecerReportesMarcaFinalizada(q,i);
+}
+
+/* 05/12/2026: «la corrección no debe depender del Asistente». Antes de «Finalizar marca» el supervisor revisa SUS datos: la ventana
+   muestra lo registrado (PT, programada, sopladas, horario, paradas, mermas, personal, lotes) y cada punto se marca a mano.
+   «✓ Finalizar marca» se habilita solo con todo marcado. Cancelar (o Esc) vuelve al formulario sin cambiar nada. */
+function puntosRevisionCuadro(q){
+  const fmt=n=>Math.round(num(n)).toLocaleString('es-PE');
+  const p=q.produccion||{};
+  const pal=num(p.paletas)>0?' · '+(Math.round(num(p.paletas)*100)/100).toLocaleString('es-PE')+' paletas':'';
+  const deP=q.autoPaletas?' (viene de Paletas)':'';
+  const res=t=>resumenSeccionRegistro(t,q)||'—';
+  const lotes=res('Lotes de insumo');
+  const sinLotes=cuadrosSinLotesInsumo([q]).length>0;
+  return [
+    {k:'pt',t:'Producción efectiva (PT) igual a lo paletizado',v:fmt(p.efectiva)+' und'+pal+deP},
+    {k:'prod',t:'Programada, botellas sopladas y calidad',v:'Programada '+fmt(p.programada)+' · sopladas '+fmt(p.sopladas)+' · calidad '+fmt(p.calidad)},
+    {k:'hora',t:'Hora de inicio y fin de esta marca',v:(q.horaInicio||'—')+' a '+(q.horaFin||'—')},
+    {k:'paradas',t:'Paradas del turno con su motivo',v:'Programadas: '+res('Paradas programadas')+' · no programadas: '+res('Paradas no programadas')},
+    {k:'mermas',t:'Mermas por componente (kg)',v:res('Mermas')},
+    {k:'personal',t:'Personal del turno completo',v:res('Personal del turno')},
+    {k:'lotes',t:'Lotes de insumo usados',v:lotes,alerta:sinLotes?'No tiene lotes de insumo marcados: no se podrá rastrear. Si los usaste, cancela y márcalos.':''}
+  ];
+}
+function revisarCuadroAntesDeFinalizar(q,i){
+  return new Promise(resolve=>{
+    const previo=document.getElementById('reg-revision');if(previo)previo.remove();
+    const n=num(q.numero)||i+1;
+    const puntos=puntosRevisionCuadro(q);
+    const f=document.createElement('div');f.id='reg-revision';
+    f.style.cssText='position:fixed;inset:0;background:rgba(10,30,50,.55);z-index:10080;display:flex;align-items:center;justify-content:center;padding:12px';
+    const fila=x=>`<label style="display:flex;gap:10px;align-items:flex-start;padding:9px 10px;border:1px solid #d6e2ec;border-radius:10px;cursor:pointer;background:#fff">
+        <input type="checkbox" data-rev="${x.k}" style="width:22px;height:22px;flex:none;margin:1px 0 0">
+        <span style="min-width:0"><b style="display:block;color:#033350;font-size:13.5px">${escaparHtml(x.t)}</b>
+        <span style="display:block;color:#33475b;font-size:13px;overflow-wrap:anywhere">${escaparHtml(x.v)}</span>
+        ${x.alerta?`<span style="display:block;color:#9a5b00;font-size:12.5px;margin-top:2px">⚠ ${escaparHtml(x.alerta)}</span>`:''}</span></label>`;
+    f.innerHTML=`<div role="dialog" aria-modal="true" aria-labelledby="reg-revision-t" style="background:#f6f9fb;border-radius:14px;padding:16px;max-width:520px;width:100%;max-height:calc(100vh - 24px);overflow:auto;box-shadow:0 20px 50px rgba(0,0,0,.3)">
+      <h3 id="reg-revision-t" style="margin:0 0 4px;color:#033350">Revisa antes de finalizar · Producción ${n} · ${escaparHtml(q.marca||'')}</h3>
+      <p style="font-size:13px;margin:0 0 10px;color:#33475b">Marca cada punto después de comprobarlo. Si algo está mal, cancela y corrígelo: una vez finalizada, la marca queda bloqueada y solo se reabre con permiso.</p>
+      <div style="display:grid;gap:7px">${puntos.map(fila).join('')}</div>
+      <p data-rev-falta style="font-size:12.5px;color:#5b6b78;margin:10px 0 0"></p>
+      <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:10px">
+        <button type="button" class="btn btn-ghost" data-rev-cancelar>Cancelar y corregir</button>
+        <button type="button" class="btn btn-primary" data-rev-ok disabled>✓ Finalizar marca</button></div></div>`;
+    const cajas=[...f.querySelectorAll('[data-rev]')],okb=f.querySelector('[data-rev-ok]'),falta=f.querySelector('[data-rev-falta]');
+    const pintar=()=>{const r=cajas.filter(c=>!c.checked).length;okb.disabled=r>0;okb.style.opacity=r?'.45':'';okb.style.cursor=r?'not-allowed':'';falta.textContent=r?'Falta revisar '+r+' de '+cajas.length+'.':'Todo revisado.';};
+    const cerrar=v=>{document.removeEventListener('keydown',tecla);f.remove();resolve(v);};
+    const tecla=e=>{if(e.key==='Escape')cerrar(false);};
+    cajas.forEach(c=>c.addEventListener('change',pintar));
+    f.querySelector('[data-rev-cancelar]').addEventListener('click',()=>cerrar(false));
+    okb.addEventListener('click',()=>{if(!okb.disabled)cerrar(true);});
+    f.addEventListener('click',e=>{if(e.target===f)cerrar(false);});
+    document.addEventListener('keydown',tecla);
+    document.body.appendChild(f);pintar();
+    try{cajas[0].focus();}catch(_){}
+  });
 }
 
 /* 03/12/2026: al finalizar una marca ya se puede sacar el Reporte diario del turno (imagen y Excel), sin «Finalizar reporte».
