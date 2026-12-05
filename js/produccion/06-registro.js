@@ -3748,7 +3748,17 @@ function datosImposiblesCuadro(q,reporte){
       try{
         let cfg=null;try{cfg=typeof window.glacialConfigIndicadores==='function'?(window.glacialConfigIndicadores()||{}).bloques:null;}catch(_){cfg=null;}
         const b=GlacialIndicadores.horarioBloque(reporte&&reporte.fecha,reporte&&reporte.turno,cfg);
-        if(b)bloqueMin=Math.round((b.fin-b.inicio)/60000);
+        if(b){
+          let ini=b.inicio;
+          /* 05/12/2026: desde las 19:00 todo es NOCHE (corte de las 19:00). B7L y C20L arrancan la noche a las 19:00 aunque el bloque
+             general diga 21:00: la noche válida va desde el fin de Día + Intermedio. Antes bloqueaba 19:00–07:00 (12 h > 10 h). */
+          if(b.bloque==='noche'){const d=GlacialIndicadores.horarioBloque(reporte.fecha,'DÍA',cfg);if(d&&d.fin<ini)ini=d.fin;}
+          bloqueMin=Math.round((b.fin-ini)/60000);
+          // Horario propio de la línea (Planificación › Horarios), si es más largo.
+          const H=window.glacialPlanificacion&&window.glacialPlanificacion.horarios;
+          const rl=H&&typeof H.resolver==='function'&&reporte&&reporte.linea?H.resolver(reporte.linea,reporte.fecha,reporte.turno):null;
+          if(rl&&rl.duracionMin>bloqueMin)bloqueMin=Math.round(rl.duracionMin);
+        }
       }catch(_){bloqueMin=0;}
       if(bloqueMin>0&&durMin>bloqueMin+60)r.push(`el cuadro dura ${Math.round(durMin/6)/10} h y el turno tiene ${Math.round(bloqueMin/6)/10} h: revisa las horas`);
       const minParadas=paradas.reduce((a,x)=>a+Math.max(0,num(x.tiempoMin)),0);

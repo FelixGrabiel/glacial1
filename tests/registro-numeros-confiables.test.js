@@ -68,6 +68,13 @@ ok(di({paradasNoProgramadas:[{tiempoMin:5000}]}).some(t=>/paradas suman 5000 min
 ok(di({paradasNoProgramadas:[{tiempoMin:-60}]}).some(t=>/negativos/.test(t))&&di({produccion:{efectiva:-500}}).some(t=>/negativa/.test(t)),'minutos o producción negativos: bloquea');
 ok(di({horaFin:'07:00'}).some(t=>/iguales/.test(t)),'inicio y fin iguales (07:00–07:00, contaba 24 h): bloquea');
 ok(di({horaInicio:'07:00',horaFin:'06:59'}).some(t=>/el cuadro dura/.test(t)),'cuadro más largo que el turno (07:00–06:59): bloquea');
+/* 05/12/2026: B7L Noche 19:00–07:00 (12 h) no es «más largo que el turno» (el bloque general dice 21:00–07:00, 10 h). */
+const repN={linea:'B7L',fecha:'2026-12-04',turno:'NOCHE'},diN=q=>sb.datosImposiblesCuadro(cu(Object.assign({ratioNominal:900,produccion:{programada:10800,efectiva:5264,sopladas:5350}},q)),repN);
+ok(!diN({horaInicio:'19:00',horaFin:'07:00'}).some(t=>/el cuadro dura/.test(t)),'Noche 19:00–07:00 (12 h): no bloquea (la noche empieza a las 19:00)');
+ok(diN({horaInicio:'07:00',horaFin:'06:59'}).some(t=>/el cuadro dura/.test(t)),'Noche con un cuadro de casi 24 h: sigue bloqueando');
+sb.glacialPlanificacion={horarios:{resolver:()=>({duracionMin:14*60})}};
+ok(!sb.datosImposiblesCuadro(cu({horaInicio:'07:00',horaFin:'21:00'}),{linea:'C20L',fecha:'2026-12-04',turno:'DÍA'}).some(t=>/el cuadro dura/.test(t)),'horario propio de la línea más largo (Planificación › Horarios): se respeta');
+delete sb.glacialPlanificacion;
 ok(di({produccion:{programada:1,efectiva:999999}}).some(t=>/más del doble/.test(t))&&!di({produccion:{programada:1,efectiva:12000}}).length,'producción imposible (más del doble de la velocidad estándar): bloquea; 1,5 veces no');
 ok(di({produccion:{efectiva:23925,sopladas:2485}}).some(t=>/mucho mayor que las botellas sopladas/.test(t))&&!di({produccion:{efectiva:13644,sopladas:13546}}).length,'efectiva mucho mayor que sopladas (23 925 contra 2 485): bloquea; una diferencia chica (13 644 contra 13 546) no');
 ok(/datosImposiblesCuadro\(q,draft\)\.forEach/.test(extraer(s06,'validarReporteParaFinalizar'))&&/const n=num\(q\.numero\)/.test(extraer(s06,'validarReporteParaFinalizar')),'«Falta para finalizar» incluye los datos imposibles y usa el número real del cuadro');
