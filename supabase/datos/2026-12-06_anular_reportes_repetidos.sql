@@ -16,7 +16,7 @@
 -- Seguridad: se detiene si alguno ya no existe, ya no está EN_REGISTRO o fue editado después de la revisión (actualizadoEn distinto),
 --   o si algún turno se quedaría sin reporte.
 -- Cambio esperado en la producción contada por la app: 0 (comprobado con la lógica de la app sobre los 184 reportes vigentes).
--- Estado: ENSAYO OK en PRODUCCIÓN el 06/12/2026 (184 → 171 reportes vigentes, 13 constancias). Falta el OK del dueño para aplicar (ensayo = false). Modo ensayo: con ensayo = true termina con un error que lleva el resumen y no queda nada guardado.
+-- Estado: ENSAYO OK y APLICADO en PRODUCCIÓN el 06/12/2026 con OK del dueño (184 → 171 reportes vigentes, 13 constancias en auditoriaRegistros, versión 12725). No volver a ejecutar. Modo ensayo: con ensayo = true termina con un error que lleva el resumen y no queda nada guardado.
 
 do $dep$
 declare
