@@ -128,6 +128,19 @@
         ${vis.length?'':'<div class="adm-vacio">Ningún usuario coincide con la búsqueda.</div>'}</div>
       <div class="adm-card">${u?fichaHtml(u):'<div class="adm-vacio">Elige un usuario de la lista para ver y editar su ficha.</div>'}</div></div>`;
   }
+  /* Roles de solo consulta (Jefe de Producción, Jefe de Operaciones, Jefatura, Gerencia): solo cuentan los permisos de VER.
+     Lo demás se guarda pero no se aplica (normalizarPermisosUsuario en 02-estado.js): se avisa cuáles. */
+  function soloConsultaAviso(b){
+    try{
+      if(typeof esUsuarioSoloConsulta!=='function'||!esUsuarioSoloConsulta({rol:b.rol}))return '';
+      const efectivos=typeof normalizarPermisosUsuario==='function'?normalizarPermisosUsuario({rol:b.rol,permisos:b.permisos===N.TODOS?claves():b.permisos}):[];
+      const ignorados=(b.permisos===N.TODOS?claves():b.permisos).filter(k=>Array.isArray(efectivos)&&!efectivos.includes(k)&&claves().includes(k));
+      const et=k=>{const p=PERMISOS_APP.find(x=>x.key===k);return p?p.label.split(' (')[0]:k;};
+      return `<div class="adm-msg i" data-solo-consulta><b>«${esc(b.rol)}» es un rol de solo consulta</b>: solo ve información y no registra ni edita.`+
+        (ignorados.length?` Estos permisos marcados <b>no se aplican</b> con este rol: ${ignorados.map(k=>esc(et(k))).join(', ')}.`:'')+
+        ` Si debe registrar o editar, usa otro rol (por ejemplo «Personalizado») y escribe su cargo en «Puesto».</div>`;
+    }catch(_){return '';}
+  }
   function fichaHtml(u){
     const b=borradorSel()||N.borradorDe(u,claves()),admin=N.esAdminPrincipal(u),dis=admin?'disabled':'';
     const plantilla=N.plantillaConHielo(b.rol,plantillaDeRol(b.rol)),difiere=!admin&&!N.igualesPermisos(b.permisos===N.TODOS?N.TODOS:b.permisos.slice().sort(),plantilla===N.TODOS?N.TODOS:plantilla.slice().sort());
@@ -135,9 +148,11 @@
     const lineas=[...new Set(['',...usuarios().map(x=>x.linea||'')])];
     return `<div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><div><b style="font-size:16px">${esc(b.nombre||u.username)}</b><br><span class="adm-mut">${esc(u.username)}</span></div>${admin?'<span class="adm-pill">Administrador</span>':''}</div>
       <div class="adm-grid" style="margin:10px 0"><label>Nombre<input value="${esc(b.nombre)}" oninput="admCampo('nombre',this.value)" ${dis}></label>
+        <label>Puesto (lo que se muestra)<input value="${esc(b.puesto||'')}" placeholder="${esc(b.rol)}" oninput="admCampo('puesto',this.value)" ${dis}></label>
         <label>Rol<select onchange="admCampo('rol',this.value)" ${dis}>${roles().map(r=>`<option ${r===b.rol?'selected':''}>${esc(r)}</option>`).join('')}</select></label>
         <label>Líneas a cargo<select onchange="admCampo('linea',this.value)" ${dis}>${lineas.map(l=>`<option value="${esc(l)}" ${l===b.linea?'selected':''}>${esc(l||'Sin línea fija')}</option>`).join('')}</select></label></div>
       ${admin?'<div class="adm-msg i">Administrador principal: tiene todos los permisos y no se pueden quitar ni cambiar desde el panel.</div>':''}
+      ${!admin&&soloConsultaAviso(b)}
       ${difiere?`<div class="adm-msg i">Sus permisos son distintos a la plantilla de su rol (${esc(b.rol)}). <button type="button" class="adm-b" onclick="admIgualarRol()">Igualar al rol</button></div>`:''}
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h2 style="margin:6px 0">Permisos por área</h2><span class="adm-mut">${nOn} de ${total} activos</span></div>
       <label style="display:flex;gap:8px;align-items:center;margin:0 0 8px"><input type="checkbox" ${todos?'checked':''} ${dis} onchange="admTodos(this.checked)" style="min-height:auto"> Todos los permisos</label>

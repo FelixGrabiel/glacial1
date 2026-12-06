@@ -91,6 +91,12 @@ const preparar = async (P, user) => {
   const aud = await P.evaluate(() => window.__escritos.filter(x => x.n === 'adminAuditoria'));
   ok(aud.length === 1 && aud[0].d.modulo === 'Usuarios' && /Pedro Soto/.test(aud[0].d.accion) && aud[0].d.motivo === 'Pasa a cubrir Planificación desde el lunes' && aud[0].d.antes.rol === 'Supervisor' && /Planificación/.test(aud[0].d.despues.rol) && aud[0].d.uid !== undefined && aud[0].d.opId === aud[0].id, 'el cambio deja su auditoría: quién, módulo, acción, antes, después y motivo');
   ok(/Pedro Soto/.test(await P.evaluate(() => { admIr('auditoria'); return document.querySelector('.adm-t').innerText; })), 'la auditoría del panel aparece en la Auditoría consolidada');
+  // rol de solo consulta: aviso con los permisos que no se aplican, y el puesto se edita y se guarda
+  const sc = await P.evaluate(() => { admIr('usuarios'); admSel('pedro'); admCampo('rol', 'Jefe de Producción'); admPerm('tareoProduccion', true); admCampo('puesto', 'Jefa de Producción');
+    const m = document.querySelector('[data-solo-consulta]'); return { aviso: m ? m.innerText : '', puesto: !!document.querySelector('input[oninput*="puesto"]') }; });
+  ok(/solo consulta/.test(sc.aviso) && /no se aplican/.test(sc.aviso) && /GESTIONAR Tareo de Producción/.test(sc.aviso) && sc.puesto, 'rol de solo consulta: avisa qué permisos marcados no se aplican; hay campo Puesto');
+  await P.evaluate(() => { admPedirMotivo(); admMotivoTxt('Prueba de puesto y rol de consulta'); admGuardar(); }); await P.waitForTimeout(400);
+  ok(await P.evaluate(() => (window.__guardado.find(u => u.username === 'pedro') || {}).puesto) === 'Jefa de Producción', 'el puesto se guarda en la ficha del usuario');
   // conflicto entre equipos
   await P.evaluate(() => { admIr('usuarios'); admSel('ana'); admPerm('tareoGeneral', true); });
   await P.evaluate(() => { const l = JSON.parse(JSON.stringify(_usersCache)); l.find(u => u.username === 'ana').permisos = ['moduloRRHH']; _usersCache = l; });
