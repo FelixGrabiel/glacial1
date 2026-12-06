@@ -989,3 +989,77 @@
     align-items:flex-start;
 }
 .tareo-revisar small{font-weight:500;color:#7a5a0c}
+
+/* =========================================================
+   TAREO DE MAQUINISTAS · tabla compacta (06/12/2026)
+   En tablet la tabla medía ~1370 px y no se veían refrigerio, salida ni horas extras.
+   Sin columnas Cargo/Línea (la línea es el título de grupo), horas más angostas y el nombre fijo al deslizar.
+   ========================================================= */
+.tareo-maq-compacta .tareo-grupo-linea td{
+    background:#eef4f8;
+    color:#0b4f7a;
+    font-weight:800;
+    font-size:12px;
+    letter-spacing:.06em;
+    text-transform:uppercase;
+    padding:6px 10px;
+}
+.tareo-maq-compacta th{
+    white-space:normal;
+    line-height:1.2;
+}
+.tareo-maq-compacta td input{
+    min-width:0;
+    width:92px;
+}
+.tareo-maq-compacta .tar2-marcacion{
+    min-width:0;
+}
+.tareo-maq-compacta .tar2-action-btn{
+    white-space:normal;
+    max-width:96px;
+    padding:4px 6px;
+    font-size:10.5px;
+    line-height:1.15;
+}
+.tareo-maq-compacta .tareo-asistencia-select{
+    max-width:140px;
+}
+/* El nombre queda a la vista mientras se desliza a la derecha. */
+.tareo-maq-compacta tbody tr:not(.tareo-grupo-linea) td:nth-child(2),
+.tareo-maq-compacta thead th:nth-child(2){
+    position:sticky;
+    left:0;
+    z-index:2;
+    background:var(--card,#fff);
+    box-shadow:2px 0 0 rgba(3,51,80,.06);
+    max-width:170px;
+}
+.tareo-maq-compacta .tareo-grupo-linea td{
+    position:sticky;
+    left:0;
+}
+.tareo-maq-compacta .tar2-marcacion + .tar2-marcacion{
+    margin-top:6px;
+}
+.tareo-maq-compacta .tareo-maq-sub{
+    margin-top:4px;
+    font-size:12px;
+}
+.tareo-maq-compacta .tareo-maq-et{
+    display:block;
+    color:var(--muted,#5b6b78);
+    font-size:11px;
+}
+.tareo-table.tareo-maq-compacta{
+    min-width:0;
+}
+.tareo-maq-compacta .tareo-asistencia-select{
+    min-width:0;
+    width:128px;
+}
+.tareo-maq-compacta td:first-child,
+.tareo-maq-compacta th:first-child{
+    padding-left:6px;
+    padding-right:4px;
+}

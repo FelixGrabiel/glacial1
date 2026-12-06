@@ -69,6 +69,12 @@ const ok = (c, t) => { console.log((c ? '✔ ' : '✘ FALLA ') + t); if (!c) fal
   t = await P.evaluate(() => obtenerTareos().find(x => x.area === 'Maquinistas'));
   ok(t.personal.length === 4 && t.personal.some(p => p.nombre === 'Eva Extra'), 'al reabrir se conservan los agregados (4 personas)');
   if (process.env.GLX_CAPTURAS) await P.screenshot({ path: process.env.GLX_CAPTURAS + '/tmaq-2.png', fullPage: false });
+  // 5b. Vista ordenada por línea y compacta (06/12/2026: en tablet no se veían todas las columnas)
+  const vista = await P.evaluate(() => ({ grupos: [...document.querySelectorAll('.tareo-grupo-linea')].map(r => r.innerText.trim()),
+    cols: [...document.querySelectorAll('.tareo-edit-table thead th')].map(th => th.innerText.replace(/\s+/g, ' ').trim()),
+    cabe: (() => { const e = document.querySelector('.tareo-table-scroll'); return e.scrollWidth <= e.clientWidth + 2; })() }));
+  ok(vista.grupos.slice(0, 2).join() === 'PET1,B7L' && !vista.cols.some(c => /^(cargo|línea)$/i.test(c)) && vista.cols.some(c => /^refrigerio/i.test(c)), 'agrupado por línea (PET1, B7L…), sin columnas Cargo/Línea, refrigerio en una columna: ' + vista.grupos.join(',') + ' | ' + vista.cols.join(' · '));
+  ok(vista.cabe, 'a 1366 px la tabla entra completa, sin deslizar');
   // 6. Tareo de Producción del mismo día: sin maquinistas, con aviso
   await P.evaluate(() => {
     const hoy = window.__hoy;
