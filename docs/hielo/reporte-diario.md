@@ -96,3 +96,32 @@ La tabla «Reporte por marca» del Excel, la pantalla y la imagen va separada po
 - **TOTAL del turno**: no cambia.
 
 El modelo expone `porEstacion`. `filas`, el catálogo completo, se mantiene para el resumen por presentación y las gráficas. Pruebas: `tests/hielo-reporte-diario.test.js` y `tests/hielo-reporte-diario.e2e.js`.
+
+## Resumen de planta: «¿Qué pasó en la planta?» (06/12/2026)
+
+Debajo de las gráficas del Resumen de planta hay 8 gráficas más, solo de **Hielo en cubos**.
+- Usan el período elegido: los últimos 7, 14 o 21 días de producción hasta la fecha.
+- Cada una lleva debajo una frase con la respuesta.
+- El cálculo es puro: `analisisPlanta(o)`, con `o = {fecha, reportes, dias, capacidadTurnoKg}`. Las gráficas salen de `graficosAnalisis(a)`.
+- Un día de producción es la noche de la víspera más el día; Intermedio cuenta como día.
+
+| # | Pregunta | Qué muestra |
+|---|---|---|
+| 1 | ¿Qué turno produce más? | kg de la noche y del día en cada día de producción, el promedio de cada turno, los kg por persona (con `personas` del reporte) y ▲ en los turnos con caídas. |
+| 2 | ¿Por qué se para la planta? | Minutos parados por día según el motivo: Falla de equipo, Falta de insumo, Mantenimiento u Otros. Una línea marca los kg del día. Avisa cuando la mayoría está como «Otros». |
+| 3 | ¿A qué hora se para? | Minutos de parada según la hora de inicio, de 07 a 06. Cuenta las paradas del arranque de las 07:00 (turno día). Señala las paradas de 4 h o más para revisarlas. |
+| 4 | ¿Dónde se pierden bolsas? | Merma de bolsas (ítem «Bolsas», en unidades) por cada 1,000 bolsas producidas de cada marca. Suma aparte la bobina mermada en kg. |
+| 5 | ¿Cuánto rinde cada máquina por hora? | kg/h de cada estación de envasado en cada turno: kg de las filas con horas anotadas ÷ esas horas. |
+| 6 | ¿Cuántas horas trabaja cada máquina? | Horas anotadas de cada estación por turno, sobre las 12 h del turno. |
+| 7 | ¿Cuánto de la capacidad usamos? | kg del turno ÷ `capacidadTurnoKg` de Configuración (34,000 kg). |
+| 8 | ¿Con qué presentación rinde más cada máquina? | kg/h y bolsas/h por presentación y estación. |
+
+**Turnos a revisar:** si una estación pasa de **3,000 kg/h** en un turno (`KGH_MAX`), lo más probable es que las horas estén mal anotadas. Ese punto sale en rojo, la frase pide revisarlo y no entra en los promedios de las gráficas 5, 6 y 8.
+
+**Las máquinas son las estaciones de envasado** (Tolva manual y Env. automática). Los reportes no registran las máquinas de hielo. Para medirlas habría que cargar la lista de **Equipos** en Configuración y anotar el equipo en cada parada.
+
+Las 8 gráficas solo salen en pantalla, no en la imagen para WhatsApp.
+
+Pruebas:
+- `tests/hielo-analisis-planta.test.js`: los números de las 8 preguntas.
+- `tests/hielo-analisis-planta.e2e.js`: las 8 gráficas con su frase, el cambio de período y la pantalla del celular.

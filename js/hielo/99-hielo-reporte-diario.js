@@ -376,6 +376,75 @@
     return {fecha,fNoche,fechaLarga:fechaLarga(fecha),semanaNum:semanaISO(fecha),productos,totalKg,nocheKg,diaKg,semana:{inicio,fin:sumar(inicio,6),dias:semana,total:r2(semana.reduce((s,d)=>s+d.total,0)),promedio:conDatos.length?r2(conDatos.reduce((s,d)=>s+d.total,0)/conDatos.length):0},
       periodo:{dias:dias2,desde,hasta:fecha},mezcla,totalPeriodo:totalPer,paradas,paradasMin:paradas.reduce((s,p)=>s+p.minutos,0),hayDatos:productos.some(p=>p.hayDatos)};
   }
+  /* ------------------------------------------------------------------ Análisis de la planta: qué pasó (solo Hielo en cubos) · docs/hielo/reporte-diario.md
+     8 preguntas sobre el período (7, 14 o 21 días de producción hasta la fecha): noche vs día, por qué y a qué hora se para, merma por marca,
+     y la productividad de las máquinas de envasado (estaciones): kg/h, horas trabajadas, capacidad usada y kg/h por presentación. */
+  const KGH_MAX=3000,HORAS_TURNO=12;     // kg/h de una estación por encima de esto = horas mal anotadas («revisar»): no entra a los promedios
+  const claseMotivo=m=>{const t=texto(m).toLowerCase();return t==='falla de equipo'?'falla':t==='falta de insumo'?'insumo':t==='mantenimiento'?'mant':'otros';};
+  /** o = {fecha:'YYYY-MM-DD' (último día de producción), reportes (de todos los productos), dias (7 | 14 | 21), capacidadTurnoKg}. */
+  function analisisPlanta(o){
+    o=o||{};const N=nucleo(),fecha=o.fecha,dias=[7,14,21].includes(Number(o.dias))?Number(o.dias):14,cap=num(o.capacidadTurnoKg);
+    const kgDe=p=>N?N.kgDe(texto(p)):0,prodDe=r=>(N&&N.productoDe?N.productoDe(r):'CUBOS');
+    const cubos=(o.reportes||[]).filter(Boolean).filter(r=>prodDe(r)==='CUBOS'),DIA=['DÍA','INTERMEDIO'];
+    const filasDe=l=>l.flatMap(r=>(r.produccion||[]).map(p=>({marca:texto(p.marca),pres:texto(p.presentacion),est:texto(p.estacion)||'Sin estación',bolsas:Math.max(0,Math.round(num(p.bolsas))),horas:Math.max(0,num(p.horas))}))).filter(p=>p.bolsas>0);
+    function turno(f,tipo){
+      const l=cubos.filter(r=>r.fecha===f&&(tipo==='N'?r.turno==='NOCHE':DIA.includes(r.turno))),filas=filasDe(l),est={};
+      filas.forEach(p=>{const e=est[p.est]||(est[p.est]={kg:0,horas:0,kgConHoras:0});const k=p.bolsas*kgDe(p.pres);e.kg+=k;if(p.horas>0){e.horas+=p.horas;e.kgConHoras+=k;}});
+      Object.values(est).forEach(e=>{e.kg=r2(e.kg);e.horas=r2(e.horas);e.kgConHoras=r2(e.kgConHoras);e.kgh=e.horas>0?r2(e.kgConHoras/e.horas):null;e.dudoso=e.kgh!==null&&e.kgh>KGH_MAX;});
+      const paradas=l.flatMap(r=>(r.paradas||[]).map(p=>({clase:claseMotivo(p.motivo),inicio:texto(p.inicio),minutos:Math.max(0,num(p.minutos)),fecha:f,tipo}))).filter(p=>p.minutos>0);
+      const kg=r2(filas.reduce((s,p)=>s+p.bolsas*kgDe(p.pres),0));
+      return {fecha:f,tipo,reportes:l.length,kg,personas:l.reduce((s,r)=>s+Math.max(0,num(r.personas)),0),caidas:l.some(r=>r.caidas===true),paradas,estaciones:est,filas,
+        mermas:l.flatMap(r=>(r.mermas||[]).filter(x=>num(x.cantidad)>0)),pctCap:cap>0?r2(kg/cap*100):null};
+    }
+    const diasP=[];for(let i=dias-1;i>=0;i--){const D=sumar(fecha,-i);diasP.push({fecha:D,nombre:DIAS[diaSemana(D)],noche:turno(sumar(D,-1),'N'),dia:turno(D,'D')});}
+    const turnos=diasP.flatMap(d=>[d.noche,d.dia]).filter(t=>t.reportes>0&&t.kg>0);
+    const prom=l=>l.length?r2(l.reduce((s,x)=>s+x,0)/l.length):0;
+    // 1 · noche vs día
+    const tn=diasP.map(d=>d.noche).filter(t=>t.kg>0),td=diasP.map(d=>d.dia).filter(t=>t.kg>0);
+    const porPer=l=>{const p=l.filter(t=>t.personas>0);const s=p.reduce((a,t)=>a+t.personas,0);return s?r2(p.reduce((a,t)=>a+t.kg,0)/s):0;};
+    const turnosRes={noche:{promedio:prom(tn.map(t=>t.kg)),porPersona:porPer(tn),caidas:tn.filter(t=>t.caidas).length,n:tn.length},dia:{promedio:prom(td.map(t=>t.kg)),porPersona:porPer(td),caidas:td.filter(t=>t.caidas).length,n:td.length}};
+    // 2 y 3 · paradas por día, motivo y hora
+    const todas=diasP.flatMap(d=>d.noche.paradas.concat(d.dia.paradas));
+    const porDia=diasP.map(d=>{const ps=d.noche.paradas.concat(d.dia.paradas),o2={falla:0,insumo:0,mant:0,otros:0};ps.forEach(p=>{o2[p.clase]+=p.minutos;});o2.total=ps.reduce((s,p)=>s+p.minutos,0);o2.kg=r2(d.noche.kg+d.dia.kg);o2.fecha=d.fecha;o2.nombre=d.nombre;return o2;});
+    const totalMin=todas.reduce((s,p)=>s+p.minutos,0),porClase={falla:0,insumo:0,mant:0,otros:0};todas.forEach(p=>{porClase[p.clase]+=p.minutos;});
+    const horas=Array.from({length:24},(_,i)=>({hora:(7+i)%24,minutos:0,paradas:0}));let sinHora=0;
+    todas.forEach(p=>{const h=/^(\d{1,2}):\d{2}$/.exec(p.inicio);if(!h){sinHora+=p.minutos;return;}const x=horas.find(z=>z.hora===Number(h[1]));if(x){x.minutos+=p.minutos;x.paradas++;}});
+    const arr=todas.filter(p=>p.tipo==='D'&&/^07:/.test(p.inicio)),diasConArr=new Set(arr.map(p=>p.fecha)).size;
+    const larga=todas.reduce((m2,p)=>!m2||p.minutos>m2.minutos?p:m2,null);
+    const peorFalla=porDia.reduce((m2,d)=>d.falla>0&&(!m2||d.falla>m2.falla)?d:m2,null);
+    // 4 · merma de bolsas por marca (por cada 1,000 producidas) y bobina en kg
+    const mm=new Map(),todosT=diasP.flatMap(d=>[d.noche,d.dia]);
+    todosT.forEach(t=>t.filas.forEach(p=>{if(!p.marca)return;const a=mm.get(p.marca)||{marca:p.marca,producidas:0,mermadas:0};a.producidas+=p.bolsas;mm.set(p.marca,a);}));
+    let bobinaKg=0;todosT.forEach(t=>t.mermas.forEach(x=>{const it=texto(x.item).toLowerCase(),u=texto(x.unidad).toUpperCase(),c=num(x.cantidad);
+      if(/^bobina/.test(it)&&u==='KG')bobinaKg+=c;
+      if(it==='bolsas'&&u!=='KG'){const k=texto(x.marca)||'Sin marca',a=mm.get(k)||{marca:k,producidas:0,mermadas:0};a.mermadas+=c;mm.set(k,a);}}));
+    const mermas=[...mm.values()].map(a=>Object.assign(a,{porMil:a.producidas>0?r2(a.mermadas/a.producidas*1000):null})).sort((a,b)=>(b.porMil===null?-1:b.porMil)-(a.porMil===null?-1:a.porMil)||b.producidas-a.producidas);
+    // 5 a 8 · máquinas de envasado (estaciones)
+    const nombresEst=[...new Set(turnos.flatMap(t=>Object.keys(t.estaciones)))].filter(e=>e!=='Sin estación').sort((a,b)=>a.localeCompare(b,'es')).reverse();
+    const turnosConHoras=turnos.filter(t=>Object.values(t.estaciones).some(e=>e.horas>0));
+    const estaciones=nombresEst.map(e=>{const ok=turnos.map(t=>t.estaciones[e]).filter(x=>x&&x.horas>0&&!x.dudoso);const kg=ok.reduce((s,x)=>s+x.kgConHoras,0),h=ok.reduce((s,x)=>s+x.horas,0);const kghs=ok.map(x=>x.kgh);
+      return {nombre:e,kgh:h>0?r2(kg/h):0,min:kghs.length?Math.min(...kghs):0,max:kghs.length?Math.max(...kghs):0,horasProm:turnosConHoras.length?r2(turnosConHoras.reduce((s,t)=>s+((t.estaciones[e]||{}).horas||0),0)/turnosConHoras.length):0,
+        dudosos:turnos.filter(t=>t.estaciones[e]&&t.estaciones[e].dudoso).map(t=>({fecha:t.fecha,tipo:t.tipo,kgh:t.estaciones[e].kgh}))};});
+    const pm=new Map();turnos.forEach(t=>t.filas.forEach(p=>{const e=t.estaciones[p.est];if(!(p.horas>0)||!e||e.dudoso)return;const k=p.pres+'|'+p.est,a=pm.get(k)||{presentacion:p.pres,estacion:p.est,kg:0,horas:0,bolsas:0};a.kg+=p.bolsas*kgDe(p.pres);a.horas+=p.horas;a.bolsas+=p.bolsas;pm.set(k,a);}));
+    const presEst=[...pm.values()].map(a=>Object.assign(a,{kg:r2(a.kg),horas:r2(a.horas),kgh:r2(a.kg/a.horas),bolsasH:r2(a.bolsas/a.horas)})).sort((a,b)=>b.kgh-a.kgh);
+    const capRes={capacidad:cap,promedio:cap>0?prom(turnos.map(t=>t.pctCap)):null,max:cap>0&&turnos.length?Math.max(...turnos.map(t=>t.pctCap)):null};
+    // Textos: la respuesta de cada gráfica en una frase.
+    const T={},kgF=v=>formato(v)+' kg',dm=f=>dmy(f).slice(0,5),tipoTxt=t=>t==='N'?'noche':'día';
+    const {noche:Nn,dia:Dd}=turnosRes;
+    if(Nn.promedio>0&&Dd.promedio>0){const d=Math.round((1-Nn.promedio/Dd.promedio)*100);
+      T.turnos=(d>0?'La noche produce '+d+' % menos que el día':d<0?'La noche produce '+(-d)+' % más que el día':'La noche y el día producen lo mismo')+' ('+kgF(Nn.promedio)+' vs '+kgF(Dd.promedio)+' por turno)'+(Nn.porPersona&&Dd.porPersona?'; por persona: '+formato(Nn.porPersona)+' vs '+formato(Dd.porPersona)+' kg.':'.')+((Nn.caidas||Dd.caidas)?' Turnos con caídas: '+Nn.caidas+' noches y '+Dd.caidas+' días.':'');}
+    if(totalMin>0){const po=Math.round(porClase.otros/totalMin*100);T.paradas=formato(totalMin)+' min parados en el período ('+formato(totalMin/60,1)+' h).'+(po>=50?' El '+po+' % está como «Otros»: no se sabe la causa real.':'')+(peorFalla?' La falla de equipo más larga fue el '+dm(peorFalla.fecha)+' ('+formato(peorFalla.falla)+' min); ese día se produjo '+kgF(peorFalla.kg)+'.':'');}
+    if(totalMin>0){const ma=diasConArr?Math.round(arr.reduce((s,p)=>s+p.minutos,0)/diasConArr):0;T.horas=(arr.length?'Al arrancar el turno de las 07:00 se pierden ~'+ma+' min por día ('+arr.length+' paradas en '+diasConArr+' días).':'No hay paradas registradas al arrancar el turno de las 07:00.')+(sinHora?' '+formato(sinHora)+' min no tienen hora registrada.':'')+(larga&&larga.minutos>=240?' Revisar: una parada de '+formato(larga.minutos/60,1)+' h el '+dm(larga.fecha)+' ('+tipoTxt(larga.tipo)+').':'');}
+    const conMerma=mermas.filter(x=>x.porMil>0);
+    if(conMerma.length){const a=conMerma[0],b=conMerma[conMerma.length-1];T.mermas=a.marca+' pierde '+formato(a.porMil,1)+' bolsas por cada 1,000'+(conMerma.length>1&&b.porMil>0?' ('+formato(a.porMil/b.porMil,1)+' veces más que '+b.marca+', la más baja)':'')+'.'+(bobinaKg>0?' Bobina mermada: '+formato(bobinaKg,1)+' kg.':'');}
+    const eOk=estaciones.filter(e=>e.kgh>0),duds=estaciones.flatMap(e=>e.dudosos.map(d=>Object.assign({estacion:e.nombre},d)));
+    if(eOk.length){T.kgh=eOk.map(e=>e.nombre+': '+formato(e.kgh)+' kg/h (de '+formato(e.min)+' a '+formato(e.max)+')').join(' · ')+'.'+(duds.length?' Revisar las horas de '+duds.map(d=>d.estacion+' el '+dm(d.fecha)+' '+tipoTxt(d.tipo)+' ('+formato(d.kgh)+' kg/h)').join(', ')+'.':'');
+      T.uso=eOk.map(e=>e.nombre+' trabaja '+formato(e.horasProm,1)+' h de '+HORAS_TURNO+' ('+Math.round(e.horasProm/HORAS_TURNO*100)+' % del turno)').join('; ')+'.';}
+    if(capRes.promedio!==null&&turnos.length)T.capacidad='En promedio se usa el '+Math.round(capRes.promedio)+' % de la capacidad de '+kgF(cap)+' por turno; el mejor turno llegó al '+Math.round(capRes.max)+' %.'+(capRes.max<70?' O la capacidad configurada es muy alta, o hay mucha capacidad sin usar.':'');
+    if(presEst.length>1)T.presentacion=presEst[0].presentacion+' en '+presEst[0].estacion+' es lo que más rinde ('+formato(presEst[0].kgh)+' kg/h); '+presEst[presEst.length-1].presentacion+' en '+presEst[presEst.length-1].estacion+' lo que menos ('+formato(presEst[presEst.length-1].kgh)+' kg/h, '+formato(presEst[presEst.length-1].bolsasH)+' bolsas/h).';
+    return {fecha,dias,desde:diasP[0].fecha,hasta:fecha,diasP,turnos,turnosRes,porDia,porClase,totalMin,horas,sinHora,arranque:{paradas:arr.length,minutos:arr.reduce((s,p)=>s+p.minutos,0),dias:diasConArr},larga,
+      mermas,bobinaKg:r2(bobinaKg),estaciones,presEst,capacidad:capRes,horasTurno:HORAS_TURNO,kghMax:KGH_MAX,textos:T,hayDatos:turnos.length>0};
+  }
   /** Mensaje corto del Resumen de planta para WhatsApp. */
   function resumenTextoPlanta(m){
     const l=['*RESUMEN DE PLANTA · HIELO*',m.fechaLarga.charAt(0).toUpperCase()+m.fechaLarga.slice(1)+' · Semana '+m.semanaNum,''];
@@ -384,7 +453,7 @@
     if(m.paradasMin)l.push('Paradas con minutos: '+formato(m.paradasMin)+' min');
     return l.join('\n');
   }
-  const API={modelo,modeloPlanta,resumenTextoPlanta,construirExcel,resumenTexto,semanaISO,sumar,diaSemana,fechaLarga,dmy,formato,DIAS};
+  const API={modelo,modeloPlanta,analisisPlanta,resumenTextoPlanta,construirExcel,resumenTexto,semanaISO,sumar,diaSemana,fechaLarga,dmy,formato,DIAS};
   if(typeof module!=='undefined'&&module.exports)module.exports=API;
   if(typeof window==='undefined'||!window.document)return;
   raiz.glacialHieloReporte=API;
@@ -584,6 +653,90 @@
     return L.c;
   }
   function graficosPlanta(m){return {semana:graficoPlantaSemana(m),mezcla:graficoPlantaMezcla(m)};}
+  /* ------------------------------------------------------------------ Análisis de la planta: 8 gráficas (a = analisisPlanta) */
+  const COL_MOT={falla:'#c62828',insumo:'#e0a400',mant:'#8e44ad',otros:'#9fb0bd'},NOM_MOT={falla:'Falla de equipo',insumo:'Falta de insumo',mant:'Mantenimiento',otros:'Otros'};
+  const COL_EST=['#6250d6','#1fa3a3','#e0a400','#7d8fa0'],colEst=(a,e)=>COL_EST[Math.max(0,a.estaciones.findIndex(x=>x.nombre===e))%COL_EST.length];
+  const vacio=(L,t)=>{txt(L.x,t||'Sin datos en este período.',L.w/2,L.h/2+16,{align:'center',size:13,color:COL.mut});return L.c;};
+  function ejeY(L,izq,top,base,der,max,fmt){const X=L.x;for(let i=0;i<=4;i++){const v=max*i/4,y=base-(base-top)*i/4;X.strokeStyle=COL.grid;X.beginPath();X.moveTo(izq,y);X.lineTo(der,y);X.stroke();txt(X,fmt?fmt(v):formato(v),izq-6,y+4,{align:'right',size:10,color:COL.mut});}}
+  /** Etiquetas de los días de producción (eje X): nombre corto + dd/mm; con 21 días, solo dd/mm y cada dos. */
+  function ejeDias(L,dias,izq,g,base){const n=dias.length,cada=n>14?2:1;dias.forEach((d,i)=>{if(i%cada)return;const cx=izq+g*(i+.5);if(n<=14){txt(L.x,d.nombre.slice(0,3),cx,base+15,{align:'center',size:10.5,color:COL.mut});txt(L.x,dmy(d.fecha).slice(0,5),cx,base+28,{align:'center',size:9.5,color:COL.mut});}else txt(L.x,dmy(d.fecha).slice(0,5),cx,base+15,{align:'center',size:9.5,color:COL.mut});});}
+  /** Etiquetas de los turnos (eje X): dd y D/N debajo (D día naranja · N noche azul). */
+  function ejeTurnos(L,ts,izq,g,base){const cada=Math.max(1,Math.ceil(ts.length/28));ts.forEach((t,i)=>{if(i%cada)return;const cx=izq+g*(i+.5);txt(L.x,t.fecha.slice(8,10),cx,base+14,{align:'center',size:9.5,color:COL.mut});txt(L.x,t.tipo,cx,base+26,{align:'center',size:9,peso:'700',color:t.tipo==='N'?COL.noche:COL.dia});});}
+  /** 1 · ¿Qué turno produce más? Noche (víspera) y día de cada día de producción; ▲ = el reporte marca caídas. */
+  function graficoAnTurnos(a){
+    const L=lienzo(600,280),X=L.x;titulo(L,'¿Qué turno produce más? Noche vs día (kg)','Hielo en cubos · cada día de producción: la noche de la víspera y el día. ▲ = el reporte marca «caídas».');
+    leyenda(L,[[COL.noche,'Noche · prom. '+formato(a.turnosRes.noche.promedio)],[COL.dia,'Día · prom. '+formato(a.turnosRes.dia.promedio)],[COL.mal,'▲ Caídas']],60);if(!a.hayDatos)return vacio(L);
+    const izq=54,der=L.w-10,top=78,base=236,ds=a.diasP,g=(der-izq)/ds.length,bw=Math.max(3,g*.36),max=nice(Math.max(1,...ds.flatMap(d=>[d.noche.kg,d.dia.kg]))*1.1);ejeY(L,izq,top,base,der,max);
+    ds.forEach((d,i)=>{const cx=izq+g*(i+.5);[[d.noche,COL.noche,-1],[d.dia,COL.dia,1]].forEach(([t,c,l])=>{if(!(t.kg>0))return;const h=(base-top)*t.kg/max,x=l<0?cx-bw-1:cx+1;X.fillStyle=c;X.fillRect(x,base-h,bw,h);if(t.caidas)txt(X,'▲',x+bw/2,base-h-3,{align:'center',size:9,color:COL.mal});});});
+    [[a.turnosRes.noche.promedio,COL.noche],[a.turnosRes.dia.promedio,COL.dia]].forEach(([v,c])=>{if(!(v>0))return;const y=base-(base-top)*v/max;X.setLineDash([6,4]);X.strokeStyle=c;X.lineWidth=1.5;X.beginPath();X.moveTo(izq,y);X.lineTo(der,y);X.stroke();X.setLineDash([]);X.lineWidth=1;});
+    ejeDias(L,ds,izq,g,base);return L.c;
+  }
+  /** 2 · ¿Por qué se para? Minutos parados por día y motivo (barras) y kg del día (línea, eje derecho). */
+  function graficoAnParadas(a){
+    const L=lienzo(600,280),X=L.x;titulo(L,'¿Por qué se para la planta? Minutos parados por día','Barras: minutos de parada por motivo (eje izquierdo). Línea: kg del día (eje derecho).');
+    const usados=['falla','insumo','mant','otros'].filter(k=>a.porClase[k]>0);leyenda(L,usados.map(k=>[COL_MOT[k],NOM_MOT[k]]).concat([[COL.ink,'kg del día']]),60);if(!(a.totalMin>0))return vacio(L,'Sin paradas con minutos en este período.');
+    const izq=44,der=L.w-50,top=78,base=236,ds=a.porDia,g=(der-izq)/ds.length,bw=Math.max(4,g*.6),max=nice(Math.max(1,...ds.map(d=>d.total))*1.12),maxKg=nice(Math.max(1,...ds.map(d=>d.kg))*1.1);ejeY(L,izq,top,base,der,max);
+    for(let i=0;i<=4;i++){const y=base-(base-top)*i/4;txt(X,formato(maxKg*i/4/1000,0)+' t',der+6,y+4,{size:10,color:COL.mut});}
+    const pts=[];ds.forEach((d,i)=>{const cx=izq+g*(i+.5);let y=base;['falla','insumo','mant','otros'].forEach(k=>{const h=(base-top)*d[k]/max;if(h>0){X.fillStyle=COL_MOT[k];X.fillRect(cx-bw/2,y-h,bw,h);y-=h;}});if(d.total&&ds.length<=14)txt(X,formato(d.total),cx,y-4,{align:'center',size:9.5,peso:'700'});if(d.kg>0)pts.push([cx,base-(base-top)*d.kg/maxKg]);});
+    X.strokeStyle=COL.ink;X.lineWidth=1.8;X.beginPath();pts.forEach((p,i)=>i?X.lineTo(p[0],p[1]):X.moveTo(p[0],p[1]));X.stroke();X.lineWidth=1;pts.forEach(p=>{X.fillStyle=COL.ink;X.beginPath();X.arc(p[0],p[1],2.6,0,Math.PI*2);X.fill();});
+    ejeDias(L,a.diasP,izq,g,base);return L.c;
+  }
+  /** 3 · ¿A qué hora se para? Minutos de parada según la hora en que empezó (07 → 06). */
+  function graficoAnHoras(a){
+    const L=lienzo(600,270),X=L.x;titulo(L,'¿A qué hora se para la planta?','Minutos de parada según la hora en que empezó.'+(a.sinHora?' '+formato(a.sinHora)+' min no tienen hora.':''));if(!(a.totalMin>0))return vacio(L,'Sin paradas con minutos en este período.');
+    const izq=44,der=L.w-10,top=80,base=236,g=(der-izq)/24,bw=g*.7,max=nice(Math.max(1,...a.horas.map(h=>h.minutos))*1.15);ejeY(L,izq,top,base,der,max);
+    X.globalAlpha=.5;X.fillStyle=COL.dia;X.fillRect(izq,62,g*12,5);X.fillStyle=COL.noche;X.fillRect(izq+g*12,62,g*12,5);X.globalAlpha=1;txt(X,'Turno día',izq+g*6,58,{align:'center',size:10,color:COL.mut});txt(X,'Turno noche',izq+g*18,58,{align:'center',size:10,color:COL.mut});
+    a.horas.forEach((h,i)=>{const cx=izq+g*(i+.5);if(h.minutos>0){const hh=(base-top)*h.minutos/max;X.fillStyle=h.hora===7?COL.mal:h.hora===12?'#e0a400':'#7d8fa0';X.fillRect(cx-bw/2,base-hh,bw,hh);txt(X,formato(h.minutos),cx,base-hh-4,{align:'center',size:9,peso:'700'});}txt(X,String(h.hora).padStart(2,'0'),cx,base+14,{align:'center',size:9.5,color:COL.mut});});
+    if(a.arranque.paradas){const h7=a.horas[0],y=base-(base-top)*h7.minutos/max;txt(X,a.arranque.paradas+' paradas al arrancar',izq+g*1.3,Math.max(top,y-14),{size:10,peso:'700',color:COL.mal});}
+    return L.c;
+  }
+  /** 4 · ¿Dónde se pierden bolsas? Bolsas mermadas por cada 1,000 producidas, por marca. */
+  function graficoAnMermas(a){
+    const lista=a.mermas.filter(x=>x.producidas>0).slice(0,10),rh=26,L=lienzo(600,Math.max(160,66+lista.length*rh+14)),X=L.x;
+    titulo(L,'¿Dónde se pierden bolsas? Merma por marca','Bolsas mermadas por cada 1,000 producidas.'+(a.bobinaKg>0?' Además '+formato(a.bobinaKg,1)+' kg de bobina mermada.':''));if(!lista.length)return vacio(L);
+    const izq=104,der=L.w-170,top=60,max=nice(Math.max(1,...lista.map(x=>x.porMil||0))*1.1);
+    lista.forEach((x,i)=>{const y=top+i*rh,r=x.porMil||0,w=(der-izq)*r/max,c=r>=10?COL.mal:r>=6?'#e0a400':COL.ok;txt(X,x.marca,izq-8,y+17,{align:'right',size:12});X.fillStyle=c;X.fillRect(izq,y+6,Math.max(1.5,w),rh-11);
+      txt(X,formato(r,1)+' ‰',izq+w+6,y+17,{size:11.5,peso:'700'});txt(X,(x.mermadas?formato(x.mermadas):'ninguna')+' de '+formato(x.producidas)+' bolsas',L.w-6,y+17,{align:'right',size:10.5,color:COL.mut});});
+    return L.c;
+  }
+  /** 5 · ¿Cuánto rinde cada máquina por hora? kg/h de cada estación en cada turno (punto rojo = horas mal anotadas, fuera del promedio). */
+  function graficoAnKgh(a){
+    const L=lienzo(600,280),X=L.x;titulo(L,'¿Cuánto rinde cada máquina por hora? (kg/h)','Kg envasados ÷ horas anotadas de cada estación en cada turno. Rojo: más de '+formato(a.kghMax)+' kg/h (revisar horas).');
+    const es=a.estaciones.filter(e=>e.kgh>0);leyenda(L,es.map(e=>[colEst(a,e.nombre),e.nombre+' · prom. '+formato(e.kgh)+' kg/h']),60);if(!es.length)return vacio(L,'No hay horas anotadas en la producción de este período.');
+    const ts=a.turnos,izq=50,der=L.w-10,top=78,base=232,g=(der-izq)/ts.length,max=nice(Math.max(1,...ts.flatMap(t=>es.map(e=>{const v=(t.estaciones[e.nombre]||{}).kgh||0;return v>a.kghMax?0:v;})))*1.25);ejeY(L,izq,top,base,der,max);
+    es.forEach(e=>{const c=colEst(a,e.nombre);let ant=null;ts.forEach((t,i)=>{const v=(t.estaciones[e.nombre]||{}).kgh;if(!(v>0)){ant=null;return;}const p=[izq+g*(i+.5),base-(base-top)*Math.min(v,max)/max];
+      if(ant){X.strokeStyle=c;X.lineWidth=2;X.beginPath();X.moveTo(ant[0],ant[1]);X.lineTo(p[0],p[1]);X.stroke();X.lineWidth=1;}X.fillStyle=v>a.kghMax?COL.mal:c;X.beginPath();X.arc(p[0],p[1],v>a.kghMax?4:3,0,Math.PI*2);X.fill();
+      if(v>a.kghMax)txt(X,formato(v)+' ↑',p[0]-6,p[1]+4,{align:'right',size:10,peso:'700',color:COL.mal});ant=p;});});
+    ejeTurnos(L,ts,izq,g,base);return L.c;
+  }
+  /** 6 · ¿Cuántas horas trabaja cada máquina en el turno? Horas anotadas sobre las 12 h del turno. */
+  function graficoAnUso(a){
+    const L=lienzo(600,280),X=L.x,H=a.horasTurno;titulo(L,'¿Cuántas horas trabaja cada máquina en el turno?','Horas anotadas en la producción de cada estación, sobre las '+H+' h del turno (gris: sin producción anotada).');
+    const es=a.estaciones.filter(e=>e.horasProm>0);leyenda(L,es.map(e=>[colEst(a,e.nombre),e.nombre+' · prom. '+formato(e.horasProm,1)+' h']),60);if(!es.length)return vacio(L,'No hay horas anotadas en la producción de este período.');
+    const ts=a.turnos,izq=40,der=L.w-10,top=78,base=232,g=(der-izq)/ts.length,bw=Math.max(2,g*.8/es.length);ejeY(L,izq,top,base,der,H,v=>formato(v)+' h');
+    ts.forEach((t,i)=>{const x0=izq+g*(i+.5)-bw*es.length/2;es.forEach((e,j)=>{const h=Math.min(H,(t.estaciones[e.nombre]||{}).horas||0),hh=(base-top)*h/H,x=x0+j*bw;X.fillStyle=COL.pista;X.fillRect(x,top,bw-1,base-top);X.fillStyle=colEst(a,e.nombre);X.fillRect(x,base-hh,bw-1,hh);});});
+    ejeTurnos(L,ts,izq,g,base);return L.c;
+  }
+  /** 7 · ¿Cuánto de la capacidad usamos? kg del turno ÷ capacidad de un turno (Configuración). */
+  function graficoAnCapacidad(a){
+    const c=a.capacidad,L=lienzo(600,270),X=L.x;titulo(L,'¿Cuánto de la capacidad usamos? (% por turno)',c.capacidad>0?'Kg de cubos del turno ÷ capacidad de un turno ('+formato(c.capacidad)+' kg, Configuración).':'Falta la capacidad por turno en Configuración.');
+    leyenda(L,[[COL.dia,'Turno día'],[COL.noche,'Turno noche']],60);if(!(c.capacidad>0)||!a.hayDatos)return vacio(L,c.capacidad>0?'':'Configura la capacidad por turno para ver esta gráfica.');
+    const ts=a.turnos,izq=46,der=L.w-10,top=78,base=226,g=(der-izq)/ts.length,bw=Math.max(2,g*.62),max=Math.max(100,nice(Math.max(...ts.map(t=>t.pctCap))));ejeY(L,izq,top,base,der,max,v=>formato(v)+' %');
+    ts.forEach((t,i)=>{const cx=izq+g*(i+.5),h=(base-top)*t.pctCap/max;X.fillStyle=t.tipo==='N'?COL.noche:COL.dia;X.fillRect(cx-bw/2,base-h,bw,h);if(ts.length<=28)txt(X,formato(t.pctCap),cx,base-h-4,{align:'center',size:9,peso:'700'});});
+    if(c.promedio>0){const y=base-(base-top)*c.promedio/max;X.setLineDash([6,4]);X.strokeStyle=COL.cap;X.lineWidth=1.5;X.beginPath();X.moveTo(izq,y);X.lineTo(der,y);X.stroke();X.setLineDash([]);X.lineWidth=1;txt(X,'Prom. '+formato(c.promedio)+' %',der,y-5,{align:'right',size:10.5,peso:'700'});}
+    ejeTurnos(L,ts,izq,g,base);return L.c;
+  }
+  /** 8 · ¿Con qué presentación rinde más cada máquina? kg/h por presentación y estación. */
+  function graficoAnPresentacion(a){
+    const lista=a.presEst.slice(0,6),rh=40,L=lienzo(600,Math.max(150,64+lista.length*rh+12)),X=L.x;titulo(L,'¿Con qué presentación rinde más cada máquina?','Kg por hora en el período, solo filas con horas anotadas (sin los turnos a revisar).');if(!lista.length)return vacio(L,'No hay horas anotadas en la producción de este período.');
+    const izq=180,der=L.w-160,top=58,max=nice(Math.max(...lista.map(x=>x.kgh))*1.08);
+    lista.forEach((x,i)=>{const y=top+i*rh,w=(der-izq)*x.kgh/max;txt(X,x.presentacion+' · '+x.estacion,izq-10,y+24,{align:'right',size:12});X.fillStyle=colEst(a,x.estacion);X.fillRect(izq,y+8,w,rh-16);
+      txt(X,formato(x.kgh)+' kg/h',izq+w+8,y+24,{size:12,peso:'700'});txt(X,formato(x.bolsasH)+' bolsas/h · '+formato(x.horas,1)+' h',L.w-6,y+24,{align:'right',size:10.5,color:COL.mut});});
+    return L.c;
+  }
+  /** Las 8 gráficas del análisis, en orden, con la frase que responde cada una. */
+  const ANALISIS=[['turnos',graficoAnTurnos],['paradas',graficoAnParadas],['horas',graficoAnHoras],['mermas',graficoAnMermas],['kgh',graficoAnKgh],['uso',graficoAnUso],['capacidad',graficoAnCapacidad],['presentacion',graficoAnPresentacion]];
+  function graficosAnalisis(a){return ANALISIS.map(([k,fn])=>({clave:k,canvas:fn(a),texto:a.textos[k]||''}));}
   /** Imagen del Resumen de planta (PNG para WhatsApp): cabecera, kg por producto, las dos gráficas y la tabla del día. */
   function imagenPlanta(m){
     const W=1240,pad=20,cw=(W-pad*3)/2,g=graficosPlanta(m),hh=c=>cw*(c.height/c.width);
@@ -601,6 +754,6 @@
     if(m.paradas.length){y+=pad;txt(X,'Paradas con minutos (todos los productos)',pad,y+14,{size:14,peso:'700'});y+=26;m.paradas.slice(0,6).forEach(p=>{txt(X,NOMBRE_PROD[p.producto]+' · '+p.turno+' · '+(p.equipo?p.equipo+' · ':'')+p.motivo+': '+formato(p.minutos)+' min',pad+8,y+16,{size:12.5});y+=22;});}
     return L.c;
   }
-  API.graficosPlanta=graficosPlanta;API.imagenPlanta=imagenPlanta;API.graficoPlantaSemana=graficoPlantaSemana;API.graficoPlantaMezcla=graficoPlantaMezcla;
+  API.graficosPlanta=graficosPlanta;API.graficosAnalisis=graficosAnalisis;API.imagenPlanta=imagenPlanta;API.graficoPlantaSemana=graficoPlantaSemana;API.graficoPlantaMezcla=graficoPlantaMezcla;
   API.graficos=graficos;API.graficoCapacidad=graficoCapacidad;API.graficoPresentacion=graficoPresentacion;API.graficoSemana=graficoSemana;API.graficoParadas=graficoParadas;API.graficoControl=graficoControl;API.graficoMarcas=graficoMarcas;API.graficoMapa=graficoMapa;API.imagen=imagen;
 })(typeof window!=='undefined'?window:globalThis);

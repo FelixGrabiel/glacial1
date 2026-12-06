@@ -647,6 +647,7 @@
 .hl-prod{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 14px;padding:5px;background:#fff;border:1px solid #d9e7f1;border-radius:14px;width:fit-content;max-width:100%;box-shadow:0 1px 2px rgba(15,50,90,.04)}
 .hl-prod button{border:0;background:none;padding:9px 18px;min-height:44px;border-radius:10px;font:inherit;font-weight:700;color:#3c5a75;cursor:pointer}.hl-prod button:hover{background:#eef6fb}
 .hl-prod button.act{background:linear-gradient(180deg,#0e86b8,#0877A6);color:#fff;box-shadow:0 2px 6px rgba(8,119,166,.28)}
+.hl-an-dato{margin:0;padding:8px 12px;background:#f4f8fb;border-top:1px solid #e3eaf0;font-size:12.5px;line-height:1.45;color:#0e2233}
 .hl-rd-graficos{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:14px}.hl-rd-ancho{grid-column:1/-1}.hl-rd-g{min-width:0;border:1px solid #e3eaf0;border-radius:10px;overflow:hidden}
 .hl-rd-t td:first-child{white-space:nowrap}.hl-rd-t td.n{text-align:right;font-variant-numeric:tabular-nums}.hl-rd-t th{font-size:11px}.hl-rd-t tr.tot td{background:#f2f2f2;border-top:2px solid #9aa7b2}
 @media(max-width:700px){.hl-ed thead{display:none}.hl-ed tr{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:12px 0;border-bottom:1px solid #e2ebf2}
@@ -1128,12 +1129,16 @@
       <div class="hl-kpis">${kpis}</div>
       <div class="hl-card"><h3>Producción por producto (kg reales)</h3><div style="overflow-x:auto"><table class="hl-ed hl-rd-t"><thead><tr><th>Producto</th><th class="n">Noche</th><th class="n">Día</th><th class="n">Total del día</th><th class="n">Semana ${m.semanaNum}</th></tr></thead><tbody>${filas}
         <tr class="tot"><td><b>PLANTA</b></td><td class="n"><b>${n2(m.nocheKg)}</b></td><td class="n"><b>${n2(m.diaKg)}</b></td><td class="n"><b>${n2(m.totalKg)}</b></td><td class="n"><b>${n2(m.semana.total)}</b></td></tr></tbody></table></div></div>
-      <div class="hl-card"><div id="hl-pl-graficos" class="hl-rd-graficos"></div></div>${par}`;
+      <div class="hl-card"><div id="hl-pl-graficos" class="hl-rd-graficos"></div></div>${par}
+      ${RD().analisisPlanta?`<div class="hl-card"><h3 style="margin:0 0 4px">¿Qué pasó en la planta?</h3><p class="hl-sub" style="margin:0 0 10px">Hielo en cubos · últimos ${S.rDias||14} días de producción hasta el ${esc(fechaTxt(f))}. Las máquinas son las estaciones de envasado; el kg/h sale de las horas anotadas en cada fila de producción.</p><div id="hl-pl-analisis" class="hl-rd-graficos"></div></div>`:''}`;
   }
   function pintarGraficosPlanta(){
     const c=document.getElementById('hl-pl-graficos');if(!c||!RD()||!S._plModelo)return;
     try{const g=RD().graficosPlanta(S._plModelo);['semana','mezcla'].forEach(k=>{const w=document.createElement('div');w.className='hl-rd-g';w.appendChild(g[k]);c.appendChild(w);});}
-    catch(e){c.innerHTML='<p class="hl-sub">No se pudieron dibujar las gráficas en este navegador.</p>';}
+    catch(e){c.innerHTML='<p class="hl-sub">No se pudieron dibujar las gráficas en este navegador.</p>';}    const an=document.getElementById('hl-pl-analisis');if(!an||!RD().graficosAnalisis)return;
+    try{const a=RD().analisisPlanta({fecha:S.plFecha||hoy(),reportes:cache.reportes,dias:S.rDias||14,capacidadTurnoKg:config('CUBOS').capacidadTurnoKg});
+      RD().graficosAnalisis(a).forEach(x=>{const w=document.createElement('div');w.className='hl-rd-g hl-an';w.dataset.grafico=x.clave;w.appendChild(x.canvas);if(x.texto){const p=document.createElement('p');p.className='hl-an-dato';p.textContent=x.texto;w.appendChild(p);}an.appendChild(w);});}
+    catch(e){an.innerHTML='<p class="hl-sub">No se pudo armar el análisis de la planta en este navegador.</p>';}
   }
   window.hlPlFecha=v=>{if(esFecha(v)){S.plFecha=v;S.msg=null;pintar();}};
   window.hlPlImagen=()=>{
