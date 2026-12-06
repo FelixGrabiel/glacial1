@@ -176,6 +176,7 @@ const PERMISOS_APP=[
   {key:'ver_bitacora_mantenimiento',area:'mantenimiento',label:'VER Bitácora de Mantenimiento y Análisis de paradas (solo lectura)'},
   {key:'ver_banco_paradas',area:'mantenimiento',label:'VER el Banco de paradas por clasificar (solo lectura; también lee la bitácora de paradas. Reclasificar lo hacen el Supervisor de Mantenimiento y el Administrador)'},
   {key:'completar_motivo_parada',area:'mantenimiento',label:'Completar el motivo de paradas pendientes (necesita ver la bitácora)'},
+  {key:'gestionar_tareo_maquinistas',area:'mantenimiento',label:'GESTIONAR solo el Tareo de maquinistas (registrar, editar, validar; desde el 07/12/2026)'},
   {key:'editar_salida_maquinistas',area:'mantenimiento',label:'Editar SOLO la hora de salida de maquinistas (con motivo; no cambia asistencia ni refrigerio)'},
   {key:'moduloRRHH',area:'rrhh',label:'Módulo de RRHH (Tareo, Tareo General, Historial y Resumen mensual — con edición y eliminación)'},
   {key:'exportarExcel',area:'reportes',label:'Exportar Excel'},
@@ -469,7 +470,8 @@ function puedeEntrarMantenimiento(){
   if(esUsuarioSoloConsulta(state.user))return tienePermiso('ver_tareo_mantenimiento');
   return tienePermiso('moduloMantenimiento') ||
     tienePermiso('gestionar_tareo_mantenimiento') ||
-    tienePermiso('ver_tareo_mantenimiento');
+    tienePermiso('ver_tareo_mantenimiento') ||
+    tienePermiso('gestionar_tareo_maquinistas');
 }
 
 /* Permiso «planificacion»: por defecto lo tienen el Administrador, el Jefe de Producción y los roles Planificación

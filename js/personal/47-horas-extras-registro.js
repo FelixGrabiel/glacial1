@@ -25,7 +25,8 @@
   if (!N) return;
   const COL = 'horasExtras';
   const NOMBRE_AREA = N.NOMBRE_AREA;
-  const AREA_DE_NOMBRE = { 'Producción': 'produccion', 'Mantenimiento': 'mantenimiento' };
+  // Tareo de Maquinistas (06/12/2026): lo registra Mantenimiento, sus horas extras van al área mantenimiento.
+  const AREA_DE_NOMBRE = { 'Producción': 'produccion', 'Mantenimiento': 'mantenimiento', 'Maquinistas': 'mantenimiento' };
   const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 
   const esc = v => (typeof escaparHTML === 'function' ? escaparHTML(v) : String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])));
@@ -60,10 +61,11 @@
     const compartida = typeof window.esMantCompartido === 'function' && window.esMantCompartido();
     const escribir = [];
     if (!compartida && !(typeof esUsuarioSoloConsulta === 'function' && esUsuarioSoloConsulta(u)) && (todos || tiene('horasExtras'))) {
-      (ta.editar || []).forEach(n => { if (AREA_DE_NOMBRE[n] && !escribir.includes(AREA_DE_NOMBRE[n])) escribir.push(AREA_DE_NOMBRE[n]); });
+      // 'Maquinistas' guarda como mantenimiento: solo si además gestiona Mantenimiento (glacial_26 no conoce gestionar_tareo_maquinistas).
+      (ta.editar || []).forEach(n => { if (n === 'Maquinistas' && !(ta.editar || []).includes('Mantenimiento')) return; if (AREA_DE_NOMBRE[n] && !escribir.includes(AREA_DE_NOMBRE[n])) escribir.push(AREA_DE_NOMBRE[n]); });
     }
     const ver = new Set(escribir);
-    (ta.ver || []).forEach(n => { if (AREA_DE_NOMBRE[n]) ver.add(AREA_DE_NOMBRE[n]); });
+    (ta.ver || []).forEach(n => { if (n === 'Maquinistas' && !(ta.ver || []).includes('Mantenimiento')) return; if (AREA_DE_NOMBRE[n]) ver.add(AREA_DE_NOMBRE[n]); });
     const tecnico = compartida && typeof window.mantTecnicoActivo === 'function' ? window.mantTecnicoActivo() : null;
     return { escribir, ver: [...ver], general: !!ta.general && !compartida, tecnico, compartida };
   }

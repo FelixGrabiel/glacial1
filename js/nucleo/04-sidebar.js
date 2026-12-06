@@ -28,7 +28,7 @@ function refinarIconosSidebar(){
   const iconos={
     'btn-centro-perfil':'home','btn-produccion-actual':'production',
     'btn-avance-produccion':'clock','btn-almacen':'box',
-    'btn-mantenimiento':'wrench','btn-rrhh':'users','btn-tareo':'clipboard',
+    'btn-mantenimiento':'wrench','btn-tareo-maquinistas':'wrench','btn-rrhh':'users','btn-tareo':'clipboard',
     'btn-rotacion-supervisores':'users','btn-resumen':'report',
     'btn-perdidas':'chart','btn-usuarios':'settings','btn-trabajadores':'users','btn-planificacion':'clipboard'
   };
@@ -225,6 +225,18 @@ function renderSidebar(){
     if(activo)boton.setAttribute('aria-current','page');
     else boton.removeAttribute('aria-current');
   });
+  // Tareo de mantenimiento y Tareo de maquinistas comparten la vista 'mantenimiento': se marca el que está abierto.
+  const btnMaq=document.getElementById('btn-tareo-maquinistas');
+  if(btnMaq){
+    const mostrarMaq=!!state.user && typeof puedeVerTareoMaquinistas==='function' && puedeVerTareoMaquinistas();
+    btnMaq.hidden=!mostrarMaq;
+    btnMaq.style.display=mostrarMaq?'':'none';
+    const enMaq=state.currentTab==='mantenimiento' && typeof tareoMantArea==='function' && tareoMantArea()==='Maquinistas';
+    btnMaq.classList.toggle('active',mostrarMaq&&enMaq);
+    if(mostrarMaq&&enMaq)btnMaq.setAttribute('aria-current','page');else btnMaq.removeAttribute('aria-current');
+    const btnMant=document.getElementById('btn-mantenimiento');
+    if(btnMant&&enMaq){btnMant.classList.remove('active');btnMant.removeAttribute('aria-current');}
+  }
   const almacen=document.getElementById('btn-almacen');
   if(almacen){
     // Almacén continúa siendo una referencia visual, no crea una pantalla nueva.
@@ -289,7 +301,7 @@ const AREA_MENU={
   },
   mantenimiento:{
     roles:['Mantenimiento','mantenimiento_compartido'],
-    permisos:['moduloMantenimiento','ver_bitacora_mantenimiento','ver_banco_paradas','gestionar_rotacion_mantenimiento','gestionar_tareo_mantenimiento','ver_tareo_mantenimiento','control_operativo_lineas','completar_motivo_parada','editar_salida_maquinistas']
+    permisos:['moduloMantenimiento','ver_bitacora_mantenimiento','ver_banco_paradas','gestionar_rotacion_mantenimiento','gestionar_tareo_mantenimiento','ver_tareo_mantenimiento','gestionar_tareo_maquinistas','control_operativo_lineas','completar_motivo_parada','editar_salida_maquinistas']
   }
 };
 function grupoDelArea(nombre,u){
@@ -608,6 +620,7 @@ function goMantenimiento(){
     return;
   }
   state.currentTab='mantenimiento';
+  if(typeof tareoMantFijarArea==='function')tareoMantFijarArea('Mantenimiento');
   if(typeof tareoGeneralFiltros!=='undefined' && typeof tareoAreasEditables==='function' &&
      !tareoAreasEditables().includes('Mantenimiento')){
     // Sin gestión de Mantenimiento: consulta filtrada a esa área.
@@ -616,6 +629,31 @@ function goMantenimiento(){
   renderSidebar();
   renderMain();
 }
+
+/* 06/12/2026 · Tareo de maquinistas: su propio tareo dentro de Mantenimiento (lista de la Rotación maquinista).
+   fecha (opcional, AAAA-MM-DD): abre ese día (botón del aviso en el Tareo de Producción). */
+function puedeVerTareoMaquinistas(){
+  if(!puedeEntrarMantenimiento() || typeof tareoAccesoUsuario!=='function')return false;
+  const a=tareoAccesoUsuario()||{};
+  return (a.editar||[]).includes('Maquinistas') || (a.ver||[]).includes('Maquinistas') || !!a.general;
+}
+function goTareoMaquinistas(fecha){
+  if(!puedeVerTareoMaquinistas()){
+    alert('No tienes permiso para ver el Tareo de maquinistas.');
+    return;
+  }
+  if(
+    typeof confirmarAbandonoRotacionPendiente === 'function' &&
+    !confirmarAbandonoRotacionPendiente()
+  ){
+    return;
+  }
+  state.currentTab='mantenimiento';
+  if(typeof tareoMantFijarArea==='function')tareoMantFijarArea('Maquinistas',fecha);
+  renderSidebar();
+  renderMain();
+}
+window.goTareoMaquinistas=goTareoMaquinistas;
 
 
 /*

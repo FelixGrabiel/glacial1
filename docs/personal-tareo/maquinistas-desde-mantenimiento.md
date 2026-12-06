@@ -1,5 +1,7 @@
 # Maquinistas registrados por Mantenimiento
 
+> **Desde el 07/12/2026** los maquinistas tienen su propio tareo (Mantenimiento › Tareo de maquinistas): ver [tareo-maquinistas.md](tareo-maquinistas.md). Lo de esta página aplica a los tareos anteriores a esa fecha.
+
 **Problema (23/11/2026).** Los maquinistas se registraban solo en el Tareo de Producción, y el Tareo de Mantenimiento los mostraba como espejo de solo lectura, con «Registrar / Editar salida». Desde el 23/10/2026 Producción no creaba su Tareo, así que el espejo quedaba vacío y el Supervisor de Mantenimiento no podía registrar ni corregir nada.
 
 **Solución** (`js/personal/28b-maquinistas-mantenimiento.js`):

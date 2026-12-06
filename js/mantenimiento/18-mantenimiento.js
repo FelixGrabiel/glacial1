@@ -52,12 +52,14 @@ function renderMantenimientoModulo(){
 
   }
 
-  // VER ≠ GESTIONAR: quien no gestiona Mantenimiento entra a la vista de consulta.
-  if(tareoAreasEditables().includes('Mantenimiento')){
-    tareoAreaVista = 'Mantenimiento';
+  // 06/12/2026: el módulo abre el Tareo de mantenimiento (técnicos) o el Tareo de maquinistas (menú lateral).
+  const area = typeof tareoMantArea === 'function' ? tareoMantArea() : 'Mantenimiento';
+  // VER ≠ GESTIONAR: quien no gestiona esa área entra a la vista de consulta filtrada.
+  if(tareoAreasEditables().includes(area)){
+    tareoAreaVista = area;
     openTareo();
   }else{
-    tareoGeneralFiltros.area = 'Mantenimiento';
+    tareoGeneralFiltros.area = area;
     renderTareoGeneral();
   }
 
