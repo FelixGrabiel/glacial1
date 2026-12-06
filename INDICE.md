@@ -127,6 +127,8 @@ _archivo/firebase/  Firebase cerrado: reglas, función de ejemplo y CORS (con LE
 | 60-impacto-excel.js | Excel de Impacto por rol |
 | 61-reporte-linea.js | Reporte de producción por línea (PNG con plantilla aprobada) (`docs/produccion/reporte-linea.md`) |
 | 62-reporte-registro.js | Reporte diario de una línea: botón «Exportar PNG» de la pestaña Gráficos |
+| 62d-reporte-semanal.js | Reporte semanal de líneas (domingo a sábado): imagen para WhatsApp (`docs/produccion/reporte-semanal.md`) |
+| 62e-reporte-semanal-pantalla.js | Menú › Reportes › «Reporte semanal»: pantalla con semana anterior/siguiente, imagen WhatsApp y descarga (permiso `resumen`) |
 | 63-incidencias-no-produccion.js | Motivos de no producción (incidencias informativas por línea) |
 | 64-planificacion-avance.js | Planificación · avance del plan, compromiso original y exportación |
 | 65-planificacion-capacidad.js | Planificación · capacidad, secuencia y traslado de saldo |
@@ -223,6 +225,7 @@ Permisos de Hielo (7 permisos finos, el Administrador los gestiona): `docs/hielo
 Búsqueda de texto común a todos los buscadores (sin tildes, en cualquier orden, «3 kg» = «3kg»): `docs/00-general/busqueda.md`.
 Auditoría de seguridad 18/11/2026 (hallazgos, medidas y orden para producción): `docs/00-general/auditoria-seguridad-20261118.md`.
 Reporte Hielo y Reporte diario de producción (kg reales por bolsa, eficiencia, gráficas, Excel e imagen): `docs/hielo/reporte-hielo.md` y `docs/hielo/reporte-diario.md`.
+Reporte semanal de líneas de Agua (domingo a sábado, imagen para WhatsApp, avisos al pie): `docs/produccion/reporte-semanal.md`.
 
 | Archivo | Función |
 |---|---|

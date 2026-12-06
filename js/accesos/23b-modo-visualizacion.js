@@ -44,7 +44,7 @@
     {clave:'historial',         area:'produccion', etq:'Historial de producción por línea',        permisos:['historial'],            tabs:['historial']},
     {clave:'graficos',          area:'produccion', etq:'Gráficos de producción',                   permisos:['graficos'],             tabs:['graficos']},
     {clave:'avance',            area:'produccion', etq:'Avance y Cierre de Turno',                 permisos:['avanceProduccion'],     tabs:['avance-produccion']},
-    {clave:'resumen',           area:'produccion', etq:'Resumen general y reportes',               permisos:['resumen'],              tabs:['resumen']},
+    {clave:'resumen',           area:'produccion', etq:'Resumen general y reportes',               permisos:['resumen'],              tabs:['resumen','reporte-semanal']},
     {clave:'resumenes_turno',   area:'produccion', etq:'Resúmenes de turno',                       permisos:[],                       tabs:['resumenes-turno']},
     {clave:'entrega_turno',     area:'produccion', etq:'Entrega de turno (consulta)',              permisos:[],                       tabs:['entrega-turno']},
     {clave:'tareo_produccion',  area:'personal',   etq:'Tareo de producción',                      permisos:['ver_tareo_produccion'], tabs:['tareo']},
