@@ -52,6 +52,12 @@ ok(d.length===2&&d[0].campo==='rol'&&d[1].campo==='permisos'&&d[1].agregados.joi
 const n=N.aplicarBorrador(u0,b,['Planificación']);
 ok(n.rol==='Planificación'&&n.permisos.includes('graficos')&&n.password==='x'&&n.permisosGestionVersion===1&&n.permisos.includes('-planificacion'),'aplicar el borrador conserva el resto de la ficha; un rol con Planificación por defecto sin marcarla guarda «-planificacion»');
 ok(N.aplicarBorrador(u0,Object.assign({},b,{permisos:N.TODOS}),[]).permisos==='todos','«todos los permisos» se guarda como «todos»');
+// puesto editable (06/12/2026): antes solo se fijaba al crear el usuario
+const u1={username:'yv',nombre:'Prueba Jefa',rol:'Jefe de Producción',puesto:'Jefe de Operaciones',permisos:['produccionActual']};
+const b1=N.borradorDe(u1,claves);b1.puesto='  Jefa de Producción ';
+const d1=N.diffUsuario(u1,b1,claves);
+ok(d1.length===1&&d1[0].campo==='puesto'&&d1[0].despues==='Jefa de Producción'&&N.aplicarBorrador(u1,b1,[]).puesto==='Jefa de Producción','el puesto se edita en la ficha y se guarda sin espacios');
+ok(N.diffUsuario({username:'z',rol:'Supervisor',permisos:[]},N.borradorDe({username:'z',rol:'Supervisor',permisos:[]},claves),claves).length===0,'usuario sin puesto: un borrador sin tocar no tiene diferencias');
 ok(N.esAdminPrincipal({username:'admin',rol:'Supervisor'})&&N.esAdminPrincipal({username:'x',rol:'Administrador'})&&!N.esAdminPrincipal({username:'pedro',rol:'Supervisor'}),'los administradores no se tocan desde el panel');
 const k=N.kpisResumen({usuarios:[1,2,3],trabajadores:[{activo:true},{activo:false},{}],registros:[{estadoRegistro:'EN_REGISTRO'},{estadoRegistro:'FINALIZADO'},{}],auditoria:[{ms:100},{ms:5}],inicioHoyMs:50});
 ok(k.usuarios===3&&k.trabajadores===2&&k.registrosEnCurso===1&&k.cambiosHoy===1,'KPI del Resumen: usuarios, trabajadores activos, registros en curso y cambios de hoy');

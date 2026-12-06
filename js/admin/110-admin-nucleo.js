@@ -141,7 +141,7 @@
   }
   /** Borrador de una ficha: {nombre, rol, linea, permisos:[...] | 'todos'}. */
   function borradorDe(u,claves){
-    return {nombre:txt(u.nombre),rol:txt(u.rol),linea:txt(u.linea),permisos:u.permisos===TODOS?TODOS:permisosConHielo(u,claves)};
+    return {nombre:txt(u.nombre),rol:txt(u.rol),puesto:txt(u.puesto),linea:txt(u.linea),permisos:u.permisos===TODOS?TODOS:permisosConHielo(u,claves)};
   }
   const igualesPermisos=(a,b)=>a===TODOS||b===TODOS?a===b:a.length===b.length&&a.every(x=>b.includes(x));
   /** Diferencias entre la ficha guardada y el borrador → [{campo, antes, despues}] (vacío = sin cambios). */
@@ -149,6 +149,8 @@
     const d=[],lab=etiqueta||(k=>k);
     if(txt(u.nombre)!==txt(b.nombre))d.push({campo:'nombre',antes:txt(u.nombre),despues:txt(b.nombre)});
     if(txt(u.rol)!==txt(b.rol))d.push({campo:'rol',antes:txt(u.rol),despues:txt(b.rol)});
+    // 06/12/2026: el puesto (lo que se muestra junto al nombre) también se edita; antes solo se fijaba al crear el usuario.
+    if(b.puesto!==undefined&&txt(u.puesto).trim()!==txt(b.puesto).trim())d.push({campo:'puesto',antes:txt(u.puesto),despues:txt(b.puesto).trim()});
     if(txt(u.linea)!==txt(b.linea))d.push({campo:'líneas a cargo',antes:txt(u.linea),despues:txt(b.linea)});
     const antes=u.permisos===TODOS?TODOS:permisosConHielo(u,claves);
     if(!igualesPermisos(antes,b.permisos)){
@@ -161,6 +163,7 @@
   /** Usuario con el borrador aplicado (conserva el resto de sus datos). '-planificacion' se conserva si el rol la trae por defecto y no está marcada. */
   function aplicarBorrador(u,b,rolesPlanificacion){
     const n=Object.assign({},u,{nombre:txt(b.nombre).trim()||u.nombre,rol:b.rol,linea:b.linea});
+    if(b.puesto!==undefined)n.puesto=txt(b.puesto).trim();
     if(b.permisos===TODOS)n.permisos=TODOS;
     else{
       const marcados=b.permisos.filter(p=>p!=='-planificacion');
