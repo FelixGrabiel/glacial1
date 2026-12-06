@@ -100,6 +100,16 @@ const ok = (c, t) => { console.log((c ? '✔ ' : '✘ FALLA ') + t); if (!c) fal
     return typeof tareoListaUnica === 'function' ? tareoListaUnica({ fechas: [window.__hoy], turnos: ['Día'], grupos: null }).filas.filter(f => /Ana Soplado/.test(f.nombre || '')).map(f => f.area) : null;
   }).catch(e => 'error: ' + e.message);
   ok(rr === null || (Array.isArray(rr) && rr.length === 1 && rr[0] === 'Maquinistas'), 'RRHH: Ana sale una sola vez y del Tareo de maquinistas ' + JSON.stringify(rr));
+  // 9. Permiso propio «gestionar_tareo_maquinistas»: solo el Tareo de maquinistas, no el de técnicos
+  const solo = await P.evaluate(() => {
+    state.user = { rol: 'Supervisor', nombre: 'Rita Maq', username: 'ritamaq', permisos: ['gestionar_tareo_maquinistas'] };
+    renderSidebar();
+    const a = tareoAccesoUsuario(), b = document.getElementById('btn-tareo-maquinistas');
+    goTareoMaquinistas();
+    return { editar: a.editar, menu: !!b && getComputedStyle(b).display !== 'none', area: tareoAreaVista, entra: puedeEntrarMantenimiento(),
+      he: window.glacialHorasExtras && glacialHorasExtras.acceso ? glacialHorasExtras.acceso().escribir : null };
+  });
+  ok(JSON.stringify(solo.editar) === '["Maquinistas"]' && solo.menu && solo.area === 'Maquinistas' && solo.entra, 'con solo «gestionar_tareo_maquinistas»: registra el Tareo de maquinistas y nada más ' + JSON.stringify(solo));
   const errores = D.errores.filter(e => !/Guardado de|Error guardando/.test(e));
   ok(errores.length === 0, 'sin errores en la página' + (errores.length ? ': ' + errores.slice(0, 3).join(' | ') : ''));
   await H.cerrar();

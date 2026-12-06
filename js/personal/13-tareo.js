@@ -421,6 +421,11 @@ function tareoAccesoUsuario() {
         acceso.editar.push('Maquinistas');
     }
 
+    // Permiso propio: SOLO el Tareo de maquinistas (no da el Tareo de Mantenimiento de técnicos).
+    if (permisos.includes('gestionar_tareo_maquinistas') && !acceso.editar.includes('Maquinistas')) {
+        acceso.editar.push('Maquinistas');
+    }
+
     /*
        moduloRRHH: el módulo de RRHH (19-rrhh.js). A diferencia
        de tareoGeneral (que solo VE, de solo lectura), moduloRRHH

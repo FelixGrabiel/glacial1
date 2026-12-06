@@ -301,7 +301,7 @@ const AREA_MENU={
   },
   mantenimiento:{
     roles:['Mantenimiento','mantenimiento_compartido'],
-    permisos:['moduloMantenimiento','ver_bitacora_mantenimiento','ver_banco_paradas','gestionar_rotacion_mantenimiento','gestionar_tareo_mantenimiento','ver_tareo_mantenimiento','control_operativo_lineas','completar_motivo_parada','editar_salida_maquinistas']
+    permisos:['moduloMantenimiento','ver_bitacora_mantenimiento','ver_banco_paradas','gestionar_rotacion_mantenimiento','gestionar_tareo_mantenimiento','ver_tareo_mantenimiento','gestionar_tareo_maquinistas','control_operativo_lineas','completar_motivo_parada','editar_salida_maquinistas']
   }
 };
 function grupoDelArea(nombre,u){

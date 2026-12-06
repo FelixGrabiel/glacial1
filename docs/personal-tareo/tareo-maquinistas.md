@@ -19,6 +19,7 @@ Antes de esa fecha todo queda como estaba: los maquinistas iban en el Tareo de P
 | Acción | Quién |
 |---|---|
 | Registrar | Quien tiene `moduloMantenimiento` o `gestionar_tareo_mantenimiento` (Supervisor o Jefe de Mantenimiento), el Administrador y RRHH (`moduloRRHH`). |
+| Registrar **solo** este tareo | Permiso propio `gestionar_tareo_maquinistas` (Gestionar usuarios › Mantenimiento). No da el Tareo de Mantenimiento de técnicos. Con solo este permiso no registra horas extras: el servidor (`glacial_26`) las pide con permisos de Mantenimiento. |
 | Ver | Además, quien tiene `ver_tareo_mantenimiento` o `tareoGeneral` (también Jefatura en modo consulta). |
 
 El servidor (`glacial_fs.autorizar`) no distingue el área del tareo, así que no hizo falta ninguna migración.
