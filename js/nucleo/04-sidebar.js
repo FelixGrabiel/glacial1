@@ -30,7 +30,7 @@ function refinarIconosSidebar(){
     'btn-avance-produccion':'clock','btn-almacen':'box',
     'btn-mantenimiento':'wrench','btn-tareo-maquinistas':'wrench','btn-rrhh':'users','btn-tareo':'clipboard',
     'btn-rotacion-supervisores':'users','btn-resumen':'report',
-    'btn-perdidas':'chart','btn-usuarios':'settings','btn-trabajadores':'users','btn-planificacion':'clipboard'
+    'btn-perdidas':'chart','btn-reporte-semanal':'report','btn-usuarios':'settings','btn-trabajadores':'users','btn-planificacion':'clipboard'
   };
   Object.entries(iconos).forEach(([id,nombre])=>{
     const b=document.getElementById(id); if(!b)return;
@@ -282,7 +282,7 @@ function grupoSidebarActivo(){
   if(state.currentTab==='admin-panel')return 'configuracion';       // Panel de Administración (solo Administrador)
   if(state.currentTab==='calidad')return 'calidad';
   if(state.currentTab==='rrhh')return 'rrhh';
-  if(['resumen','perdidas'].includes(state.currentTab))return 'reportes';
+  if(['resumen','perdidas','reporte-semanal'].includes(state.currentTab))return 'reportes';
   return '';
 }
 

@@ -128,6 +128,7 @@ _archivo/firebase/  Firebase cerrado: reglas, función de ejemplo y CORS (con LE
 | 61-reporte-linea.js | Reporte de producción por línea (PNG con plantilla aprobada) (`docs/produccion/reporte-linea.md`) |
 | 62-reporte-registro.js | Reporte diario de una línea: botón «Exportar PNG» de la pestaña Gráficos |
 | 62d-reporte-semanal.js | Reporte semanal de líneas (domingo a sábado): imagen para WhatsApp (`docs/produccion/reporte-semanal.md`) |
+| 62e-reporte-semanal-pantalla.js | Menú › Reportes › «Reporte semanal»: pantalla con semana anterior/siguiente, imagen WhatsApp y descarga (permiso `resumen`) |
 | 63-incidencias-no-produccion.js | Motivos de no producción (incidencias informativas por línea) |
 | 64-planificacion-avance.js | Planificación · avance del plan, compromiso original y exportación |
 | 65-planificacion-capacidad.js | Planificación · capacidad, secuencia y traslado de saldo |
@@ -215,7 +216,6 @@ Diagnóstico, modelo de datos y permisos: `docs/asistente/asistente-produccion.m
 | 84-evidencias-insumos-nucleo.js · 85-evidencias-insumos-datos.js · 86-evidencias-insumos-pantalla.js | EVIDENCIAS DE INSUMOS (pestaña «Evidencias» del Asistente de Producción, montada por 72-asistente-pantalla.js): bandeja de validación de las fotos de etiquetas leídas por la IA (proyecto glacial-whatsapp), con la foto al lado de los datos, edición con auditoría y estados (pendiente → datos aprobados / requiere corrección / rechazado). No toca stock (`docs/asistente/evidencias-insumos.md`) |
 | 82-asistente-prevision-nucleo.js | Previsión de insumos a varios días, desviación de consumo real vs teórico y alertas del Asistente (cálculo puro) |
 | 83-asistente-reportes-pantalla.js | Historial › Reportes en Excel: Resumen general / por línea con previsualización y corrección de saldos y mermas en el dato original |
-| 83c-reporte-semanal-asistente.js | Historial › Reportes del día › «Reporte semanal de líneas»: ver, semana anterior/siguiente, imagen WhatsApp y descarga |
 
 ### js/admin/
 

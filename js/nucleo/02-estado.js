@@ -1382,7 +1382,8 @@ function onRecordsUpdated(){
     state.currentTab === 'resumen' ||
     state.currentTab === 'historial' ||
     state.currentTab === 'graficos' ||
-    state.currentTab === 'perdidas'
+    state.currentTab === 'perdidas' ||
+    state.currentTab === 'reporte-semanal'
   ){
 
     renderMain();
