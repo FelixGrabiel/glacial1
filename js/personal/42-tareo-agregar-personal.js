@@ -28,7 +28,8 @@
 
   const CARGOS_NUEVOS={
     'Producción':['Operario de Producción','Líder de Producción'],
-    'Mantenimiento':['Técnico de Mantenimiento']
+    'Mantenimiento':['Técnico de Mantenimiento'],
+    'Maquinistas':['Maquinista de Producción']      // 06/12/2026: Tareo de Maquinistas (Mantenimiento)
   };
   const esc=t=>typeof escaparHTML==='function'
     ? escaparHTML(t)
@@ -71,7 +72,13 @@
     const yaEstan=new Set((tareo.personal||[]).flatMap(tareoIdentidades));
     return tareoDeduplicarPersonas(trabajadores().filter(w=>
       w&&norm(w.estado)==='activo'&&!tareoIdentidades(w).some(c=>yaEstan.has(c))
-    )).sort((a,b)=>String(a.nombre||'').localeCompare(String(b.nombre||''),'es',{sensitivity:'base'}));
+    )).sort((a,b)=>{
+      // Tareo de Maquinistas: primero los que tienen cargo de maquinista; luego el resto (por si apoya alguien de otra área).
+      if(tareoAreaDe(tareo)==='Maquinistas'&&typeof tareoEsMaquinistaEquipo==='function'){
+        const d=(tareoEsMaquinistaEquipo(b.cargo||'')?1:0)-(tareoEsMaquinistaEquipo(a.cargo||'')?1:0);if(d)return d;
+      }
+      return String(a.nombre||'').localeCompare(String(b.nombre||''),'es',{sensitivity:'base'});
+    });
   }
 
   function dibujar(tareo){
@@ -98,7 +105,7 @@
         '<div class="field-sm"><label>DNI</label><input type="text" id="tan-dni" inputmode="numeric" maxlength="12" autocomplete="off" placeholder="8 dígitos"></div>'+
         '<div class="field-sm"><label>Cargo</label><select id="tan-cargo">'+cargos.map(c=>'<option>'+esc(c)+'</option>').join('')+'</select></div>'+
       '</div>'+
-      (area==='Producción'
+      (area==='Producción'||area==='Maquinistas'
         ? '<div class="field-sm"><label>Línea (opcional)</label><select id="tan-linea"><option value="">Sin línea</option>'+
             lineas.map(l=>'<option value="'+esc(l.name||l.key)+'">'+esc(l.name||l.key)+'</option>').join('')+'</select></div>'
         : '')+
@@ -191,7 +198,8 @@
       nuevoIngreso=true;
       // «Registrar también en Trabajadores»: se crea el trabajador (activo, del área) y la persona del tareo queda enlazada a él.
       if(document.getElementById('tan-registrar')?.checked&&window.TareoArea&&typeof window.TareoArea.crearTrabajador==='function'){
-        const r=window.TareoArea.crearTrabajador(base,area);
+        // El maquinista se registra en Trabajadores como de Producción (su cargo lo lleva al Tareo de Maquinistas y a la Rotación maquinista).
+        const r=window.TareoArea.crearTrabajador(base,area==='Maquinistas'?'Producción':area);
         if(r.ok&&r.worker){base.trabajadorId=r.worker.id;registradoEnTrabajadores=true;}
         else if(!r.ok&&!confirm((r.motivo||'No se pudo registrar en Trabajadores.')+'\n\n¿Agregarlo solo a los tareos de todas formas?'))return;
       }

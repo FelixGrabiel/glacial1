@@ -206,6 +206,11 @@ function tareoTrabajadorActivo(trabajador) {
 
 function tareoEsDeArea(trabajador, area) {
     if (!trabajador) return false;
+    if (area === 'Maquinistas') {
+        return typeof tareoEsMaquinistaEquipo === 'function'
+            ? tareoEsMaquinistaEquipo(trabajador.cargo || '')
+            : /\bmaquinista/.test(tareoNormalizarTexto(trabajador.cargo));
+    }
     if (area === 'Mantenimiento') {
         return tareoNormalizarTexto(trabajador.area) === 'mantenimiento' ||
             tareoCargoPermitido(trabajador.cargo, 'Mantenimiento');
@@ -320,10 +325,21 @@ function formatearFecha(fecha) {
    RRHH depende siempre del permiso moduloRRHH.
    ========================================================= */
 
-const TAREO_AREAS = ['Producción', 'Mantenimiento'];
+/* 06/12/2026: los MAQUINISTAS tienen su propio tareo (área «Maquinistas»), en el módulo de Mantenimiento. Desde TAREO_MAQ_DESDE
+   el Tareo de Producción ya no los lleva (Mantenimiento › Tareo de maquinistas). Los tareos anteriores quedan como estaban. */
+const TAREO_AREAS = ['Producción', 'Mantenimiento', 'Maquinistas'];
+const TAREO_MAQ_DESDE = '2026-12-07';
+window.TAREO_MAQ_DESDE = TAREO_MAQ_DESDE;
+/* ¿Desde esta fecha los maquinistas van en su propio tareo? (window.TAREO_MAQ_DESDE permite mover la fecha en las pruebas) */
+function tareoMaquinistasAparte(fecha) {
+    const desde = (typeof window !== 'undefined' && window.TAREO_MAQ_DESDE) || TAREO_MAQ_DESDE;
+    return String(fecha || '') >= desde;
+}
 
 function tareoAreaDe(tareo) {
     const area = tareoNormalizarTexto(tareo && tareo.area);
+
+    if (area === 'maquinistas') return 'Maquinistas';
 
     return area === 'mantenimiento'
         ? 'Mantenimiento'
@@ -365,6 +381,7 @@ function tareoAccesoUsuario() {
 
         if (tiene('ver_tareo_mantenimiento') || tiene('tareoGeneral')) {
             acceso.ver.push('Mantenimiento');
+            acceso.ver.push('Maquinistas');
         }
 
         acceso.general = acceso.ver.length > 0;
@@ -400,6 +417,8 @@ function tareoAccesoUsuario() {
         permisos.includes('gestionar_tareo_mantenimiento')
     ) {
         acceso.editar.push('Mantenimiento');
+        // 06/12/2026: el Tareo de Maquinistas lo registra Mantenimiento.
+        acceso.editar.push('Maquinistas');
     }
 
     /*
@@ -422,11 +441,15 @@ function tareoAccesoUsuario() {
             acceso.editar.push('Mantenimiento');
         }
 
+        if (!acceso.editar.includes('Maquinistas')) {
+            acceso.editar.push('Maquinistas');
+        }
+
     }
 
     // Consulta por permiso específico (independiente por área).
     if (permisos.includes('ver_tareo_produccion')) acceso.ver.push('Producción');
-    if (permisos.includes('ver_tareo_mantenimiento')) acceso.ver.push('Mantenimiento');
+    if (permisos.includes('ver_tareo_mantenimiento')) { acceso.ver.push('Mantenimiento'); acceso.ver.push('Maquinistas'); }
 
     // Tareo General (RRHH, solo lectura) y moduloRRHH ven ambas áreas.
     if (
@@ -1595,6 +1618,7 @@ function tareoInyectarEstilos() {
         .tareo-status.pendiente{background:#fff4d6;color:#8a6d1d;}
         .tar2-area-badge{display:inline-block;padding:2px 9px;border-radius:999px;font-size:11px;font-weight:700;background:#e6f0f7;color:#033350;}
         .tar2-area-badge.mant{background:#fdf0e1;color:#8a4b0f;}
+        .tar2-area-badge.maq{background:#e8f3ec;color:#1d5c37;}
         .tar2-toolbar{display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end;}
         .tar2-toolbar .field-sm{min-width:150px;}
         .tar2-ficha-head{margin-bottom:6px;}
@@ -1665,7 +1689,7 @@ function tareoBotonNombre(persona, tareoId) {
 function tareoInsigniaArea(area) {
 
     return `
-        <span class="tar2-area-badge ${area === 'Mantenimiento' ? 'mant' : ''}">
+        <span class="tar2-area-badge ${area === 'Mantenimiento' ? 'mant' : area === 'Maquinistas' ? 'maq' : ''}">
             ${escaparHTML(area)}
         </span>
     `;
@@ -2470,10 +2494,14 @@ function crearPersonalTareo(
     const baseBruta =
         areaTareo === 'Mantenimiento'
             ? tareoPersonalMantenimientoTurno(fecha, normalizarTurno(turno) || 'Día')
-            : obtenerPersonalPorRotacion(
-                fecha,
-                turno
-            ).personal;
+            : areaTareo === 'Maquinistas'
+                ? tareoPersonalMaquinistasTurno(fecha, normalizarTurno(turno) || 'Día')
+                : obtenerPersonalPorRotacion(
+                    fecha,
+                    turno
+                ).personal
+                    // Desde TAREO_MAQ_DESDE los maquinistas van en su propio tareo.
+                    .filter(p => !tareoMaquinistasAparte(fecha) || !tareoEsMaquinistaEnFecha(p, fecha));
 
     // Personas que ya no trabajan (exclusión permanente de un tareo anterior de esta área): no se vuelven a traer.
     const excluida = window.TareoEd
@@ -2814,7 +2842,33 @@ function tareoCambiarAreaVista(area) {
 
     tareoAreaVista = area;
 
+    // En el módulo de Mantenimiento la pestaña elegida se conserva al volver a pintar (y marca el menú lateral).
+    if (typeof state !== 'undefined' && state.currentTab === 'mantenimiento' && (area === 'Mantenimiento' || area === 'Maquinistas')) {
+        tareoMantAreaElegida = area;
+        if (typeof renderSidebar === 'function') renderSidebar();
+    }
+
     renderTareoPrincipal();
+}
+
+/* 06/12/2026 · Módulo de Mantenimiento: qué tareo abre (técnicos o maquinistas) y, opcional, en qué fecha. */
+let tareoMantAreaElegida = 'Mantenimiento';
+
+function tareoMantArea() {
+
+    return tareoMantAreaElegida === 'Maquinistas' ? 'Maquinistas' : 'Mantenimiento';
+}
+
+function tareoMantFijarArea(area, fecha) {
+
+    tareoMantAreaElegida = area === 'Maquinistas' ? 'Maquinistas' : 'Mantenimiento';
+
+    if (fecha && /^\d{4}-\d{2}-\d{2}$/.test(fecha)) {
+        tareoFechaVista = fecha;
+        if (!tareoAreasEditables().includes(tareoMantAreaElegida)) tareoGeneralFiltros.fecha = fecha;
+    }
+
+    if (!tareoAreasEditables().includes(tareoMantAreaElegida)) tareoGeneralFiltros.area = tareoMantAreaElegida;
 }
 
 function tareoCambiarFechaVista(fecha) {
@@ -2851,6 +2905,21 @@ function tareoRotacionMttoSemana(fecha) {
 function tareoProgramadosPorTurno(area, fecha) {
 
     const res = { tieneRotacion: false, turnos: { 'Día': [], 'Noche': [] } };
+
+    if (area === 'Maquinistas') {
+
+        ['Día', 'Noche'].forEach(t => {
+            const m = typeof rotacionMaquinistasDia === 'function'
+                ? rotacionMaquinistasDia(fecha, t)
+                : null;
+            if (m && m.tieneRotacion) {
+                res.tieneRotacion = true;
+                res.turnos[t] = tareoMaquinistasDeRotacion(m.trabajan);
+            }
+        });
+
+        return res;
+    }
 
     if (area === 'Mantenimiento') {
 
@@ -2901,6 +2970,41 @@ function tareoProgramadosPorTurno(area, fecha) {
     });
 
     return res;
+}
+
+/* Maquinistas de la rotación con su ficha de Trabajadores (cargo real; si no hay ficha, «Maquinista de Producción»). */
+function tareoMaquinistasDeRotacion(lista) {
+
+    const ws = typeof loadWorkers === 'function' ? (loadWorkers() || []) : [];
+
+    return (lista || []).map(m => {
+        const claves = tareoIdentidades(m);
+        const w = ws.find(x => x && tareoIdentidades(x).some(k => claves.includes(k)));
+        return {
+            trabajadorId: m.trabajadorId || (w && w.id) || '',
+            id: m.trabajadorId || (w && w.id) || '',
+            nombre: m.nombre || (w && w.nombre) || '',
+            dni: m.dni || (w && w.dni) || '',
+            tipoDocumento: (w && w.tipoDocumento) || 'DNI',
+            cargo: (w && w.cargo) || 'Maquinista de Producción',
+            linea: m.linea || (w && w.linea) || ''
+        };
+    });
+}
+
+/*
+   Maquinistas que le tocan a un turno (Tareo de Maquinistas): los que TRABAJAN según la Rotación maquinista de la semana
+   (Intermedio cuenta con Día). Sin rotación guardada: todos los maquinistas activos (se marca a mano quién vino).
+*/
+function tareoPersonalMaquinistasTurno(fecha, turno) {
+
+    const r = typeof rotacionMaquinistasDia === 'function'
+        ? rotacionMaquinistasDia(fecha, turno)
+        : null;
+
+    if (r && r.tieneRotacion) return tareoMaquinistasDeRotacion(r.trabajan);
+
+    return obtenerPersonalTareo('Maquinistas');
 }
 
 /*
@@ -2999,7 +3103,7 @@ function tareoTarjetaTurnoHTML(area, fecha, turno) {
         return `<span class="tareo-status ${tareoClaseEstado(fila.asistencia)}">${escaparHTML(tareoEtiquetaEstado(fila.asistencia))}</span>`;
     };
 
-    const tecnicos = area === 'Mantenimiento' && programados.length
+    const tecnicos = area !== 'Producción' && programados.length
         ? `<ul class="tar2-tecnicos">${programados.map(p => `
               <li><span>${escaparHTML(p.nombre || '')}</span>${estadoDe(p)}</li>`).join('')}</ul>`
         : '';
@@ -3010,7 +3114,7 @@ function tareoTarjetaTurnoHTML(area, fecha, turno) {
         <div class="tar2-card-meta">
             ${
                 prog.tieneRotacion
-                    ? `<strong>${programados.length}</strong> ${area === 'Mantenimiento' ? (programados.length === 1 ? 'técnico' : 'técnicos') : 'programados'}`
+                    ? `<strong>${programados.length}</strong> ${area === 'Mantenimiento' ? (programados.length === 1 ? 'técnico' : 'técnicos') : area === 'Maquinistas' ? (programados.length === 1 ? 'maquinista' : 'maquinistas') : 'programados'}`
                     : '<span class="tareo-warn">Sin rotación</span>'
             }
             ${nMaq !== null && nMaq !== undefined ? ` · Maquinistas: <strong>${nMaq}</strong>` : ''}
@@ -3093,7 +3197,7 @@ function renderTareoPrincipal() {
 
     const hoy = obtenerFechaHoy();
     const fechaVista =
-        area === 'Mantenimiento'
+        area !== 'Producción'
             ? (tareoFechaVista || hoy)
             : hoy;
 
@@ -3115,7 +3219,7 @@ function renderTareoPrincipal() {
                     return true;
                 });
             })()
-            : obtenerPersonalTareo('Mantenimiento');
+            : obtenerPersonalTareo(area);
 
     // Mantenimiento: no se listan los quitados desde el Inicio («ya no trabaja aquí»; 48-tareo-personal-area.js).
     const personal = window.TareoArea ? window.TareoArea.visibles(area, personalBase) : personalBase;
@@ -3193,7 +3297,7 @@ function renderTareoPrincipal() {
                 <h3>Turnos del día · ${formatearFecha(fechaVista)}</h3>
 
                 ${
-                    area === 'Mantenimiento'
+                    area !== 'Producción'
                         ? `
                         <div class="field-sm">
                             <label for="tareo-fecha-vista">Fecha del tareo</label>
@@ -3236,7 +3340,9 @@ function renderTareoPrincipal() {
                         ${
                             !p.tieneRotacion && area === 'Mantenimiento'
                                 ? '<div class="small-muted" style="margin:-4px 0 10px;">Asigna el turno de cada técnico en la pestaña "Rotación semanal MTTO".</div>'
-                                : ''
+                                : !p.tieneRotacion && area === 'Maquinistas'
+                                    ? '<div class="small-muted" style="margin:-4px 0 10px;">Sin «Rotación maquinista» para esta semana: el tareo se arma con todos los maquinistas activos.</div>'
+                                    : ''
                         }
                     `;
                 })()}
@@ -3360,7 +3466,9 @@ function renderTareoPrincipal() {
                                 ${
                                     area === 'Mantenimiento'
                                         ? 'Registra trabajadores activos con un cargo de mantenimiento (por ejemplo "Técnico de Mantenimiento") en Gestionar trabajadores.'
-                                        : 'Verifica los trabajadores activos registrados.'
+                                        : area === 'Maquinistas'
+                                            ? 'Registra trabajadores activos con cargo de maquinista (por ejemplo "Maquinista de Producción") en Gestionar trabajadores, o agrégalos dentro del tareo con «+ Agregar personal».'
+                                            : 'Verifica los trabajadores activos registrados.'
                                 }
                             </p>
 
@@ -3489,7 +3597,7 @@ function tareoGenerarIdDeterministico(area, fecha, turno) {
 
     return (
         'TAR-' +
-        (area === 'Mantenimiento' ? 'MAN' : 'PRO') +
+        (area === 'Mantenimiento' ? 'MAN' : area === 'Maquinistas' ? 'MAQ' : 'PRO') +
         '-' + fecha +
         '-' + (normalizarTurno(turno) === 'Noche' ? 'N' : 'D')
     );
@@ -3634,6 +3742,13 @@ function tareoSincronizarConRotacion(tareo) {
         .filter(trabajador => {
 
             if (excluidaRot(trabajador)) return false;
+
+            // Desde TAREO_MAQ_DESDE el maquinista va en su propio tareo (se conserva solo si aquí ya tenía asistencia).
+            if (
+                tareoMaquinistasAparte(tareo.fecha) &&
+                tareoEsMaquinistaEnFecha(trabajador, tareo.fecha) &&
+                !(tareo.personal || []).some(p => tareoMismaPersonaFlexible(p, trabajador) && String(p.asistencia || '').trim())
+            ) return false;
 
             const clave =
                 String(trabajador.trabajadorId || '').trim() ||
@@ -3797,6 +3912,40 @@ function tareoSincronizarPersonalMantenimiento(tareo) {
 
 
 /*
+   Tareo de Maquinistas ya creado: agrega a los maquinistas que la rotación pone en el turno y todavía no figuran (sin tocar la
+   asistencia ya registrada, sin repetir y sin traer a los quitados como «ya no trabaja»). Nunca quita a nadie.
+*/
+function tareoSincronizarPersonalMaquinistas(tareo) {
+
+    if (!tareo || tareoAreaDe(tareo) !== 'Maquinistas') return tareo;
+
+    if (!tareoAutorizadoEscribir('Maquinistas')) return tareo;
+
+    const actuales = tareo.personal || [];
+
+    const identidades = new Set(actuales.flatMap(tareoIdentidades));
+
+    const excluida = window.TareoEd ? window.TareoEd.filtroExclusion(tareo) : () => false;
+
+    const nuevos = tareoPersonalMaquinistasTurno(tareo.fecha, normalizarTurno(tareo.turno) || 'Día')
+        .filter(
+            trabajador =>
+                !excluida(trabajador) &&
+                !tareoIdentidades(trabajador).some(clave => identidades.has(clave))
+        )
+        .map(trabajador => tareoNuevaPersona(trabajador, 'Maquinistas'));
+
+    if (!nuevos.length) return tareo;
+
+    tareo.personal = ordenarPersonalTareo([...actuales, ...nuevos]);
+
+    guardarTareoEnMemoria(tareo);
+
+    return tareo;
+}
+
+
+/*
    Por qué un tareo NUEVO de Mantenimiento quedaría sin personal. El personal sale de tres pasos: (1) trabajadores activos de
    Mantenimiento; (2) los que la Rotación semanal MTTO no programa en el OTRO turno; (3) sin los quitados como «ya no trabaja».
    Antes siempre se decía «No hay personal activo» aunque hubiera técnicos activos y el vacío viniera del paso 2 o 3.
@@ -3854,7 +4003,9 @@ function tareoAbrir(area, fecha, turno) {
         const tareoActualizado =
             area === 'Producción'
                 ? tareoSincronizarConRotacion(existente)
-                : tareoSincronizarPersonalMantenimiento(existente);
+                : area === 'Maquinistas'
+                    ? tareoSincronizarPersonalMaquinistas(existente)
+                    : tareoSincronizarPersonalMantenimiento(existente);
 
         tareoActualId = tareoActualizado.id;
 
@@ -3909,7 +4060,9 @@ function tareoAbrir(area, fecha, turno) {
         alert(
             area === 'Mantenimiento'
                 ? tareoMotivoSinPersonalMantenimiento(fecha, turnoTareo)
-                : 'No hay personal asignado en la rotación vigente para este turno.'
+                : area === 'Maquinistas'
+                    ? 'No hay maquinistas para el turno ' + turnoTareo + ': revisa la «Rotación maquinista» de esta semana o registra maquinistas activos en Gestionar trabajadores.'
+                    : 'No hay personal asignado en la rotación vigente para este turno.'
         );
 
         return;
@@ -3948,7 +4101,9 @@ function tareoAbrir(area, fecha, turno) {
         fuentePersonal:
             area === 'Producción'
                 ? 'ROTACION_EXCEL'
-                : 'TRABAJADORES_MANTENIMIENTO',
+                : area === 'Maquinistas'
+                    ? 'ROTACION_MAQUINISTAS'
+                    : 'TRABAJADORES_MANTENIMIENTO',
 
         creadoPor:
             (state.user && state.user.username) || '',
@@ -4197,7 +4352,9 @@ function renderTareoFormulario(tareo) {
                                 ${
                                     area === 'Producción'
                                         ? `✓ Rotación: <strong>${formatearFecha(rotacion.fechaInicio)} — ${formatearFecha(rotacion.fechaFin)}</strong>`
-                                        : 'Personal: técnicos activos de mantenimiento'
+                                        : area === 'Maquinistas'
+                                            ? 'Personal: maquinistas según la Rotación maquinista (Mantenimiento)'
+                                            : 'Personal: técnicos activos de mantenimiento'
                                 }
                             </span>
 
@@ -4316,7 +4473,7 @@ function renderTareoFormulario(tareo) {
 
         ${window.TareoEd ? window.TareoEd.htmlQuitados(completo) : ''}
 
-        ${maqCtx.tiene ? tareoBloqueMaquinistasHTML(tareo, maqCtx) : ''}
+        ${maqCtx.tiene ? tareoBloqueMaquinistasHTML(tareo, maqCtx) : (area === 'Producción' && tareoMaquinistasAparte(tareo.fecha) ? tareoAvisoMaquinistasAparteHTML(tareo) : '')}
 
         ${tareoSeccionPorDiaHTML(tareo, true)}
 
@@ -4543,6 +4700,43 @@ function tareoEsMaquinista(persona) {
     return /\bmaquinista/.test(tareoNormalizarTexto(persona.cargo));
 }
 
+/* 06/12/2026: maquinista para separar del Tareo de Producción: por cargo o porque figura en la Rotación maquinista de esa fecha. */
+function tareoEsMaquinistaEnFecha(persona, fecha) {
+
+    if (tareoEsMaquinista(persona)) return true;
+
+    if (typeof rotacionMaquinistasDia !== 'function' || !persona) return false;
+
+    return ['Día', 'Noche'].some(t => {
+        const r = rotacionMaquinistasDia(fecha, t);
+        return r && r.tieneRotacion && [...(r.trabajan || []), ...(r.descansan || [])].some(m => tareoMismaPersonaFlexible(m, persona));
+    });
+}
+
+/* Producción desde TAREO_MAQ_DESDE: aviso en lugar del bloque de maquinistas. */
+function tareoAvisoMaquinistasAparteHTML(tareo) {
+
+    const maq = tareoBuscar('Maquinistas', tareo.fecha, tareo.turno);
+
+    const c = maq ? tareoContadores(maq.personal || []) : null;
+
+    return `
+        <div class="panel" id="tareo-maquinistas-aparte">
+            <div class="panel-body" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;">
+                <span style="flex:1;min-width:240px;">
+                    🔧 <strong>Los maquinistas tienen su propio tareo</strong> en Mantenimiento › Tareo de maquinistas.
+                    ${maq
+                        ? `${escaparHTML(tareo.turno)}: <strong>${c.total}</strong> maquinistas · ${tareoTextoPresentes(c)}.`
+                        : 'Mantenimiento todavía no inició el de este turno.'}
+                </span>
+                ${typeof puedeVerTareoMaquinistas === 'function' && puedeVerTareoMaquinistas()
+                    ? `<button type="button" class="btn btn-secondary" onclick="goTareoMaquinistas('${escaparHTML(tareo.fecha)}')">Abrir Tareo de maquinistas</button>`
+                    : ''}
+            </div>
+        </div>
+    `;
+}
+
 /* Misma persona por DNI/ID o, si faltan, por nombre. */
 function tareoMismaPersonaFlexible(a, b) {
 
@@ -4564,6 +4758,7 @@ function tareoMaquinistasContexto(tareo) {
     if (
         !tareo ||
         tareoAreaDe(tareo) !== 'Producción' ||
+        tareoMaquinistasAparte(tareo.fecha) ||
         typeof rotacionMaquinistasDia !== 'function'
     ) {
         return vacio;
@@ -4611,6 +4806,11 @@ function tareoMaquinistasContexto(tareo) {
 /* Personal de planilla sin los maquinistas que maneja el bloque aparte. */
 function tareoPersonalSinMaquinistas(tareo, ctx) {
 
+    // Desde TAREO_MAQ_DESDE los maquinistas están en su propio tareo: Producción no los muestra ni los cuenta.
+    if (tareo && tareoAreaDe(tareo) === 'Producción' && tareoMaquinistasAparte(tareo.fecha)) {
+        return (tareo.personal || []).filter(p => !tareoEsMaquinistaEnFecha(p, tareo.fecha));
+    }
+
     if (!ctx || !ctx.tiene) return tareo.personal || [];
 
     return (tareo.personal || []).filter(
@@ -4624,6 +4824,7 @@ function tareoSincronizarMaquinistas(tareo) {
     if (
         !tareo ||
         tareoAreaDe(tareo) !== 'Producción' ||
+        tareoMaquinistasAparte(tareo.fecha) ||
         typeof rotacionMaquinistasDia !== 'function' ||
         !tareoAutorizadoEscribir('Producción')
     ) {
@@ -10145,7 +10346,7 @@ function obtenerResumenMensualTareo(
             return;
         }
 
-        obtenerPersonalTareo('Mantenimiento').forEach(trabajador => {
+        obtenerPersonalTareo(areaFila).forEach(trabajador => {
 
             mapa.set(
                 areaFila + '|' + String(trabajador.id),
@@ -11908,6 +12109,10 @@ window.tareoConfirmarNuevo =
     tareoConfirmarNuevo;
 window.tareoCambiarAreaVista =
     tareoCambiarAreaVista;
+
+window.tareoMantArea = tareoMantArea;
+
+window.tareoMantFijarArea = tareoMantFijarArea;
 window.tareoMarcarAsistio =
     tareoMarcarAsistio;
 window.tareoSalidaAhora =

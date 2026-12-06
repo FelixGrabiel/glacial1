@@ -1,0 +1,107 @@
+/* Tareo de Maquinistas (06/12/2026) en el navegador real: entrada en Mantenimiento, lista de la Rotación maquinista,
+   iniciar el tareo, «Agregar personal» (ya registrado y personal nuevo) y el aviso en el Tareo de Producción, que ya no lleva maquinistas.
+   Uso: GLX_LIBS=/ruta node tests/tareo-maquinistas.e2e.js */
+'use strict';
+const { iniciar, LIBS } = require('./ayuda/graficos-e2e.js');
+if (!LIBS) { console.log('Falta GLX_LIBS. Prueba omitida.'); process.exit(0); }
+let fallas = 0;
+const ok = (c, t) => { console.log((c ? '✔ ' : '✘ FALLA ') + t); if (!c) fallas++; };
+(async () => {
+  const H = await iniciar(); const D = await H.abrir(1366, 1000); const P = D.page;
+  await P.evaluate(() => {
+    document.getElementById('login-screen').style.display = 'none'; document.getElementById('app-screen').style.display = 'block';
+    state.user = { rol: 'Mantenimiento', puesto: 'Supervisor De Mantenimiento', nombre: 'Carla Ríos', username: 'carlarios', permisos: ['moduloMantenimiento', 'gestionar_tareo_mantenimiento', 'ver_tareo_mantenimiento', 'gestionar_rotacion_mantenimiento', 'gestionarPersonal'] };
+    state.showWelcome = false; window._recordsReady = true; window.alert = m => { (window.__al = window.__al || []).push(String(m)); }; window.confirm = () => true;
+    // La fecha de corte se fija en el pasado para probar con «hoy» (en producción: 07/12/2026).
+    window.TAREO_MAQ_DESDE = '2000-01-01';
+    const hoy = obtenerFechaHoy(); window.__hoy = hoy;
+    window.rotacionMaquinistasDia = (f, t) => t === 'Día'
+      ? { tieneRotacion: true, trabajan: [{ trabajadorId: 'w1', nombre: 'Ana Soplado', dni: '40000001', linea: 'PET1' }, { trabajadorId: 'w2', nombre: 'Beto Envase', dni: '40000002', linea: 'B7L' }], descansan: [{ trabajadorId: 'w3', nombre: 'Caro Paz', dni: '40000003', linea: 'PET2' }], intermedio: [] }
+      : { tieneRotacion: true, trabajan: [], descansan: [], intermedio: [] };
+    _workersCache = [{ id: 'w1', nombre: 'Ana Soplado', dni: '40000001', cargo: 'Maquinista', estado: 'Activo' }, { id: 'w2', nombre: 'Beto Envase', dni: '40000002', cargo: 'Maquinista', estado: 'Activo' },
+      { id: 'w3', nombre: 'Caro Paz', dni: '40000003', cargo: 'Maquinista', estado: 'Activo' }, { id: 'w9', nombre: 'Eva Extra', dni: '40000009', cargo: 'Maquinista', estado: 'Activo' },
+      { id: 'o1', nombre: 'Omar Operario', dni: '40000021', cargo: 'Operario de Producción', estado: 'Activo' },
+      { id: 't1', nombre: 'Juan Torres', dni: '40000011', cargo: 'Técnico de Mantenimiento', estado: 'Activo', area: 'Mantenimiento' }];
+    _tareosCache = [];
+    // Sin servidor en la prueba: la «nube» del tareo trabaja sobre los tareos de la memoria (misma interfaz que TareoNube.modificar).
+    TareoNube.modificar = async (ids, fn) => { const copia = x => JSON.parse(JSON.stringify(x)); const ctx = { obtener: id => { const t = _tareosCache.find(x => x.id === id); return t ? copia(t) : null; },
+      guardar: t => { const i = _tareosCache.findIndex(x => x.id === t.id); if (i >= 0) _tareosCache[i] = t; else _tareosCache.push(t); } }; return fn(ctx); };
+    renderSidebar();
+  });
+  // 1. Menú lateral
+  const menu = await P.evaluate(() => { const b = document.getElementById('btn-tareo-maquinistas'); return b ? { visible: !b.hidden && getComputedStyle(b).display !== 'none', texto: b.textContent.trim() } : null; });
+  ok(menu && menu.visible && /Tareo de maquinistas/.test(menu.texto), 'Mantenimiento › «Tareo de maquinistas» visible en el menú');
+  await P.evaluate(() => goTareoMaquinistas());
+  await P.waitForTimeout(300);
+  const pantalla = await P.evaluate(() => ({ area: tareoAreaVista, texto: document.getElementById('main').innerText, activo: document.getElementById('btn-tareo-maquinistas').classList.contains('active'), mant: document.getElementById('btn-mantenimiento').classList.contains('active') }));
+  ok(pantalla.area === 'Maquinistas' && pantalla.activo && !pantalla.mant, 'abre el tareo del área Maquinistas y marca su entrada del menú');
+  ok(/Ana Soplado/.test(pantalla.texto) && /Beto Envase/.test(pantalla.texto), 'la tarjeta del turno Día lista a los maquinistas de la Rotación maquinista');
+  if (process.env.GLX_CAPTURAS) await P.screenshot({ path: process.env.GLX_CAPTURAS + '/tmaq-1.png' });
+  // 2. Iniciar el tareo
+  await P.evaluate(() => tareoAbrir('Maquinistas', window.__hoy, 'Día'));
+  await P.waitForTimeout(300);
+  let t = await P.evaluate(() => obtenerTareos().find(x => x.area === 'Maquinistas'));
+  ok(t && t.id === 'TAR-MAQ-' + (await P.evaluate(() => window.__hoy)) + '-D' && t.fuentePersonal === 'ROTACION_MAQUINISTAS', 'se crea TAR-MAQ-fecha-D con fuente Rotación maquinista');
+  ok(t && t.personal.length === 2 && t.personal.every(p => /Maquinista/.test(p.cargo)) && t.personal.some(p => p.nombre === 'Ana Soplado'), 'personal: los 2 que trabajan según la rotación (no los que descansan) ' + JSON.stringify(t && t.personal.map(p => [p.nombre, p.cargo])));
+  // 3. Agregar personal ya registrado (fuera de rotación)
+  await P.evaluate(() => tareoAbrirAgregarPersonal());
+  const opciones = await P.evaluate(() => [...document.querySelectorAll('#tareo-agregar-select option')].map(o => o.textContent));
+  ok(opciones.length >= 2 && /Caro Paz|Eva Extra/.test(opciones[0]) && !opciones.some(o => /Ana Soplado|Beto Envase/.test(o)), '«Ya registrado» ofrece primero a los maquinistas que faltan: ' + opciones.slice(0, 3).join(' | '));
+  await P.evaluate(() => { const s = document.getElementById('tareo-agregar-select'); s.value = 'w9'; tareoAgregarPersonal(); });
+  await P.waitForTimeout(200);
+  t = await P.evaluate(() => obtenerTareos().find(x => x.area === 'Maquinistas'));
+  ok(t.personal.some(p => p.nombre === 'Eva Extra' && p.agregadoManual), 'se agrega a Eva Extra (registrada, fuera de rotación)');
+  // 4. Personal nuevo (no registrado)
+  await P.evaluate(() => { tareoAbrirAgregarPersonal(); tareoAgregarPersonalModo('nuevo'); });
+  const formNuevo = await P.evaluate(() => ({ cargos: [...document.querySelectorAll('#tan-cargo option')].map(o => o.textContent), linea: !!document.getElementById('tan-linea') }));
+  ok(formNuevo.cargos.includes('Maquinista de Producción') && formNuevo.linea, '«Personal nuevo»: cargo Maquinista de Producción y línea');
+  await P.evaluate(() => {
+    document.getElementById('tan-nombre').value = 'Nuevo Maquinista Prueba'; document.getElementById('tan-dni').value = '40000077';
+    const r = document.getElementById('tan-registrar'); if (r) r.checked = false;
+    tareoAgregarPersonal();
+  });
+  await P.waitForTimeout(200);
+  t = await P.evaluate(() => obtenerTareos().find(x => x.area === 'Maquinistas'));
+  const nuevo = t.personal.find(p => p.dni === '40000077');
+  ok(nuevo && nuevo.nuevoIngreso && /Maquinista/.test(nuevo.cargo), 'se agrega personal nuevo con DNI y cargo de maquinista');
+  // 5. Al volver a abrir, la sincronización con la rotación no quita a los agregados
+  await P.evaluate(() => tareoAbrir('Maquinistas', window.__hoy, 'Día'));
+  t = await P.evaluate(() => obtenerTareos().find(x => x.area === 'Maquinistas'));
+  ok(t.personal.length === 4 && t.personal.some(p => p.nombre === 'Eva Extra'), 'al reabrir se conservan los agregados (4 personas)');
+  if (process.env.GLX_CAPTURAS) await P.screenshot({ path: process.env.GLX_CAPTURAS + '/tmaq-2.png', fullPage: false });
+  // 6. Tareo de Producción del mismo día: sin maquinistas, con aviso
+  await P.evaluate(() => {
+    const hoy = window.__hoy;
+    _tareosCache.push({ id: 'TAR-PRO-' + hoy + '-D', fecha: hoy, turno: 'Día', area: 'Producción', estado: 'Abierto', jornadaNormal: 8, horaProgramadaIngreso: '07:00', creadoPor: 'sup',
+      personal: [{ trabajadorId: 'o1', nombre: 'Omar Operario', dni: '40000021', cargo: 'Operario de Producción', asistencia: '', horaIngreso: '', horaSalida: '' },
+        { trabajadorId: 'w1', nombre: 'Ana Soplado', dni: '40000001', cargo: 'Maquinista', asistencia: '', horaIngreso: '', horaSalida: '' }], personalPorDia: [], personalExcluido: [] });
+    window.__carla = state.user;
+    state.user = { rol: 'Supervisor', nombre: 'Félix Prueba', username: 'supprueba', permisos: 'todos' };
+    state.currentTab = 'tareo'; tareoActualId = 'TAR-PRO-' + hoy + '-D'; tareoAreaVista = 'Producción';
+    renderTareoFormulario(obtenerTareos().find(x => x.id === tareoActualId));
+  });
+  await P.waitForTimeout(300);
+  const prod = await P.evaluate(() => {
+    const av = document.getElementById('tareo-maquinistas-aparte');
+    const filas = [...document.querySelectorAll('#main tr')].map(r => r.innerText).join('\n');
+    return { aviso: av ? av.innerText : '', bloque: !!document.querySelector('.tareo-bloque-maquinistas'), omar: /Omar Operario/.test(filas), ana: /Ana Soplado/.test(filas) };
+  });
+  ok(/propio tareo/.test(prod.aviso) && /4/.test(prod.aviso), 'Producción muestra el aviso «Los maquinistas tienen su propio tareo» con el conteo: ' + prod.aviso.replace(/\s+/g, ' ').slice(0, 120));
+  ok(prod.omar && !prod.ana, 'Producción lista al operario y ya no al maquinista');
+  const ir = await P.evaluate(() => { const b = [...document.querySelectorAll('#tareo-maquinistas-aparte button')].find(x => /Abrir Tareo de maquinistas/.test(x.textContent)); if (!b) return null; b.click(); return { area: tareoAreaVista, tab: state.currentTab }; });
+  ok(ir && ir.area === 'Maquinistas' && ir.tab === 'mantenimiento', 'el botón del aviso abre el Tareo de maquinistas ' + JSON.stringify(ir));
+  if (process.env.GLX_CAPTURAS) { const e = await P.$('#tareo-maquinistas-aparte'); if (e) await e.screenshot({ path: process.env.GLX_CAPTURAS + '/tmaq-3.png' }); }
+  // 7. Fecha anterior al corte: Producción como antes
+  const antes = await P.evaluate(() => { window.TAREO_MAQ_DESDE = '9999-12-31'; return tareoMaquinistasAparte(window.__hoy); });
+  ok(antes === false, 'antes de la fecha de corte todo sigue como antes (maquinistas en Producción)');
+  // 8. RRHH: la lista única toma al maquinista de su propio tareo
+  const rr = await P.evaluate(() => {
+    window.TAREO_MAQ_DESDE = '2000-01-01';
+    return typeof tareoListaUnica === 'function' ? tareoListaUnica({ fechas: [window.__hoy], turnos: ['Día'], grupos: null }).filas.filter(f => /Ana Soplado/.test(f.nombre || '')).map(f => f.area) : null;
+  }).catch(e => 'error: ' + e.message);
+  ok(rr === null || (Array.isArray(rr) && rr.length === 1 && rr[0] === 'Maquinistas'), 'RRHH: Ana sale una sola vez y del Tareo de maquinistas ' + JSON.stringify(rr));
+  const errores = D.errores.filter(e => !/Guardado de|Error guardando/.test(e));
+  ok(errores.length === 0, 'sin errores en la página' + (errores.length ? ': ' + errores.slice(0, 3).join(' | ') : ''));
+  await H.cerrar();
+  console.log(fallas ? fallas + ' fallas' : 'todo correcto'); process.exit(fallas ? 1 : 0);
+})().catch(e => { console.error(e); process.exit(1); });

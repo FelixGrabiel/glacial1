@@ -250,6 +250,8 @@
   function despues(t){
     if(!t||typeof document==='undefined')return;
     const area=typeof tareoAreaDe==='function'?tareoAreaDe(t):t.area;
+    // 06/12/2026: desde TAREO_MAQ_DESDE los maquinistas tienen su propio tareo (28 deja solo el acceso); aquí no se registra ni se copia.
+    if(typeof tareoMaquinistasAparte==='function'&&tareoMaquinistasAparte(t.fecha))return;
     if(area==='Producción'){avisoProduccion(t);copiarSiHaceFalta(t);return;}
     if(area!=='Mantenimiento'||compartida())return;
     if(turnoBloque(t.turno)==='INTERMEDIO')return;

@@ -200,13 +200,15 @@
         const i=unicas.findIndex(u=>u.tipo!=='Por día'&&mismaPersona(u._persona,c._persona));
         if(i<0){unicas.push(c);return;}
         const u=unicas[i];
-        const mejor=(c.grupo==='MAQ'&&c.area==='Producción'&&u.area!=='Producción')||
+        // Maquinista: manda su propio tareo (área Maquinistas, desde el 07/12/2026), luego Producción y al final el espejo de Mantenimiento.
+        const rango=a=>a==='Maquinistas'?3:a==='Producción'?2:1;
+        const mejor=(c.grupo==='MAQ'&&rango(c.area)>rango(u.area)&&(c.estado||!u.estado))||
           (!u.estado&&c.estado);
         if(mejor)unicas[i]=c;
       });
       unicas.forEach(f=>{
         // Visibilidad: un maquinista registrado en Producción lo ve también Mantenimiento.
-        const ok=visibles.includes(f.area)||(f.grupo==='MAQ'&&visibles.includes('Mantenimiento'));
+        const ok=visibles.includes(f.area)||(f.grupo==='MAQ'&&(visibles.includes('Mantenimiento')||visibles.includes('Maquinistas')));
         if(ok)filas.push(f);
       });
       delTurno.forEach(t=>{if(visibles.includes(tareoAreaDe(t)))usados.push(t);});
@@ -593,13 +595,15 @@
   /* ---------------------------------------------------------
      5) IMAGEN PARA WHATSAPP
      --------------------------------------------------------- */
-  const GRUPOS_IMAGEN={'Producción':['SUP','MAQ','OPE','DIA'],'Mantenimiento':['SMT','TEC','DIA']};
+  const GRUPOS_IMAGEN={'Producción':['SUP','MAQ','OPE','DIA'],'Mantenimiento':['SMT','TEC','DIA'],'Maquinistas':['MAQ','OPE','SIN','DIA']};
   /* UNA IMAGEN (o varias páginas si pasan de 25 personas) POR CADA SECCIÓN, en vez de una sola imagen con todo el personal mezclado.
      Producción: Supervisores · Maquinistas · Operarios (el personal por día va con los operarios). Mantenimiento: supervisor y técnicos en una sola imagen. */
   const SECCIONES_IMAGEN={
     'Producción':[{clave:'supervisores',titulo:'Supervisores',grupos:['SUP']},{clave:'maquinistas',titulo:'Maquinistas',grupos:['MAQ']},{clave:'operarios',titulo:'Operarios',grupos:['OPE','DIA']}],
     // Mantenimiento: el supervisor y TODOS los técnicos (y el personal por día) en UNA sola imagen, cada grupo con su título; los maquinistas ya salen en la imagen de Producción; solo se parte en páginas si pasa de 60 personas.
-    'Mantenimiento':[{clave:'mantenimiento',titulo:'Mantenimiento',grupos:['SMT','TEC','DIA'],maxFilas:60}]
+    'Mantenimiento':[{clave:'mantenimiento',titulo:'Mantenimiento',grupos:['SMT','TEC','DIA'],maxFilas:60}],
+    // Tareo de Maquinistas (06/12/2026): todos en una imagen (también quien se agregó con otro cargo).
+    'Maquinistas':[{clave:'maquinistas',titulo:'Maquinistas',grupos:['MAQ','OPE','SIN','DIA'],maxFilas:60}]
   };
   const ESTADO_CORTO={
     'Falta por justificar':'FALTA','Falta justificada':'FALTA JUSTIF.','Descanso':'DESCANSO',
@@ -958,9 +962,10 @@
   window.__rrhhxImagen=()=>{
     const c=leerPanel();
     if(c.fechas.length!==1||c.turnos.length!==1)return;
-    const areaPorDefecto=c.grupoSel==='SMT'||c.grupoSel==='MAQ'||c.grupoSel==='TEC'?'Mantenimiento':'Producción';
+    const maqAparte=c.grupoSel==='MAQ'&&typeof tareoMaquinistasAparte==='function'&&tareoMaquinistasAparte(c.fechas[0]);
+    const areaPorDefecto=maqAparte?'Maquinistas':c.grupoSel==='SMT'||c.grupoSel==='MAQ'||c.grupoSel==='TEC'?'Mantenimiento':'Producción';
     mostrarImagenes({fecha:c.fechas[0],turno:c.turnos[0],area:areaPorDefecto,
-      titulo:areaPorDefecto==='Producción'?'Tareo de producción':'Tareo de mantenimiento'});
+      titulo:areaPorDefecto==='Producción'?'Tareo de producción':areaPorDefecto==='Maquinistas'?'Tareo de maquinistas':'Tareo de mantenimiento'});
   };
 
   function abrirExportacionRRHH(){
@@ -1027,7 +1032,7 @@
     if(!tareoPuedeExportar(tareo)){alert('No tienes permiso para exportar este tareo.');return;}
     const area=tareoAreaDe(tareo);
     mostrarImagenes({fecha:tareo.fecha,turno:normalizarTurno(tareo.turno),area,
-      titulo:area==='Producción'?'Tareo de producción':'Tareo de mantenimiento'});
+      titulo:area==='Producción'?'Tareo de producción':area==='Maquinistas'?'Tareo de maquinistas':'Tareo de mantenimiento'});
   }
   function exportarTareoGeneralUnico(){
     if(!tareoAccesoUsuario().general||!tareoPuedeExportar()){alert('No tienes permiso para exportar el Tareo General.');return;}
@@ -1069,6 +1074,7 @@
     // Filtro de área: Producción = supervisores/operarios; Mantenimiento = maquinistas/técnicos (regla de RRHH).
     if(f.area==='Producción')filas=filas.filter(x=>['SUP','OPE'].includes(x.grupo)||((x.grupo==='DIA'||x.grupo==='SIN')&&x.area==='Producción'));
     if(f.area==='Mantenimiento')filas=filas.filter(x=>['SMT','MAQ','TEC'].includes(x.grupo)||((x.grupo==='DIA'||x.grupo==='SIN')&&x.area==='Mantenimiento'));
+    if(f.area==='Maquinistas')filas=filas.filter(x=>x.grupo==='MAQ'||x.area==='Maquinistas');
     return filas;
   }
 

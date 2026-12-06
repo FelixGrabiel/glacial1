@@ -45,7 +45,7 @@
     // Se usa el generador directo, sin el aviso de permisos de la pantalla (el bot solo lee; un alert() congelaría su página).
     if(typeof tareoGenerarImagenesRRHH!=='function')throw new Error('El tareo no está cargado en la página.');
     const area=typeof tareoAreaDe==='function'?tareoAreaDe(t):'Producción';
-    const cfg={fecha:t.fecha,turno:typeof normalizarTurno==='function'?normalizarTurno(t.turno):t.turno,area,titulo:area==='Producción'?'Tareo de producción':'Tareo de mantenimiento'};
+    const cfg={fecha:t.fecha,turno:typeof normalizarTurno==='function'?normalizarTurno(t.turno):t.turno,area,titulo:area==='Producción'?'Tareo de producción':area==='Maquinistas'?'Tareo de maquinistas':'Tareo de mantenimiento'};
     const g=tareoGenerarImagenesRRHH(cfg);
     if(!g||!(g.items||[]).length)throw new Error('No hay personal para generar la imagen del tareo.');
     const base='Tareo_'+String(area).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9]/g,'_')+'_'+cfg.fecha+'_'+String(cfg.turno).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9]/g,'');

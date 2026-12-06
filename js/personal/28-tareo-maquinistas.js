@@ -90,6 +90,8 @@
   */
   const cargoAnterior = tareoCargoPermitido;
   tareoCargoPermitido = function(cargo, area){
+    if(area === 'Maquinistas') return tareoEsMaquinistaEquipo(cargo);   // 06/12/2026: su propio tareo
+
     if(area === 'Mantenimiento'){
       return tareoEsTecnicoMantenimiento(cargo) ||
         tareoEsSupervisorMantenimiento(cargo);
@@ -282,6 +284,24 @@
     `;
   }
 
+  /* 06/12/2026: desde TAREO_MAQ_DESDE los maquinistas tienen su propio tareo; en el de Mantenimiento solo queda el acceso. */
+  function htmlAvisoTareoPropio(tareo){
+    const maq = typeof tareoBuscar === 'function' ? tareoBuscar('Maquinistas', tareo.fecha, tareo.turno) : null;
+    const c = maq && typeof tareoContadores === 'function' ? tareoContadores(maq.personal || []) : null;
+    return `
+      <div class="panel tar-maq-espejo" id="tareo-maquinistas-espejo">
+        <div class="panel-body" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;">
+          <span style="flex:1;min-width:240px;">
+            🔧 <strong>Los maquinistas tienen su propio tareo.</strong>
+            ${maq && c ? escaparHTML(tareo.turno) + ': <strong>' + c.total + '</strong> maquinistas · ' + escaparHTML(tareoTextoPresentes(c)) + '.' : 'El de este turno todavía no se inició.'}
+          </span>
+          ${typeof window.goTareoMaquinistas === 'function'
+            ? '<button type="button" class="btn btn-primary btn-sm" onclick="goTareoMaquinistas(' + tareoArg(tareo.fecha) + ')">Abrir Tareo de maquinistas</button>'
+            : ''}
+        </div>
+      </div>`;
+  }
+
   function insertarEspejo(tareo){
     if(tareoAreaDe(tareo) !== 'Mantenimiento') return;
 
@@ -289,6 +309,11 @@
 
     const main = document.getElementById('main');
     if(!main) return;
+
+    if(typeof tareoMaquinistasAparte === 'function' && tareoMaquinistasAparte(tareo.fecha)){
+      main.insertAdjacentHTML('beforeend', htmlAvisoTareoPropio(tareo));
+      return;
+    }
 
     main.insertAdjacentHTML('beforeend', htmlEspejoMantenimiento(tareo));
   }

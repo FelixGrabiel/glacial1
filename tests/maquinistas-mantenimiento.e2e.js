@@ -11,6 +11,8 @@ const ok = (c, t) => { console.log((c ? '✔ ' : '✘ FALLA ') + t); if (!c) fal
     document.getElementById('login-screen').style.display = 'none'; document.getElementById('app-screen').style.display = 'block';
     state.user = { rol: 'Mantenimiento', puesto: 'Supervisor De Mantenimiento', nombre: 'Cristian Meza', username: 'cristianmeza', permisos: ['moduloMantenimiento', 'gestionar_tareo_mantenimiento', 'ver_tareo_mantenimiento', 'gestionar_rotacion_mantenimiento', 'editar_salida_maquinistas'] };
     state.showWelcome = false; state.currentTab = 'mantenimiento'; window._recordsReady = true; window.alert = m => { (window.__al = window.__al || []).push(String(m)); }; window.confirm = () => true;
+    // Comportamiento anterior al Tareo de maquinistas (antes de TAREO_MAQ_DESDE): se fija la fecha de corte en el futuro.
+    window.TAREO_MAQ_DESDE = '9999-12-31';
     const hoy = obtenerFechaHoy();
     window.__hoy = hoy;
     window.rotacionMaquinistasDia = () => ({ tieneRotacion: true, trabajan: [{ trabajadorId: 'w1', nombre: 'Ana Soplado', dni: '40000001', linea: 'PET1' }, { trabajadorId: 'w2', nombre: 'Beto Envase', dni: '40000002', linea: 'B7L' }], descansan: [{ trabajadorId: 'w3', nombre: 'Caro Paz', dni: '40000003', linea: 'PET2' }], intermedio: [] });

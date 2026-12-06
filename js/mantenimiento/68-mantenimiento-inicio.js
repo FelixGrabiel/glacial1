@@ -21,7 +21,8 @@
       {boton:'btn-plan-anual-mtto',icono:'📅',titulo:'Plan anual de mantenimiento',desc:'Actividades de cada máquina de la Planta de Agua por semana del año, igual que el Excel PLAN-PROGRAMA MTTO.',abrir:()=>window.goPlanAnualMtto&&window.goPlanAnualMtto()},
       {boton:'btn-programa-semanal-mtto',icono:'🗓️',titulo:'Programa semanal de mantenimiento',desc:'Qué actividades toca cada semana en cada máquina, con avance y estado en vivo. Reemplaza al botón BUSCAR del Excel.',abrir:()=>window.goProgramaSemanalMtto&&window.goProgramaSemanalMtto()},
       {boton:'btn-historial-mtto',icono:'🗂️',titulo:'Historial de registros de mantenimiento',desc:'Los registros CFA-CA-F-023 de cada máquina y semana: filtrar, revisar su estado y reimprimirlos.',abrir:()=>window.goHistorialMtto&&window.goHistorialMtto()},
-      {boton:'btn-mantenimiento',icono:'👷',titulo:'Tareo de mantenimiento',desc:'Asistencia y horas del personal técnico.',abrir:()=>typeof goMantenimiento==='function'&&goMantenimiento()}
+      {boton:'btn-mantenimiento',icono:'👷',titulo:'Tareo de mantenimiento',desc:'Asistencia y horas del personal técnico.',abrir:()=>typeof goMantenimiento==='function'&&goMantenimiento()},
+      {boton:'btn-tareo-maquinistas',icono:'🔧',titulo:'Tareo de maquinistas',desc:'Asistencia, horas y horas extras de los maquinistas, con la lista de la Rotación maquinista.',abrir:()=>typeof goTareoMaquinistas==='function'&&goTareoMaquinistas()}
     ]},
     {titulo:'Análisis',subtitulo:'Para entender dónde se pierde tiempo.',color:'#7a3fb0',tarjetas:[
       {boton:'btn-analisis-paradas',icono:'📊',titulo:'Análisis de paradas',desc:'Qué causas y qué equipos paran más las líneas, con minutos y unidades perdidas.',abrir:()=>window.goAnalisisParadas&&window.goAnalisisParadas()},
@@ -38,13 +39,13 @@
   const ABRIR=[];            // las funciones abrir() de las tarjetas pintadas (se llaman por número)
 
   const visible=id=>{const b=document.getElementById(id);return !!b&&!b.hidden&&b.style.display!=='none';};
-  const botonesDelGrupo=()=>['btn-intervenciones','btn-bitacora-mtto','btn-analisis-paradas','btn-velocidades','btn-productos-parametros','btn-mantenimiento','btn-plan-anual-mtto','btn-programa-semanal-mtto','btn-historial-mtto'];
+  const botonesDelGrupo=()=>['btn-intervenciones','btn-bitacora-mtto','btn-analisis-paradas','btn-velocidades','btn-productos-parametros','btn-mantenimiento','btn-tareo-maquinistas','btn-plan-anual-mtto','btn-programa-semanal-mtto','btn-historial-mtto'];
   const hayAcceso=()=>(typeof grupoDelArea!=='function'||grupoDelArea('mantenimiento'))&&botonesDelGrupo().some(visible);
 
-  /* El menú lateral de Mantenimiento muestra solo «Inicio»: lo demás se abre desde las tarjetas. Los botones siguen existiendo (ocultos por CSS) porque su visibilidad decide qué tarjetas se ven. */
+  /* El menú lateral de Mantenimiento muestra solo «Inicio» y el «Tareo de maquinistas» (06/12/2026, se usa cada turno): lo demás se abre desde las tarjetas. Los botones siguen existiendo (ocultos por CSS) porque su visibilidad decide qué tarjetas se ven. */
   if(!document.getElementById('mi-menu-css')){
     const m=document.createElement('style');m.id='mi-menu-css';
-    m.textContent='#sidebar-panel-mantenimiento .sidebar-subaction:not(#btn-mant-inicio){display:none!important}';
+    m.textContent='#sidebar-panel-mantenimiento .sidebar-subaction:not(#btn-mant-inicio):not(#btn-tareo-maquinistas){display:none!important}';
     document.head.appendChild(m);
   }
 
