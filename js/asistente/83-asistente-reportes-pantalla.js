@@ -11,6 +11,7 @@
    Al descargar, el Excel se arma otra vez con los datos vivos, así que sale con las correcciones.
    Usa los ayudantes de 72-asistente-pantalla.js (window.glacialAsistenteUI).
    01/12/2026: al lado va «Reporte diario por línea» (83b-reporte-diario-asistente.js), el Reporte diario separado por marca.
+   06/12/2026: y «Reporte semanal de líneas» (83c-reporte-semanal-asistente.js · 62d), la semana de domingo a sábado en una imagen.
    ============================================================= */
 (function instalarReportesAsistente(){
   'use strict';
@@ -49,12 +50,14 @@
           <div class="ap-acc"><button type="button" class="ap-btn ap-btn-o" onclick="rdPrevia(apRepLineas())">${u.ico('lista')} Previsualizar</button>
           <button type="button" class="ap-btn ap-btn-excel" onclick="rdExcel(apRepLineas())">${u.ico('excel')} Descargar Excel</button>
           <button type="button" class="ap-btn" onclick="rdImagen(apRepLineas())">Imagen WhatsApp</button></div></div>`:''}
+        ${window.glacialReporteSemanalAsistente?window.glacialReporteSemanalAsistente.caja():''}
       </div>
       <details class="ap-rep-guia"><summary>¿Qué reporte necesito?</summary><ul>
         <li><b>Todas las líneas del día en un archivo</b>, con consumo y saldos de insumos → <b>Reporte General</b>.</li>
         <li><b>Cómo le fue a una línea en el turno</b> (PT, OEE, paradas, mermas por marca) → <b>Reporte diario por línea</b>.</li>
         <li>El <b>Reporte General</b> sale vacío en mermas o personal solo si nadie los registró (ni el Asistente ni el supervisor).</li>
-        <li>Para WhatsApp de un turno → <b>Reporte diario por línea › Imagen WhatsApp</b>.</li></ul></details>`,{icono:'excel'});
+        <li>Para WhatsApp de un turno → <b>Reporte diario por línea › Imagen WhatsApp</b>.</li>
+        <li>Cómo le fue a cada línea en <b>la semana</b> (domingo a sábado), por presentación y marca → <b>Reporte semanal de líneas</b> (no usa las líneas marcadas: van todas).</li></ul></details>`,{icono:'excel'});
   }
   window.apRepModo=()=>lineasElegidas().length===N().LINEAS.length?'general':'lineas';
   window.apRepLineas=()=>lineasElegidas().slice();
