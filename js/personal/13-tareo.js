@@ -4187,9 +4187,14 @@ function renderTareoFormulario(tareo) {
     */
     const completo = obtenerTareos().find(t => t.id === tareo.id) || tareo;
 
-    const personalVista = window.TareoEd
-        ? window.TareoEd.ordenarVista(tareo, personal)
+    // Tareo de maquinistas: agrupado por línea (PET1, PET2, B7L, C20L, B20L…) y, dentro de cada línea, por asistencia y nombre.
+    const personalOrdenado = area === 'Maquinistas'
+        ? tareoOrdenarPorLinea(personal)
         : personal;
+
+    const personalVista = window.TareoEd
+        ? window.TareoEd.ordenarVista(tareo, personalOrdenado)
+        : personalOrdenado;
 
     if (window.TareoEd) {
 
@@ -4431,23 +4436,23 @@ function renderTareoFormulario(tareo) {
 
                 <div class="tareo-table-scroll">
 
-                    <table class="tareo-table tareo-edit-table">
+                    <table class="tareo-table tareo-edit-table${area === 'Maquinistas' ? ' tareo-maq-compacta' : ''}">
 
                         <thead>
 
                             <tr>
                                 <th>#</th>
                                 <th>Trabajador</th>
-                                <th>Cargo</th>
-                                <th>Línea</th>
+                                ${area === 'Maquinistas' ? '' : '<th>Cargo</th><th>Línea</th>'}
                                 <th>Asistencia</th>
                                 <th>Ingreso</th>
-                                <th>Salida refrigerio</th>
-                                <th>Retorno refrigerio</th>
+                                ${area === 'Maquinistas'
+                                    ? '<th>Refrigerio<br><small>salida · retorno</small></th>'
+                                    : '<th>Salida refrigerio</th><th>Retorno refrigerio</th>'}
                                 <th>Salida</th>
-                                <th>Horas</th>
-                                <th>HORAS EXTRAS</th>
-                                <th>Tardanza</th>
+                                ${area === 'Maquinistas'
+                                    ? '<th>Horas<br><small>extras · tardanza</small></th>'
+                                    : '<th>Horas</th><th>HORAS EXTRAS</th><th>Tardanza</th>'}
                             </tr>
 
                         </thead>
@@ -4456,6 +4461,9 @@ function renderTareoFormulario(tareo) {
 
                             ${personalVista.map(
                                 (persona, index) =>
+                                    (area === 'Maquinistas' && !filtro && (index === 0 || tareoLineaGrupo(personalVista[index - 1]) !== tareoLineaGrupo(persona))
+                                        ? `<tr class="tareo-grupo-linea"><td colspan="7">${escaparHTML(tareoLineaGrupo(persona))}</td></tr>`
+                                        : '') +
                                     renderFilaPersonalTareo(
                                         persona,
                                         index,
@@ -4716,6 +4724,30 @@ function tareoEsMaquinistaEnFecha(persona, fecha) {
         const r = rotacionMaquinistasDia(fecha, t);
         return r && r.tieneRotacion && [...(r.trabajan || []), ...(r.descansan || [])].some(m => tareoMismaPersonaFlexible(m, persona));
     });
+}
+
+/* Tareo de maquinistas: título de grupo por línea y orden de las líneas (las demás al final, por nombre). */
+const TAREO_ORDEN_LINEAS = ['PET1', 'PET2', 'B7L', 'C20L', 'B20L'];
+
+function tareoLineaGrupo(persona) {
+
+    const l = String((persona && persona.linea) || '').trim();
+
+    return l || 'Sin línea';
+}
+
+function tareoOrdenarPorLinea(lista) {
+
+    const rango = p => {
+        const l = String((p && p.linea) || '').replace(/\s+/g, '').toUpperCase();
+        const i = TAREO_ORDEN_LINEAS.indexOf(l);
+        return i >= 0 ? i : (l ? TAREO_ORDEN_LINEAS.length : TAREO_ORDEN_LINEAS.length + 1);
+    };
+
+    return ordenarPersonalTareo(lista || [])
+        .map((p, i) => ({ p, i, r: rango(p), l: tareoLineaGrupo(p) }))
+        .sort((a, b) => a.r - b.r || a.l.localeCompare(b.l, 'es') || a.i - b.i)
+        .map(x => x.p);
 }
 
 /* Producción desde TAREO_MAQ_DESDE: aviso en lugar del bloque de maquinistas. */
@@ -5872,6 +5904,9 @@ function renderFilaPersonalTareo(
             ? 'display:none;'
             : '';
 
+    // Tareo de maquinistas: sin columnas Cargo y Línea (la línea va como título de grupo; el cargo solo si no es maquinista).
+    const compactaMaq = tareoAreaDe(tareoObtenerPorId(tareoId) || {}) === 'Maquinistas';
+
     return `
 
         <tr
@@ -5910,6 +5945,10 @@ function renderFilaPersonalTareo(
                         ${escaparHTML(persona.dni)}
                     </small>
 
+                    ${compactaMaq && persona.cargo && !(typeof tareoEsMaquinistaEquipo === 'function' && tareoEsMaquinistaEquipo(persona.cargo))
+                        ? `<small>${escaparHTML(persona.cargo)}</small>`
+                        : ''}
+
                     ${persona.horaProgramadaIngreso
                         ? `<small class="tareo-hora-prog" title="Hora de ingreso programada de esta persona (rotación semanal)">Ingreso ${escaparHTML(persona.horaProgramadaIngreso)}${persona.horarioRotacion ? ' · ' + escaparHTML(persona.horarioRotacion) : ''}</small>`
                         : ''}
@@ -5919,7 +5958,7 @@ function renderFilaPersonalTareo(
             </td>
 
 
-            <td>
+            ${compactaMaq ? '' : `<td>
                 ${escaparHTML(persona.cargo)}
             </td>
 
@@ -5930,7 +5969,7 @@ function renderFilaPersonalTareo(
                         ? escaparHTML(persona.linea)
                         : 'Sin línea'
                 }
-            </td>
+            </td>`}
 
 
             <td>
@@ -6008,9 +6047,9 @@ function renderFilaPersonalTareo(
                     <button type="button" class="tar2-action-btn"
                         onclick="tareoSalidaRefrigerioAhora(${clave})">🍽 SALIDA REFRIGERIO</button>` : ''}
                 </div>
-            </td>
+            ${compactaMaq ? '' : `</td>
 
-            <td>
+            <td>`}
                 <div class="tar2-marcacion">
                     <input type="time"
                         value="${escaparHTML(persona.retornoRefrigerio || '')}"
@@ -6063,6 +6102,7 @@ function renderFilaPersonalTareo(
                 <strong class="tareo-hours">
                     ${formatearHoras(tareoHorasValidas(persona))}
                 </strong>
+                ${compactaMaq ? '<small class="tareo-maq-et">h trabajadas</small>' : ''}
 
                 ${
                     tareoMotivoRevisionHoras(persona)
@@ -6081,17 +6121,17 @@ function renderFilaPersonalTareo(
                         : ''
                 }
 
-            </td>
+            ${compactaMaq ? '<div class="tareo-maq-sub">' : `</td>
 
 
-            <td>
+            <td>`}
 
                 ${tareoSaldoHTML(tareoSaldoHoras(persona, (tareoObtenerPorId(tareoId) || {}).jornadaNormal))}
 
-            </td>
+            ${compactaMaq ? '</div><div class="tareo-maq-sub">' : `</td>
 
 
-            <td>
+            <td>`}
 
                 <span class="${tarde ? 'tareo-late' : 'tareo-on-time'}">
                     ${
@@ -6101,6 +6141,7 @@ function renderFilaPersonalTareo(
                     }
                 </span>
 
+            ${compactaMaq ? '</div>' : ''}
             </td>
 
         </tr>
