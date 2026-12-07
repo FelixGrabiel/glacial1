@@ -142,12 +142,17 @@
     if(!ok.includes(estado.grupo)) estado.grupo = ok[0] || 'Producción';
   }
 
+  const normB = v => String(v || '').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  /* Texto del cuadro «Buscar en el resumen»: la tarjeta y el panel de horas extras se filtran igual que los demás totales. */
+  const busquedaResumen = () => { const e = document.getElementById('tareo-resumen-texto'); return e ? e.value.trim() : ''; };
   /* Datos del período y grupo: ÚNICA preparación; tarjeta, series, ranking y tabla salen de aquí (mismos minutos). */
   function datos(opc){
     opc = opc || {};
     asegurarGrupo();
     const r = rango();
-    const lista = r.vacio ? [] : todas().filter(x => enGrupo(x, estado.grupo) && x.fecha >= r.desde && x.fecha <= r.hasta && (!opc.trabajador || x.clave === opc.trabajador));
+    const q = normB(opc.busqueda);
+    const lista = r.vacio ? [] : todas().filter(x => enGrupo(x, estado.grupo) && x.fecha >= r.desde && x.fecha <= r.hasta && (!opc.trabajador || x.clave === opc.trabajador) &&
+      (!q || normB([x.nombre, x.dni, x.cargo].join(' ')).includes(q)));
     const validos = lista.filter(x => x.estado === 'valida'), pendientes = lista.filter(x => x.estado === 'pendiente');
     const favor = validos.reduce((s, x) => s + Math.max(0, x.saldo), 0), contra = validos.reduce((s, x) => s + Math.max(0, -x.saldo), 0);
     const porDia = new Map(dias(r).map(f => [f, {fecha: f, favor: 0, contra: 0, validos: 0, pendientes: 0, programada: 0, laborada: 0}]));
@@ -243,7 +248,7 @@
   }
   function htmlTarjeta(d){
     return '<div class="tareo-kpi he-card-extras"><span class="tareo-kpi-label">HORAS EXTRAS ' + selectorGrupo('he-sel-tarjeta') + '</span>' +
-      '<strong>' + dur(d.favor) + '</strong><span class="he-favor">A favor</span><small>Del período seleccionado</small>' +
+      '<strong>' + dur(d.favor) + '</strong><span class="he-favor">A favor</span><small>Del período seleccionado' + (d.busqueda ? ' · solo «' + esc(d.busqueda) + '»' : '') + '</small>' +
       '<button type="button" class="he-enlace" onclick="TareoHE.abrirDetalle()">Ver detalle →</button></div>';
   }
   function topRanking(d, n){
@@ -281,8 +286,10 @@
     const top = topRanking(d, 5);
     const jor = filtrarJornadas(d.lista), tabla = htmlTablaJornadas(d, jor);
     const completo = d.pendientes.length === 0;
+    const nombres = [...new Set(d.lista.map(x => x.nombre).filter(Boolean))];
     return '<div class="he-banner" role="status"><span aria-hidden="true">ⓘ</span><span>Período seleccionado: <b>' + esc(r.etiqueta) + '</b>' +
-        (estado.periodo === 'mes' ? ' · ' + esc(r.nombre) : '') + '</span></div>' +
+        (estado.periodo === 'mes' ? ' · ' + esc(r.nombre) : '') +
+        (d.busqueda ? ' · Búsqueda «' + esc(d.busqueda) + '»: ' + (nombres.length ? '<b>' + nombres.slice(0, 6).map(esc).join(', ') + '</b>' + (nombres.length > 6 ? ' y ' + (nombres.length - 6) + ' más' : '') : 'sin jornadas en ' + esc(estado.grupo)) : '') + '</span></div>' +
       '<div class="panel"><div class="panel-body"><div class="he-chips" role="group" aria-label="Grupo de horas extras"><strong style="margin-right:6px">Horas extras</strong>' +
         gruposDisponibles().map(g => '<button type="button" class="he-chip' + (g === estado.grupo ? ' activo' : '') + '" aria-pressed="' + (g === estado.grupo) + '" onclick="TareoHE.cambiarGrupo(' + esc(JSON.stringify(g)) + ')">' + esc(g) + '</button>').join('') +
         '<span class="he-estado ' + (completo ? 'ok' : 'pend') + '">' + (completo ? '✔ Registros completos' : '⚠ ' + d.pendientes.length + ' registro(s) pendiente(s)') + '</span></div>' +
@@ -311,7 +318,8 @@
     if(!slot && !raiz){ destruir(); return; }
     try{
       estilos(); destruir();
-      const d = datos();
+      const b = busquedaResumen();
+      const d = datos({busqueda: b}); d.busqueda = b;
       if(slot) slot.innerHTML = htmlTarjeta(d);
       if(raiz){
         raiz.innerHTML = htmlPanel(d);

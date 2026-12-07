@@ -10750,7 +10750,24 @@ function actualizarResumenMensualTareo() {
             }
         );
 
+    /* Con búsqueda: arriba de los totales se dice a QUIÉN corresponden (nombre completo, DNI, cargo y área). */
+    const textoBusqueda = (document.getElementById('tareo-resumen-texto')?.value || '').trim();
+    const escB = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    const encontrados = textoBusqueda ? `
+        <div class="tareo-busqueda-res" role="status" style="display:flex;gap:10px;align-items:flex-start;flex-wrap:wrap;margin:0 0 12px;padding:12px 16px;border:1px solid #cfe0f2;background:#f4f9fe;border-radius:10px;color:#033350">
+            ${resumen.length === 0
+                ? `<span>Nadie coincide con «<b>${escB(textoBusqueda)}</b>» en este mes.</span>`
+                : resumen.length === 1
+                    ? `<span style="font-size:18px" aria-hidden="true">👤</span>
+                       <div><div style="font-size:17px;font-weight:800">${escB(resumen[0].nombre)}</div>
+                       <div class="small-muted">${[resumen[0].dni ? 'DNI ' + resumen[0].dni : '', resumen[0].cargo, resumen[0].area, resumen[0].linea].filter(Boolean).map(escB).join(' · ')}</div>
+                       <div class="small-muted" style="margin-top:2px">Los totales de abajo son solo de esta persona.</div></div>`
+                    : `<div><div style="font-weight:800">${resumen.length} personas coinciden con «${escB(textoBusqueda)}» · los totales suman a todas:</div>
+                       <div style="margin-top:4px">${resumen.slice(0, 8).map(x => escB(x.nombre) + (x.area ? ' <span class="small-muted">(' + escB(x.area) + ')</span>' : '')).join(' · ')}${resumen.length > 8 ? ' · y ' + (resumen.length - 8) + ' más' : ''}</div></div>`}
+        </div>` : '';
+
     contenedor.innerHTML = `
+        ${encontrados}
 
         <!--
             Primera fila: Asistió · Feriado trabajado · Días trabajados · HORAS EXTRAS. Segunda fila: Faltas por justificar · Faltas
