@@ -173,5 +173,15 @@ let ExcelJS=null;try{ExcelJS=require(require('path').join(process.env.GLX_LIBS||
     let fUlt=0;sp.eachRow((r,i)=>{if(r.getCell(4).value==='10. Iván Ortiz')fUlt=i;});
     ok(fSem>fUlt,'la tabla de la semana empieza después de la última persona');
   }
+  // 07/12/2026 · kg BRUTO (3.25 / 1.75, el de este reporte) y NETO (3 / 1.5, el de Avance y cierre) para conciliar
+  ok(m.noche.kg===11450.25&&m.noche.kgNeto===10431&&m.dia.kg===15110&&m.dia.kgNeto===13740,'neto por turno: noche 10,431 (bruto 11,450.25) · día 13,740 (bruto 15,110)');
+  ok(m.conNeto&&m.totalDiaNeto===24171&&Math.round((m.totalDiaKg-m.totalDiaNeto)*100)/100===2389.25,'total del día neto 24,171 · diferencia 2,389.25');
+  const tx=RD.resumenTexto(m);
+  ok(/Total del día: 26,560\.25 kg\* bruto · 24,171\.00 kg neto/.test(tx)&&/Bruto 3\.25 \/ 1\.75 · neto 3 \/ 1\.5 kg por bolsa/.test(tx),'texto de WhatsApp: total del día bruto y neto, con los pesos');
+  if(ExcelJS){const w0=new ExcelJS.Workbook();await w0.xlsx.load(await RD.construirExcel(ExcelJS,m,{}).xlsx.writeBuffer());const h2=w0.getWorksheet('Resumen y semana');let net=null,dif=null,netS=null;
+    h2.eachRow(r=>{const a=String(r.getCell(1).value||'');if(a.startsWith('PRODUCCIÓN NETA (KG)'))net=r.getCell(2).value;if(a.startsWith('DIFERENCIA BRUTO'))dif=r.getCell(2).value;if(a.startsWith('PRODUCCIÓN NETA SEMANA'))netS=r.getCell(2).value;});
+    ok(net===24171&&dif===2389.25&&netS>0,'Excel: filas PRODUCCIÓN NETA (KG), DIFERENCIA BRUTO − NETO y PRODUCCIÓN NETA SEMANA');}
+  const mv=RD.modelo({fecha:'2026-11-19',producto:'VASOS',reportes:[],cfg,catalogo:[]});
+  ok(!mv.conNeto,'vasos: sin bruto/neto');
   console.log(fallas?'\n'+fallas+' falla(s)':'\nTodo correcto');
 })();
