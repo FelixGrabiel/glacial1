@@ -94,4 +94,22 @@ else{
   ok(p2.personal.length===2&&p2.personal.every(x=>x.asistencia==='Asistió'),'sin Tareo de la línea: el personal sale del reporte del supervisor (sin repetir)');
   ok(!m2.observaciones.some(o=>/no corresponde a un cuadro/.test(o.texto)),'las mermas del supervisor quedan en su cuadro');
 }
+/* 07/12/2026 (caso PET2 05/12): el Tareo de Maquinistas trae 2 personas de PET2 sin asistencia marcada y el reporte del supervisor 7.
+   Antes el General mostraba solo los 2 del Tareo («2 registrados») y el Reporte diario 7. Ahora se juntan, sin repetir. */
+{
+  const cuM=(m,p,ef)=>cu(m,p,'L9','07:00','15:00',ef,[],[]);
+  const sup=['Samame Uno','Samame Dos','Guerrero Tres','Quispe Cuatro','Rojas Cinco','Pacheco Seis','Díaz Siete'].map(n=>({nombre:n.toUpperCase(),cargo:'Operario'}));
+  const rec={id:'s1',linea:'PET2',fecha:F,grupoTurno:'DIA_INTERMEDIO',estadoRegistro:'FINALIZADO',registradoPor:'Sup',cuadros:[cuM('Scala','1 L',1000)],personal:sup};
+  const maq={fecha:F,turno:'Día',area:'Maquinistas',personal:[{trabajadorId:'w1',nombre:'PACHECO MIERES LUIS',cargo:'MAQUINISTA SOPLADOR',linea:'PET2',asistencia:''},{trabajadorId:'w2',nombre:'RODRIGUEZ ALEMNIS',cargo:'MAQUINISTA ENVASADOR',linea:'PET2',asistencia:''},
+    {trabajadorId:'w3',nombre:'Siete Díaz',cargo:'MAQUINISTA',linea:'PET 2',asistencia:''}]};
+  const m3=G.modelo({fecha:F,bloque:'DIA',programaciones:progs.concat([P('p3','PET2','DÍA','Scala','1 L',2000,720)]),records:records.concat([rec]),produccionAlCorte:()=>({encontrada:false}),mermas:[],conciliaciones:[],movimientos:[],factores,insumos,tareos:[maq]});
+  const p3=m3.lineas.find(x=>x.codigo==='PET2');
+  ok(p3.personal.length===9,'PET2: 7 del reporte del supervisor + 2 que solo están en el Tareo = 9 (antes 2): '+p3.personal.length);
+  ok(p3.personal.slice(0,7).every(x=>x.asistencia==='Asistió'),'los 7 del supervisor van primero y como «Asistió» (igual que el Reporte diario)');
+  const d7=p3.personal.find(x=>/DIAZ|DÍAZ/.test(x.nombre.toUpperCase()));
+  ok(d7&&d7.fuente==='Reporte y Tareo'&&d7.codigo==='w3'&&d7.asistencia==='Asistió','misma persona con el nombre al revés y sin tilde se cuenta una vez, con el código del Tareo');
+  ok(p3.personal.filter(x=>x.fuente==='Solo Tareo').map(x=>x.asistencia).join()==='Sin registro,Sin registro','quien solo está en el Tareo conserva «Sin registro»');
+  if(ExcelJS){const ws=G.escribir(ExcelJS,m3,{}).worksheets.find(w=>/PET2/.test(w.name));const tx=[];ws.eachRow(r=>tx.push(r.values.join('|')));
+    ok(tx.some(t=>/7 en el reporte del supervisor \(como el Reporte diario\) · 2 solo en el Tareo \(PACHECO MIERES LUIS, RODRIGUEZ ALEMNIS\)/.test(t)),'Excel: debajo de TOTAL PERSONAL dice cuántos vienen del reporte del supervisor y quiénes solo del Tareo');}
+}
 console.log(fallas?fallas+' fallas':'todo correcto');process.exit(fallas?1:0);
