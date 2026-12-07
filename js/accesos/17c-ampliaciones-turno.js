@@ -132,7 +132,18 @@
     </div>`;
   }
 
+  /* El panel va dentro de la sección plegable «Tiempo extra» que dibuja 31 debajo del cuadro (cerrada por defecto). */
+  function resumenSeccion(){
+    const n = document.getElementById('rot-sup-sec-tiempo-n');
+    if(!n) return;
+    const hoy = VS.ampliaciones().filter(a => a.estado !== 'ANULADA').length;
+    const trabajando = supervisores().filter(u => { const st = VS.estado(u); return st && st.puedeTrabajar; }).length;
+    n.textContent = trabajando + ' trabajando ahora · ' + (hoy ? hoy + ' ampliación' + (hoy === 1 ? '' : 'es') + ' reciente' + (hoy === 1 ? '' : 's') : 'sin ampliaciones recientes');
+  }
   function pintar(){
+    const sec = document.getElementById('rot-sup-sec-tiempo');
+    if(sec) sec.hidden = false;
+    try{ resumenSeccion(); }catch(_){}
     const actual = document.getElementById('amp-turno-panel');
     if(actual){
       const motivo = document.getElementById('amp-motivo');
@@ -142,6 +153,8 @@
       if(nuevo && textoMotivo) nuevo.value = textoMotivo;
       return;
     }
+    const cuerpo = document.getElementById('rot-sup-sec-tiempo-cuerpo');
+    if(cuerpo){ cuerpo.insertAdjacentHTML('beforeend', htmlPanel()); return; }
     const acciones = document.querySelector('#main .rot-sup-page .rot-sup-actions');
     if(acciones) acciones.insertAdjacentHTML('afterend', htmlPanel());
   }
