@@ -125,3 +125,11 @@ Las 8 gráficas solo salen en pantalla, no en la imagen para WhatsApp.
 Pruebas:
 - `tests/hielo-analisis-planta.test.js`: los números de las 8 preguntas.
 - `tests/hielo-analisis-planta.e2e.js`: las 8 gráficas con su frase, el cambio de período y la pantalla del celular.
+
+## Kg bruto y neto juntos (07/12/2026)
+Pedido de gerencia para conciliar con el Avance y cierre:
+- Este reporte sigue en **bruto** (kg reales de Configuración: 3.25 / 1.75 kg por bolsa) en los números grandes.
+- Debajo de cada tarjeta (Noche, Día, Total del día y Semana) va el **neto** (kg netos: 3 / 1.5) y, en el total del día, la diferencia.
+- Excel (hoja «Resumen y semana»): filas «PRODUCCIÓN NETA (KG)», «DIFERENCIA BRUTO − NETO (KG)» y «PRODUCCIÓN NETA SEMANA (KG)».
+- Texto de WhatsApp: total del día y semana en bruto y neto, con los pesos por bolsa.
+- Solo aparece cuando bruto y neto difieren (cubos y premium); vasos no cambia.

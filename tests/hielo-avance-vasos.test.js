@@ -18,7 +18,7 @@ ok(m.programado===5460&&Math.round(m.cumplimiento*100)===67,'cubos: programado 5
 ok(m.vasos&&m.vasos.bolsas===105&&m.vasos.unidad==='vasos'&&m.vasos.jabas===3&&Math.abs(m.vasos.kg-26.25)<1e-9,'vasos aparte: 105 vasos, 3 jabas, 26.25 kg aproximados');
 ok(!m.estaciones.some(e=>e.filas.some(f=>/vaso/i.test(f.presentacion))),'ninguna estación de cubos lleva vasos');
 const t=N.textoAvanceCierre(m);
-ok(t.indexOf('*HIELO EN CUBOS*')<t.indexOf('TOTAL KILOS: 8640kg')&&t.indexOf('TOTAL KILOS: 8640kg')<t.indexOf('*VASOS DE HIELO*')&&t.indexOf('*VASOS DE HIELO*')<t.indexOf('TOTAL VASOS: 105'),'texto: primero cubos con su total de kilos, después vasos con su total');
+ok(t.indexOf('*HIELO EN CUBOS*')<t.indexOf('TOTAL KILOS NETO: 8640kg')&&t.indexOf('TOTAL KILOS NETO: 8640kg')<t.indexOf('TOTAL KILOS BRUTO:')&&t.indexOf('TOTAL KILOS BRUTO:')<t.indexOf('*VASOS DE HIELO*')&&t.indexOf('*VASOS DE HIELO*')<t.indexOf('TOTAL VASOS: 105'),'texto: primero cubos con su total de kilos, después vasos con su total');
 ok(/Programado: 5460 bolsas · Cumplimiento: 67 %/.test(t)&&/OXXO: 105/.test(t)&&/Jabas: 3/.test(t),'texto: programado de cubos, OXXO 105 y jabas');
 ok(/Observaciones[\s\S]*Merma 1 tapa[\s\S]*Vasos: Vasos ok/.test(t),'observaciones de vasos marcadas «Vasos:»');
 

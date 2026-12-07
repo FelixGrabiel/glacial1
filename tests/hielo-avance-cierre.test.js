@@ -18,8 +18,9 @@ const dia2=R('DÍA','FINALIZADO',[{marca:'Listo',presentacion:'1.5 kg',estacion:
 const t=H.textoAvanceCierre(H.modeloAvanceCierre({...base,turnoCod:'TD',reportes:[dia2],programas:[]}));
 ok(/^Cierre de produccion HIELO TD\n09_11_26\nHora: 14:05\n/.test(t),'encabezado como el de la planta: «… HIELO TD» y fecha DD_MM_AA');
 ok(/\nTOLVA MANUAL\nGlacial 3kg: 240\nListo 1\.5kg: 1200\n/.test(t)&&/\nENV\. AUTOMÁTICA\nTottus 3kg: 660\n/.test(t),'bloques por estación con marca, presentación y bolsas');
-ok(/Producción de bolsas 3kg: 900\nProducción de 3kg: 2700kg\n/.test(t)&&/Producción de bolsas 1\.5kg: 1200\nProducción de 1\.5kg: 1800kg/.test(t.replace(/,/g,'.')),'totales por presentación en bolsas y kg');
-ok(/Producción de 1\.5kg: 1800kg\n\nTOTAL KILOS: 4500kg\n/.test(t.replace(/,/g,'.')),'el avance trae el TOTAL KILOS (3 kg + 1.5 kg = 2700 + 1800, con peso neto, no 3.25 / 1.75)');
+ok(/Producción de bolsas 3kg: 900\nProducción de 3kg: 2700kg neto · 2925kg bruto\n/.test(t)&&/Producción de bolsas 1\.5kg: 1200\nProducción de 1\.5kg: 1800kg neto · 2100kg bruto/.test(t.replace(/,/g,'.')),'totales por presentación en bolsas y kg, neto y bruto (07/12/2026)');
+ok(/\n\nTOTAL KILOS NETO: 4500kg\nTOTAL KILOS BRUTO: 5025kg\n\(bruto 3\.25 \/ 1\.75 kg por bolsa · diferencia 525kg\)\n/.test(t.replace(/,/g,'.')),'el avance trae TOTAL KILOS NETO (3 / 1.5: 2700 + 1800) y BRUTO (3.25 / 1.75: 2925 + 2100) con la diferencia');
+{const mv=H.modeloAvanceCierre({...base,reportes:[dia2],programas:[]});ok(mv.kg===4500&&mv.kgBruto===5025,'modelo: kg neto 4 500 y kgBruto 5 025');}
 ok(!/TOTAL KILOS/.test(H.textoAvanceCierre(H.modeloAvanceCierre({...base,reportes:[],programas:[]}))),'sin reportes no hay total de kilos');
 ok(/\n🚨SE VIENE TRABAJANDO POR CAÍDAS\n/.test(t),'aviso de caídas cuando la casilla está marcada');
 ok(/\nObservaciones\nM7 apagada\nCompresor – Falla de equipo \(20 min\)\nMerma Bolsas: 12 UND$/.test(t),'observaciones libres, paradas y merma al final');

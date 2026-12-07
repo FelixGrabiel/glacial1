@@ -47,6 +47,9 @@
     const porJaba=num(cfg.unidadesPorJaba)>0?num(cfg.unidadesPorJaba):num(PROD.unidadesPorJaba);
     const de=(f,turnos)=>reps.filter(r=>r.fecha===f&&turnos.includes(r.turno));
     const kgDe=lista=>r2(lista.reduce((s,r)=>s+(r.produccion||[]).reduce((t,p)=>t+Math.max(0,Math.round(num(p.bolsas)))*peso(texto(p.presentacion)),0),0));
+    // 07/12/2026 · kg NETOS (los de Avance y cierre: 3 / 1.5) para conciliar con el bruto (3.25 / 1.75). Vasos: no aplica.
+    const pesoNeto=p=>N&&N.kgNeto?N.kgNeto(p):pesoReal(p);
+    const kgNetoDe=lista=>enUnidades?0:r2(lista.reduce((s,r)=>s+(r.produccion||[]).reduce((t,p)=>t+Math.max(0,Math.round(num(p.bolsas)))*pesoNeto(texto(p.presentacion)),0),0));
     const kgRealDe=lista=>r2(lista.reduce((s,r)=>s+(r.produccion||[]).reduce((t,p)=>t+Math.max(0,Math.round(num(p.bolsas)))*pesoReal(texto(p.presentacion)),0),0));
     const catalogo=(o.catalogo&&o.catalogo.length?o.catalogo:[]).map(x=>[texto(x[0]),texto(x[1])]);
     const claves=new Set(catalogo.map(x=>x[0]+'|'+x[1]));
@@ -90,7 +93,7 @@
       const i0=ini[0]||'',f0=fin.length?fin[fin.length-1]:'';
       let jornada=null;if(minutosDe(i0)!==null&&minutosDe(f0)!==null){jornada=r2(((minutosDe(f0)-minutosDe(i0)+1440)%1440)/60);}
       const estado=!lista.length?'SIN_REPORTE':lista.every(r=>r.estado==='FINALIZADO')?'FINALIZADO':'EN_REGISTRO';
-      return {clave,nombre,fecha:f,fechaTxt:dmy(f),estado,reportes:lista.length,bolsas,kg,pesoKg,jabas:porJaba>0?r2(bolsas/porJaba):null,personas:lista.reduce((s,r)=>Math.max(s,num(r.personas)),0)||null,personal:[...new Set(lista.flatMap(r=>Array.isArray(r.personal)?r.personal:[]))],eficiencia:cap>0&&lista.length?r2(kg/cap*100):null,
+      return {clave,nombre,fecha:f,fechaTxt:dmy(f),estado,reportes:lista.length,bolsas,kg,pesoKg,kgNeto:kgNetoDe(lista),jabas:porJaba>0?r2(bolsas/porJaba):null,personas:lista.reduce((s,r)=>Math.max(s,num(r.personas)),0)||null,personal:[...new Set(lista.flatMap(r=>Array.isArray(r.personal)?r.personal:[]))],eficiencia:cap>0&&lista.length?r2(kg/cap*100):null,
         porPresentacion:Object.fromEntries(porPres),supervisor:sup.join(', '),ingreso:i0,salida:f0,jornadaH:jornada,
         observaciones:lista.filter(r=>texto(r.observaciones)).map(r=>texto(r.observaciones)).join('\n'),
         paradas:lista.flatMap(r=>(r.paradas||[]).map(p=>({turno:r.turno,motivo:texto(p.motivo)||'Sin motivo',equipo:texto(p.equipo),minutos:Math.max(0,num(p.minutos)),nota:texto(p.nota)}))).filter(p=>p.minutos>0),
@@ -132,7 +135,7 @@
     const dias=DIAS.map((nombre,i)=>{
       const tn=sumar(inicio,vista==='DIA'?i-1:i),td=sumar(tn,1),ln=de(tn,['NOCHE']),ld=de(td,['DÍA','INTERMEDIO']);
       const kn=kgDe(ln),kd=kgDe(ld);
-      return {nombre,fechaTN:tn,fechaTD:td,kgTN:kn,kgTD:kd,total:r2(kn+kd),hayTN:ln.length>0,hayTD:ld.length>0,hayDatos:ln.length>0||ld.length>0,fechaMostrar:vista==='DIA'?td:tn,actual:vista==='DIA'?td===fecha:tn===fNoche};
+      return {nombre,fechaTN:tn,fechaTD:td,kgTN:kn,kgTD:kd,total:r2(kn+kd),totalNeto:r2(kgNetoDe(ln)+kgNetoDe(ld)),hayTN:ln.length>0,hayTD:ld.length>0,hayDatos:ln.length>0||ld.length>0,fechaMostrar:vista==='DIA'?td:tn,actual:vista==='DIA'?td===fecha:tn===fNoche};
     });
     const conDatos=dias.filter(d=>d.hayDatos);
     const totalSemana=r2(dias.reduce((s,d)=>s+d.total,0));
@@ -180,6 +183,8 @@
       producto:prodId,unidad:PROD.unidad,una:PROD.una,unidadMetrica:enUnidades?PROD.unidad:'kg',enUnidades,extra:prodId==='CUBOS'?'paletas':(porJaba>0?'jabas':null),porJaba,
       capacidad:cap,pesos:Object.fromEntries(presLista.map(p=>[p,pesoReal(p)])),noche,dia,filas,presentaciones,
       totalDiaKg:r2(noche.kg+dia.kg),totalSemanaKg:totalSemana,
+      totalDiaNeto:r2(noche.kgNeto+dia.kgNeto),totalSemanaNeto:r2(dias.reduce((s,d)=>s+d.totalNeto,0)),
+      conNeto:!enUnidades&&Math.abs(r2(dias.reduce((s,d)=>s+d.totalNeto,0))-totalSemana)>=0.05,
       semana:{inicio,fin:sumar(inicio,6),dias,promedio:conDatos.length?r2(conDatos.reduce((s,d)=>s+d.total,0)/conDatos.length):0},
       paradas,paradasMin:paradas.reduce((s,p)=>s+p.minutos,0),
       hayDatos:noche.reportes+dia.reportes>0};
@@ -305,6 +310,9 @@
     c2('A'+r,'PRODUCCIÓN POR TURNO ('+uMay+')',{bold:true,align:'left'});u2('B'+r+':C'+r,m.noche.kg,{fmt:'#,##0.00',bold:true,fill:GRIS});u2('D'+r+':E'+r,m.dia.kg,{fmt:'#,##0.00',bold:true,fill:CELESTE});r++;
     if(m.capacidad){c2('A'+r,'EFICIENCIA REAL (%)',{bold:true,align:'left'});u2('B'+r+':C'+r,m.noche.eficiencia,{fmt:'0.00',bold:true,fill:GRIS});u2('D'+r+':E'+r,m.dia.eficiencia,{fmt:'0.00',bold:true,fill:CELESTE});r++;}
     c2('A'+r,'PRODUCCIÓN TOTAL ('+uMay+')',{bold:true,align:'left'});u2('B'+r+':E'+r,m.totalDiaKg,{fmt:'#,##0.00',bold:true,fill:'FFF8CBAD'});r++;
+    if(m.conNeto){   // 07/12/2026: neto (Avance y cierre) y diferencia, para conciliar
+      c2('A'+r,'PRODUCCIÓN NETA (KG) · '+pesosTxt(m,'n')+' kg por bolsa',{align:'left'});u2('B'+r+':E'+r,m.totalDiaNeto,{fmt:'#,##0.00',fill:'FFFFF2CC'});r++;
+      c2('A'+r,'DIFERENCIA BRUTO − NETO (KG)',{align:'left',size:9});u2('B'+r+':E'+r,r2(m.totalDiaKg-m.totalDiaNeto),{fmt:'#,##0.00',size:9});r++;}
     if(m.enUnidades){c2('A'+r,'PESO TOTAL (KG)',{align:'left',size:9});u2('B'+r+':E'+r,r2(m.noche.pesoKg+m.dia.pesoKg),{fmt:'#,##0.00',size:9});r++;}
     if(m.capacidad){c2('A'+r,'CAPACIDAD POR TURNO (KG)',{align:'left',size:9});u2('B'+r+':E'+r,m.capacidad,{fmt:'#,##0',size:9});r++;}
     r++;
@@ -326,6 +334,7 @@
       u2(a+(r+4)+':'+b+(r+4),d.hayDatos?d.total:null,{fmt:'#,##0.00',bold:true,fill:'FFFFF2CC'});});
     c2('A'+(r+1),'',{});c2('A'+(r+2),'',{});c2('A'+(r+3),'PRODUCCIÓN TURNO ('+uMay+')',{align:'left'});c2('A'+(r+4),'PRODUCCIÓN TOTAL TURNOS ('+uMay+')',{align:'left',bold:true});
     r+=6;c2('A'+r,'PRODUCCIÓN TOTAL SEMANA ('+uMay+')',{bold:true,align:'left'});u2('B'+r+':C'+r,m.totalSemanaKg,{fmt:'#,##0.00',bold:true,fill:'FF0A2745'}).font={name:'Arial',size:10,bold:true,color:{argb:BLANCO}};
+    if(m.conNeto){r++;c2('A'+r,'PRODUCCIÓN NETA SEMANA (KG)',{align:'left'});u2('B'+r+':C'+r,m.totalSemanaNeto,{fmt:'#,##0.00',fill:'FFFFF2CC'});}
     return wb;
   }
 
@@ -337,8 +346,9 @@
     const l=['*'+m.titulo+'*',m.subtitulo,m.fechaLarga.charAt(0).toUpperCase()+m.fechaLarga.slice(1)+' · Semana '+m.semanaNum,''];
     if(m.vista!=='DIA')l.push('Noche '+m.noche.fechaTxt+': '+(m.noche.reportes?kg(m.noche.kg)+efi(m.noche):'sin reporte'));
     if(m.vista!=='NOCHE')l.push('Día '+m.dia.fechaTxt+': '+(m.dia.reportes?kg(m.dia.kg)+efi(m.dia):'sin reporte'));
-    if(m.vista==='AMBOS')l.push('*Total del día: '+kg(m.totalDiaKg)+'*');
-    l.push('Semana '+m.semanaNum+(m.vista==='AMBOS'?'':' (solo '+(m.vista==='NOCHE'?'noche':'día')+')')+': '+kg(m.totalSemanaKg));
+    if(m.vista==='AMBOS')l.push('*Total del día: '+kg(m.totalDiaKg)+'*'+(m.conNeto?' bruto · '+kg(m.totalDiaNeto)+' neto':''));
+    l.push('Semana '+m.semanaNum+(m.vista==='AMBOS'?'':' (solo '+(m.vista==='NOCHE'?'noche':'día')+')')+': '+kg(m.totalSemanaKg)+(m.conNeto?' bruto · '+kg(m.totalSemanaNeto)+' neto':''));
+    if(m.conNeto)l.push('_Bruto '+pesosTxt(m,'b')+' · neto '+pesosTxt(m,'n')+' kg por bolsa_');
     if(m.detalleEnvasado&&m.detalleEnvasado.length)l.push('Envasado: '+m.detalleEnvasado.join(' '));
     if(m.mermas&&m.mermas.length)l.push('Merma: '+m.mermas.map(x=>x.item+((x.marca||x.presentacion)?' ('+[x.marca,x.presentacion].filter(Boolean).join(' ')+')':'')+' '+formato(x.total,x.unidad==='KG'?3:0)+' '+x.unidad).join(' · '));
     const obs=[m.noche.observaciones,m.dia.observaciones].filter(Boolean).join(' · ').replace(/\s+/g,' ').trim();
@@ -549,7 +559,12 @@
     return L.c;
   }
   /** Línea de abajo de la tarjeta de un turno: eficiencia si hay capacidad; si no, lo producido (vasos y jabas · bolsas) o «Sin reporte». */
-  const subTurno=(m,t)=>t.eficiencia!==null?'Eficiencia '+t.eficiencia.toFixed(2)+' %':(t.reportes?(m.enUnidades?formato(t.pesoKg,2)+' kg'+(t.jabas!==null?' · '+t.jabas.toFixed(2)+' jabas':''):formato(t.bolsas)+' '+m.unidad+' · '+formato(t.pesoKg,2)+' kg'):'Sin reporte');
+  /** 07/12/2026 · «3.25 / 1.75» (b = bruto) o «3 / 1.5» (n = neto) de las presentaciones del reporte. */
+  function pesosTxt(m,c){const N=nucleo(),con=new Set((m.presentaciones||[]).filter(x=>(x.noche&&x.noche.bolsas)||(x.dia&&x.dia.bolsas)).map(x=>x.presentacion));return Object.keys(m.pesos||{}).filter(p=>con.has(p)).map(p=>c==='n'&&N&&N.kgNeto?N.kgNeto(p):m.pesos[p]).map(v=>String(r2(v))).join(' / ');}
+  /** «Neto 6,550.00 kg · » delante del pie de la tarjeta, cuando el bruto y el neto difieren. */
+  const netoPre=(m,v)=>m.conNeto?'Neto '+formato(v,2)+' kg · ':'';
+  const subTurnoBase=(m,t)=>t.eficiencia!==null?'Eficiencia '+t.eficiencia.toFixed(2)+' %':(t.reportes?(m.enUnidades?formato(t.pesoKg,2)+' kg'+(t.jabas!==null?' · '+t.jabas.toFixed(2)+' jabas':''):formato(t.bolsas)+' '+m.unidad+' · '+formato(t.pesoKg,2)+' kg'):'Sin reporte');
+  const subTurno=(m,t)=>t.reportes?netoPre(m,t.kgNeto)+subTurnoBase(m,t):subTurnoBase(m,t);
   const nucleoNominal=p=>{const N=nucleo();return N?N.kgNominal(p):0;};
   const cap1=t=>String(t||'').charAt(0).toUpperCase()+String(t||'').slice(1);
   /** Valor de la medida principal con su unidad: «11,450.25 kg» · «190 vasos». */
@@ -574,7 +589,7 @@
     return [['TURNO '+T.nombre+' '+T.fechaTxt,fU(m,T.kg),subTurno(m,T),n?COL.noche:COL.dia],
       [String(m.unidad).toUpperCase(),formato(T.bolsas),m.extra?formato(pal,2)+' '+m.extra:'Peso '+formato(T.pesoKg,2)+' kg','#0a2745'],
       ['JORNADA',T.jornadaH!==null?T.jornadaH.toFixed(2)+' h':'—',T.supervisor||'Sin responsable','#6250d6'],
-      ['TOTAL SEMANA '+m.semanaNum,fU(m,m.totalSemanaKg),'Solo turno '+(n?'noche':'día')+' · '+m.semana.dias.filter(d=>d.hayDatos).length+' de 7 días','#157a3b']];
+      ['TOTAL SEMANA '+m.semanaNum,fU(m,m.totalSemanaKg),netoPre(m,m.totalSemanaNeto)+'Solo turno '+(n?'noche':'día')+' · '+m.semana.dias.filter(d=>d.hayDatos).length+' de 7 días','#157a3b']];
   }
   /** Tabla de las marcas producidas en el turno (o en cada turno): bolsas, peso, paletas y lote. Solo filas con producción. */
   function tablaMarcas(m,W,pad){
@@ -619,7 +634,7 @@
     X.fillStyle='#0a2745';X.fillRect(0,0,W,96);txt(X,m.titulo,pad,40,{size:28,peso:'700',color:'#ffffff'});txt(X,m.subtitulo+' · '+m.fechaLarga.replace(/^./,s=>s.toUpperCase())+' · Semana '+m.semanaNum,pad,70,{size:15,color:'#8fc4ec'});
     const cajas=m.vista!=='AMBOS'?cajasSolo(m):[['NOCHE '+m.noche.fechaTxt,fU(m,m.noche.kg),subTurno(m,m.noche),COL.noche],
       ['DÍA '+m.dia.fechaTxt,fU(m,m.dia.kg),subTurno(m,m.dia),COL.dia],
-      ['TOTAL DEL DÍA',fU(m,m.totalDiaKg),'Noche + día','#0a2745'],['TOTAL SEMANA '+m.semanaNum,fU(m,m.totalSemanaKg),m.semana.dias.filter(d=>d.hayDatos).length+' de 7 días con datos','#157a3b']];
+      ['TOTAL DEL DÍA',fU(m,m.totalDiaKg),m.conNeto?'Neto '+formato(m.totalDiaNeto,2)+' kg · dif. '+formato(r2(m.totalDiaKg-m.totalDiaNeto),2):'Noche + día','#0a2745'],['TOTAL SEMANA '+m.semanaNum,fU(m,m.totalSemanaKg),m.conNeto?'Neto '+formato(m.totalSemanaNeto,2)+' kg':m.semana.dias.filter(d=>d.hayDatos).length+' de 7 días con datos','#157a3b']];
     const bw=(W-pad*5)/4;cajas.forEach(([a,b,c,col],i)=>{const x0=pad+i*(bw+pad);X.fillStyle='#f4f8fb';X.fillRect(x0,110,bw,86);X.fillStyle=col;X.fillRect(x0,110,6,86);txt(X,a,x0+18,134,{size:12,peso:'700',color:COL.mut});txt(X,b,x0+18,166,{size:24,peso:'700'});txt(X,c,x0+18,187,{size:12,color:COL.mut});});
     tm.dibujar(X,216);let y=216+tm.alto+pad;X.drawImage(g.capacidad,pad,y,cw,ch);X.drawImage(g.presentacion,pad*2+cw,y,cw,ch);y+=ch+pad;X.drawImage(g.semana,pad,y,cw,h4);X.drawImage(g.paradas,pad*2+cw,y,cw,ch);y+=Math.max(ch,h4)+pad;
     X.drawImage(g.control,pad,y,cw,hh(g.control));X.drawImage(g.marcas,pad*2+cw,y,cw,hh(g.marcas));y+=Math.max(hh(g.control),hh(g.marcas))+pad;

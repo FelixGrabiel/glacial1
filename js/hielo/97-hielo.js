@@ -364,8 +364,10 @@
     return {tipo,vasos,envasado,fecha:o.fecha,turnoTxt:o.turnoTxt||'',turnoCod:o.turnoCod||'',caidas:rs.some(r=>r.caidas),estaciones,hora:o.hora||'',generadoPor:o.generadoPor||'',reportes:rs.length,
       producto:PRd.id,unidad:PRd.unidad,jabas:PRd.unidadesPorJaba?Math.round(t.bolsas/PRd.unidadesPorJaba*100)/100:null,
       titulo:(tipo==='CIERRE'?'CIERRE':'AVANCE')+' DE PRODUCCIÓN HIELO'+(PRd.id==='CUBOS'?'':' '+PRd.corto.toUpperCase()),
-      presentaciones:pres.map(p=>({presentacion:p,bolsas:t.porPres[p]||0,kg:Math.round((t.porPres[p]||0)*kgNeto(p)*100)/100})),marcas,
-      bolsas:t.bolsas,kg:Math.round(Object.keys(t.porPres).reduce((q,k)=>q+(t.porPres[k]||0)*kgNeto(k),0)*100)/100,programado:prog.total,cumplimiento:prog.total>0?t.bolsas/prog.total:null,paradas,paradasMin:t.paradasMin,merma:t.merma,
+      presentaciones:pres.map(p=>({presentacion:p,bolsas:t.porPres[p]||0,kg:Math.round((t.porPres[p]||0)*kgNeto(p)*100)/100,kgBruto:Math.round((t.porPres[p]||0)*kgDe(p)*100)/100})),marcas,
+      bolsas:t.bolsas,kg:Math.round(Object.keys(t.porPres).reduce((q,k)=>q+(t.porPres[k]||0)*kgNeto(k),0)*100)/100,
+      kgBruto:Math.round(Object.keys(t.porPres).reduce((q,k)=>q+(t.porPres[k]||0)*kgDe(k),0)*100)/100,   // 07/12/2026: bruto (kg reales 3.25 / 1.75) junto al neto para conciliar con los reportes
+      pesosTxt:pres.filter(p=>(t.porPres[p]||0)>0).map(p=>({p,n:kgNeto(p),b:kgDe(p)})),programado:prog.total,cumplimiento:prog.total>0?t.bolsas/prog.total:null,paradas,paradasMin:t.paradasMin,merma:t.merma,
       observaciones:rs.filter(r=>texto(r.observaciones)).map(r=>({turno:r.turno,texto:texto(r.observaciones)})),
       supervisores:[...new Set(rs.map(r=>texto(r.supervisor)).filter(Boolean))],inicio:horas[0]||'',fin:fines.length?fines[fines.length-1]:'',
       ultimoRegistro:horaUltimoRegistro(rs)};
@@ -383,6 +385,11 @@
       (x.envasado||[]).map(z=>pre+z.marca+(z.presentacion&&x.producto!=='VASOS'?' '+z.presentacion:'')+': '+n0(z.bolsas)+' '+(x.unidad||'bolsas')+' envasadas en '+(x.producto==='VASOS'?'vaso ':'bolsa ')+z.bolsa+(z.estacion?' ('+z.estacion+')':'')));
     return de(m,'').concat(m.vasos?de(m.vasos,'Vasos: '):[]);
   }
+  /** 07/12/2026 · ¿mostrar el bruto junto al neto? Solo si difieren (cubos: 3.25 / 1.75 vs 3 / 1.5). Vasos no. */
+  function conBruto(m){return !!m&&m.producto!=='VASOS'&&m.kgBruto>0&&Math.abs(m.kgBruto-m.kg)>=0.05;}
+  /** «3.25 / 1.75» (bruto) o «3 / 1.5» (neto) de las presentaciones producidas. */
+  function pesosBrutoTxt(m,f){return (m.pesosTxt||[]).map(x=>f(x.b)).join(' / ');}
+  function pesosNetoTxt(m,f){return (m.pesosTxt||[]).map(x=>f(x.n)).join(' / ');}
   /** Texto para WhatsApp en el formato que usa la planta: «Avance de produccion HIELO TD», fecha DD_MM_AA, bloques por estación, totales por presentación. */
   function textoAvanceCierre(m){
     const pl=(n,d)=>String(Math.round(Number(n||0)*Math.pow(10,d===undefined?0:d))/Math.pow(10,d===undefined?0:d)).replace('.',',');
@@ -400,9 +407,10 @@
         if(e.estacion)out.push(e.estacion.toUpperCase());
         e.filas.forEach(f=>{out.push(f.marca+(sinPres?'':' '+pk(f.presentacion))+(f.bolsa?' (bolsa '+f.bolsa+')':'')+': '+pl(f.bolsas));(f.notas||[]).forEach(n=>out.push('  ↳ '+n));});
       });
-      m.presentaciones.filter(p=>p.bolsas>0).forEach(p=>{if(sinPres)out.push('','Producción de '+UN+': '+pl(p.bolsas),'Peso aproximado: '+pl(p.kg,1)+'kg');else out.push('','Producción de '+UN+' '+pk(p.presentacion)+': '+pl(p.bolsas),'Producción de '+pk(p.presentacion)+': '+pl(p.kg,1)+'kg');});
+      m.presentaciones.filter(p=>p.bolsas>0).forEach(p=>{if(sinPres)out.push('','Producción de '+UN+': '+pl(p.bolsas),'Peso aproximado: '+pl(p.kg,1)+'kg');else out.push('','Producción de '+UN+' '+pk(p.presentacion)+': '+pl(p.bolsas),'Producción de '+pk(p.presentacion)+': '+pl(p.kg,1)+'kg'+(conBruto(m)?' neto · '+pl(p.kgBruto,1)+'kg bruto':''));});
       if(m.jabas)out.push('','Jabas: '+pl(m.jabas,2));
       if(sinPres&&m.bolsas>0)out.push('','TOTAL VASOS: '+pl(m.bolsas));
+      else if(m.kg>0&&conBruto(m))out.push('','TOTAL KILOS NETO: '+pl(m.kg,1)+'kg','TOTAL KILOS BRUTO: '+pl(m.kgBruto,1)+'kg','(bruto '+pesosBrutoTxt(m,x=>pl(x,2))+' kg por bolsa · diferencia '+pl(m.kgBruto-m.kg,1)+'kg)');
       else if(m.kg>0)out.push('','TOTAL KILOS: '+pl(m.kg,1)+'kg');          // suma de todas las presentaciones (3 kg + 1.5 kg…)
       if(m.programado>0)out.push('','Programado: '+pl(m.programado)+' '+UN+' · Cumplimiento: '+pl(m.cumplimiento*100)+' %');
     }
@@ -982,14 +990,18 @@
         y+=h+18;
       });
       if(!V||m.reportes){
-      const filasR=Math.max(1,pres.length),hR=48+filasR*fz(62)+(m.kg>0?fz(56):0)+(m.programado>0?fz(34):0);
+      const CB=conBruto(m),filasR=Math.max(1,pres.length),hR=48+filasR*fz(62)+(m.kg>0?(CB?fz(118):fz(56)):0)+(m.programado>0?fz(34):0);
       card(PAD,y,W-PAD*2,hR,'#F8FBFD');x.fillStyle=BLUE;x.font='700 '+fz(17)+'px Arial';x.fillText(V?'RESUMEN · HIELO EN CUBOS':'RESUMEN DEL AVANCE',PAD+20,y+30);
       let ry=y+30+fz(36);
-      pres.forEach(p=>{x.fillStyle=DARK;x.font='700 '+fz(17)+'px Arial';x.fillText('Producción de '+(m.unidad||'bolsas')+(m.producto==='VASOS'?'':' '+pk(p.presentacion))+': '+f0(p.bolsas),PAD+20,ry);x.fillStyle=STEEL;x.font=fz(16)+'px Arial';x.fillText('Producción de '+pk(p.presentacion)+': '+f0(p.kg,1)+' kg',PAD+20,ry+fz(26));ry+=fz(62);});
+      pres.forEach(p=>{x.fillStyle=DARK;x.font='700 '+fz(17)+'px Arial';x.fillText('Producción de '+(m.unidad||'bolsas')+(m.producto==='VASOS'?'':' '+pk(p.presentacion))+': '+f0(p.bolsas),PAD+20,ry);x.fillStyle=STEEL;x.font=fz(16)+'px Arial';x.fillText('Producción de '+pk(p.presentacion)+': '+f0(p.kg,1)+' kg'+(CB?' neto · '+f0(p.kgBruto,1)+' kg bruto':''),PAD+20,ry+fz(26));ry+=fz(62);});
       if(m.kg>0){      // total de kilos de todas las presentaciones, destacado
         x.strokeStyle=LINE;x.lineWidth=1;x.beginPath();x.moveTo(PAD+20,ry-fz(16));x.lineTo(W-PAD-20,ry-fz(16));x.stroke();
-        x.fillStyle=BLUE;x.font='700 '+fz(19)+'px Arial';x.fillText(V?'TOTAL KILOS (CUBOS)':'TOTAL KILOS',PAD+20,ry+fz(14));
-        x.textAlign='right';x.fillStyle=DARK;x.font='700 '+fz(24)+'px Arial';x.fillText(f0(m.kg,1)+' kg',W-PAD-22,ry+fz(14));x.textAlign='left';ry+=fz(56);
+        const fila=(et,v,yy)=>{x.fillStyle=BLUE;x.font='700 '+fz(19)+'px Arial';x.fillText(et,PAD+20,yy);x.textAlign='right';x.fillStyle=DARK;x.font='700 '+fz(24)+'px Arial';x.fillText(f0(v,1)+' kg',W-PAD-22,yy);x.textAlign='left';};
+        if(CB){   // 07/12/2026: neto y bruto juntos para conciliar con el Reporte diario
+          fila(V?'TOTAL KILOS NETO (CUBOS)':'TOTAL KILOS NETO',m.kg,ry+fz(14));fila(V?'TOTAL KILOS BRUTO (CUBOS)':'TOTAL KILOS BRUTO',m.kgBruto,ry+fz(48));
+          x.fillStyle=STEEL;x.font=fz(15)+'px Arial';x.fillText('Neto '+pesosNetoTxt(m,v=>f0(v,2))+' · bruto '+pesosBrutoTxt(m,v=>f0(v,2))+' kg por bolsa',PAD+20,ry+fz(78));
+          x.textAlign='right';x.fillText('Dif. '+f0(m.kgBruto-m.kg,1)+' kg',W-PAD-22,ry+fz(78));x.textAlign='left';ry+=fz(118);
+        }else{fila(V?'TOTAL KILOS (CUBOS)':'TOTAL KILOS',m.kg,ry+fz(14));ry+=fz(56);}
       }
       if(m.programado>0){x.fillStyle=DARK;x.font='700 '+fz(17)+'px Arial';x.fillText('Programado: '+f0(m.programado)+' '+(m.unidad||'bolsas')+' · Cumplimiento: '+f0(m.cumplimiento*100)+' %',PAD+20,ry-fz(8));}
       y+=hR+18;
@@ -1076,7 +1088,9 @@
     const n2=v=>Number(v||0).toLocaleString('es-PE',{minimumFractionDigits:2,maximumFractionDigits:2}),n0=v=>Number(v||0).toLocaleString('es-PE',{maximumFractionDigits:0}),est={FINALIZADO:'Finalizado',EN_REGISTRO:'En registro',SIN_REPORTE:'Sin reporte'};
     const kpi=(t,v,s,c)=>`<div class="hl-kpi"${c?` style="border-top:4px solid ${c}"`:''}><span>${t}</span><b>${v}</b><i>${s}</i></div>`;
     const UN=cap(m.unidad),nm=x=>m.enUnidades?n0(x):n2(x),uM=m.unidadMetrica;       // unidad principal del reporte: kg (cubos y premium) o vasos
-    const subT=t=>t.eficiencia!==null?'Eficiencia '+n2(t.eficiencia)+' %':(t.reportes?(m.enUnidades?n2(t.pesoKg)+' kg'+(t.jabas!==null?' · '+n2(t.jabas)+' jabas':''):n0(t.bolsas)+' '+m.unidad+' · '+n2(t.pesoKg)+' kg'):'Sin reporte');
+    const netoP=v=>m.conNeto?'Neto '+n2(v)+' kg · ':'';   // 07/12/2026: neto (Avance y cierre) junto al bruto
+    const subT=t=>(t.reportes?netoP(t.kgNeto):'')+subTBase(t);
+    const subTBase=t=>t.eficiencia!==null?'Eficiencia '+n2(t.eficiencia)+' %':(t.reportes?(m.enUnidades?n2(t.pesoKg)+' kg'+(t.jabas!==null?' · '+n2(t.jabas)+' jabas':''):n0(t.bolsas)+' '+m.unidad+' · '+n2(t.pesoKg)+' kg'):'Sin reporte');
     const exNom=m.extra==='paletas'?'N° paletas':m.extra==='jabas'?'N° jabas':null,valEx=c=>m.extra==='paletas'?c.paletas:c.jabas,nCol=exNom?6:5;
     const celdas=c=>`<td class="n" data-label="${UN}">${c.bolsas?n0(c.bolsas):''}</td><td class="n" data-label="Tiempo (h)">${c.horas!==null?n2(c.horas):''}</td>${exNom?`<td class="n" data-label="${exNom}">${valEx(c)!==null&&c.bolsas?n2(valEx(c)):''}</td>`:''}<td data-label="Lote">${esc(c.lote)}</td><td data-label="F. venc.">${esc(c.vence)}</td><td class="n" data-label="Peso (kg)">${c.bolsas?n2(c.pesoKg):''}</td>`;
     const v=m.vista,solo=v!=='AMBOS',T=v==='NOCHE'?m.noche:m.dia,bl=solo?[v==='NOCHE'?'n':'d']:['n','d'],nomT=v==='NOCHE'?'noche':'día';
@@ -1088,8 +1102,8 @@
     const pal=t=>m.filas.reduce((s,x)=>s+((valEx(t==='n'?x.noche:x.dia))||0),0);
     const turnoFila=(t,n)=>`<tr><td data-label="Turno"><b>${n}</b> · ${esc(t.fechaTxt)} <span class="hl-pill">${est[t.estado]}</span></td><td data-label="Ingreso">${esc(t.ingreso||'—')}</td><td data-label="Salida">${esc(t.salida||'—')}</td><td data-label="Jornada">${t.jornadaH!==null?n2(t.jornadaH)+' h':'—'}</td><td data-label="Responsable">${esc(t.supervisor||'—')}</td><td data-label="Personas">${t.personas?n0(t.personas):'—'}</td><td data-label="Personal">${esc((t.personal||[]).join(', ')||'—')}</td></tr>`;
     const tot=b=>{const t=b==='n'?m.noche:m.dia;return `<td class="n"><b>${n0(t.bolsas)}</b></td><td></td>${exNom?`<td class="n"><b>${n2(pal(b))}</b></td>`:''}<td></td><td></td><td class="n"><b>${n2(t.pesoKg)}</b></td>`;};
-    const kpis=solo?`${kpi('Turno '+nomT+' · '+esc(T.fechaTxt),nm(T.kg)+' '+uM,subT(T),v==='NOCHE'?'#2a78d6':'#eb6834')}${kpi(UN,n0(T.bolsas),exNom?n2(pal(bl[0]))+' '+m.extra:'Peso '+n2(T.pesoKg)+' kg','#0a2745')}${kpi('Jornada',T.jornadaH!==null?n2(T.jornadaH)+' h':'—',esc(T.supervisor||'Sin responsable'),'#6250d6')}${kpi('Semana '+m.semanaNum,nm(m.totalSemanaKg)+' '+uM,'Solo turno '+nomT+' · '+m.semana.dias.filter(d=>d.hayDatos).length+' de 7 días','#157a3b')}`
-      :`${kpi('Turno noche · '+esc(m.noche.fechaTxt),nm(m.noche.kg)+' '+uM,subT(m.noche),'#2a78d6')}${kpi('Turno día · '+esc(m.dia.fechaTxt),nm(m.dia.kg)+' '+uM,subT(m.dia),'#eb6834')}${kpi('Total del día',nm(m.totalDiaKg)+' '+uM,'Noche + día','#0a2745')}${kpi('Semana '+m.semanaNum,nm(m.totalSemanaKg)+' '+uM,m.semana.dias.filter(d=>d.hayDatos).length+' de 7 días con datos','#157a3b')}`;
+    const kpis=solo?`${kpi('Turno '+nomT+' · '+esc(T.fechaTxt),nm(T.kg)+' '+uM,subT(T),v==='NOCHE'?'#2a78d6':'#eb6834')}${kpi(UN,n0(T.bolsas),exNom?n2(pal(bl[0]))+' '+m.extra:'Peso '+n2(T.pesoKg)+' kg','#0a2745')}${kpi('Jornada',T.jornadaH!==null?n2(T.jornadaH)+' h':'—',esc(T.supervisor||'Sin responsable'),'#6250d6')}${kpi('Semana '+m.semanaNum,nm(m.totalSemanaKg)+' '+uM,netoP(m.totalSemanaNeto)+'Solo turno '+nomT+' · '+m.semana.dias.filter(d=>d.hayDatos).length+' de 7 días','#157a3b')}`
+      :`${kpi('Turno noche · '+esc(m.noche.fechaTxt),nm(m.noche.kg)+' '+uM,subT(m.noche),'#2a78d6')}${kpi('Turno día · '+esc(m.dia.fechaTxt),nm(m.dia.kg)+' '+uM,subT(m.dia),'#eb6834')}${kpi('Total del día',nm(m.totalDiaKg)+' '+uM,m.conNeto?'Neto '+n2(m.totalDiaNeto)+' kg · dif. '+n2(m.totalDiaKg-m.totalDiaNeto):'Noche + día','#0a2745')}${kpi('Semana '+m.semanaNum,nm(m.totalSemanaKg)+' '+uM,m.conNeto?'Neto '+n2(m.totalSemanaNeto)+' kg':m.semana.dias.filter(d=>d.hayDatos).length+' de 7 días con datos','#157a3b')}`;
     const obs=[m.noche.observaciones&&`<p><b>Noche:</b> ${esc(m.noche.observaciones).replace(/\n/g,'<br>')}</p>`,m.dia.observaciones&&`<p><b>Día:</b> ${esc(m.dia.observaciones).replace(/\n/g,'<br>')}</p>`].filter(Boolean).join('')||'<p class="hl-sub">Sin observaciones.</p>';
     return `<h1>Reporte diario de producción · ${esc(PR().nombre)}</h1><p class="hl-sub">${solo?`Solo el <b>turno ${nomT} del ${esc(fechaTxt(v==='NOCHE'?m.fNoche:f))}</b>.`:`Igual que el Excel de la planta: la <b>noche del ${esc(fechaTxt(m.fNoche))}</b> más el <b>día del ${esc(fechaTxt(f))}</b>.`} Kilos reales (${Object.keys(m.pesos).filter(k=>m.presentaciones.some(p=>p.presentacion===k)||PR().presentaciones.includes(k)).map(k=>esc(k)+' = '+esc(String(m.pesos[k]))+' kg').join(' · ')} por ${m.una}).</p>
       ${S.msg?`<div class="hl-msg ${S.msg.tipo==='ok'?'k':'e'}" role="status">${esc(S.msg.texto)}</div>`:''}

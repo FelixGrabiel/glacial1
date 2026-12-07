@@ -175,3 +175,8 @@ Prueba: `tests/hielo-programacion-vista.e2e.js`.
 - Si la lista va **numerada** («1. Nombre», «2. Nombre»…), solo cuentan las líneas numeradas: los títulos de grupo («Máquinas», «Tolva manual») no son personas. Sin números, cuenta cada línea. Un nombre repetido cuenta una vez.
 - Debajo de la lista sale en vivo «Personal escrito: 8 de 10 · faltan 2» (rojo) o «✓ Personal escrito: 10 de 10» (verde).
 - Código: `personasEscritas`, `controlPersonal` y `validarFinalizar` en `js/hielo/97-hielo.js`. Prueba: `tests/hielo-personal.test.js`.
+
+## Avance y cierre: kg neto y bruto (07/12/2026)
+El Avance y cierre sigue calculando en **neto** (3 / 1.5 kg por bolsa) y ahora muestra también el **bruto** (3.25 / 1.75) para conciliar con el Reporte diario:
+cada presentación dice «… kg neto · … kg bruto» y al final van «TOTAL KILOS NETO», «TOTAL KILOS BRUTO» y la diferencia (texto e imagen). Vasos no cambia.
+Modelo: `kg` (neto) y `kgBruto` en `modeloAvanceCierre` (97-hielo.js).
