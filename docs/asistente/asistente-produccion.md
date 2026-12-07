@@ -219,6 +219,7 @@ Para pedir, contar y recibir exactamente lo que se usa, cada variante es su prop
 ## Reportes en Excel por turno (01/12/2026)
 «Previsualizar» y «Descargar Excel» (Resumen general y Resumen por línea) traen **solo el turno elegido** en el selector «Turno» del Asistente: **Mañana + Intermedio** o **Noche**. Antes juntaban los dos.
 - El turno filtra los cuadros (producción), las paradas, las mermas y el personal del Tareo.
+- **Personal por línea (07/12/2026):** se juntan el personal del **reporte del supervisor** (el mismo del Reporte diario) y el del **Tareo** (Producción y Maquinistas) con esa línea, sin repetir (mismo nombre aunque cambie el orden de las palabras o las tildes). Primero van los del supervisor; luego quien solo figura en el Tareo, con su asistencia («Sin registro» si nadie la marcó). Debajo de TOTAL PERSONAL se lee «N en el reporte del supervisor (como el Reporte diario) · M solo en el Tareo (nombres)». Antes, si el Tareo tenía a alguien en la línea, se ignoraba el reporte del supervisor (caso PET2 05/12: salían 2 maquinistas en vez de las 7 personas).
 - La tarjeta dice qué turno se va a exportar.
 - El encabezado de cada hoja muestra «Turno …» y el archivo lleva `_Dia` o `_Noche` en el nombre.
 - Las correcciones guardadas en la vista previa se guardan con el nombre del archivo. Las que se hicieron antes en el archivo con los dos turnos juntos no pasan al archivo nuevo.
