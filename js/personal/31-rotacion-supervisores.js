@@ -22,7 +22,21 @@ const ROT_SUP_ATAJOS={
   'NOCHE':[{etq:'12 h noche (19:00–07:00)',inicio:'19:00',fin:'07:00'}]
 };
 
+/* Botones «PINTAR» y botones rápidos del editor: un toque asigna turno y horario juntos (mismo guardado y auditoría de siempre). */
+const ROT_SUP_RAPIDOS=[
+  {etq:'Día 07–19',valor:'DÍA',inicio:'07:00',fin:'19:00'},
+  {etq:'Día 07–15',valor:'DÍA',inicio:'07:00',fin:'15:00'},
+  {etq:'Intermedio 14–22',valor:'INTERMEDIO',inicio:'14:00',fin:'22:00'},
+  {etq:'Noche 19–07',valor:'NOCHE',inicio:'19:00',fin:'07:00'},
+  {etq:'Noche 22–07',valor:'NOCHE',inicio:'22:00',fin:'07:00'},
+  {etq:'Descanso',valor:'DESCANSO',inicio:'',fin:''},
+  {etq:'Vacaciones',valor:'VACACIONES',inicio:'',fin:''},
+  {etq:'Licencia',valor:'LICENCIA',inicio:'',fin:''}
+];
+const ROT_SUP_CON_HORAS=['DÍA','INTERMEDIO','NOCHE'];
+
 let rotSupSemanaVista=null;
+let rotSupSecciones={tiempo:false,excepciones:false,historial:false};   // secciones plegables abiertas (se conservan al redibujar)
 let rotSupFiltroHistorial='';
 
 /* Modo visualización general: la cuenta consulta la rotación pero no la modifica (aunque tenga el permiso guardado). */
@@ -359,6 +373,9 @@ function rotSupPublicar(){
   const r=rotSupObtenerVista();
   const errores=rotSupValidarPublicacion(r);
   if(errores.length){alert('No se puede publicar:\n\n'+errores.slice(0,12).join('\n'));return;}
+  // Cobertura: solo aviso. Se puede publicar igual, pero hay que confirmarlo.
+  const cob=rotSupCobertura(r,rotSupDias(r.desde),rotSupSupervisores());
+  if(cob.faltas.length&&!confirm(`Falta cubrir ${cob.faltas.length} turno${cob.faltas.length===1?'':'s'}:\n\n${cob.faltas.slice(0,14).join('\n')}\n\n¿Publicar de todos modos?`))return;
   const yaPublicada=r.estado==='PUBLICADA';
   const pregunta=yaPublicada
     ? `¿Deseas actualizar la rotación publicada de la semana ${r.semana}?`
@@ -481,6 +498,91 @@ function rotSupAgregarExcepcion(){
   renderRotacionSupervisores();
 }
 
+/* ---------- Cálculos puros (probados en tests/rotacion-supervisores-cobertura.test.js) ---------- */
+function rotSupHorasTurno(a){
+  if(!a||!ROT_SUP_CON_HORAS.includes(a.turno))return 0;
+  const m=t=>{const x=/^(\d{1,2}):(\d{2})$/.exec(String(t||''));return x?Number(x[1])*60+Number(x[2]):null;};
+  const i=m(a.inicio),f=m(a.fin);if(i===null||f===null)return 0;
+  return ((f<=i?f+1440:f)-i)/60;
+}
+/* Horas y días trabajados de un supervisor en la semana. */
+function rotSupTotales(r,username,dias){
+  const d=rotSupDetalleUsuario(r,username)||{dias:{}};
+  let horas=0,trabajados=0;
+  dias.forEach(f=>{const a=d.dias?.[f];const h=rotSupHorasTurno(a);if(h>0){horas+=h;trabajados++;}});
+  return {horas:Math.round(horas*10)/10,dias:trabajados};
+}
+/* Cobertura por día: cada día necesita al menos un supervisor de DÍA y uno de NOCHE (el INTERMEDIO es opcional). */
+function rotSupCobertura(r,dias,supervisores){
+  const porDia=dias.map((f,i)=>{
+    const dia=[],noche=[],intermedio=[];
+    supervisores.forEach(u=>{
+      const a=(rotSupDetalleUsuario(r,u.username)||{}).dias?.[f];
+      const corto=String(u.nombre||u.username).split(' ')[0];
+      if(a?.turno==='DÍA')dia.push(corto);else if(a?.turno==='NOCHE')noche.push(corto);else if(a?.turno==='INTERMEDIO')intermedio.push(corto);
+    });
+    return {fecha:f,idx:i,dia,noche,intermedio,faltaDia:!dia.length,faltaNoche:!noche.length};
+  });
+  const faltas=[];
+  porDia.forEach(p=>{
+    const etq=ROT_SUP_DIAS_ETQ[p.idx].charAt(0)+ROT_SUP_DIAS_ETQ[p.idx].slice(1).toLowerCase()+' '+rotSupFechaVisible(p.fecha).slice(0,5);
+    if(p.faltaDia)faltas.push(etq+' · DÍA sin supervisor');
+    if(p.faltaNoche)faltas.push(etq+' · NOCHE sin supervisor');
+  });
+  // Texto corto para el aviso: agrupado por día («Mar 08/12: día y noche»), o «toda la semana» si no hay nada asignado.
+  const conFalta=porDia.filter(p=>p.faltaDia||p.faltaNoche);
+  const etqDia=p=>ROT_SUP_DIAS_ETQ[p.idx].charAt(0)+ROT_SUP_DIAS_ETQ[p.idx].slice(1).toLowerCase()+' '+rotSupFechaVisible(p.fecha).slice(0,5);
+  const que=p=>p.faltaDia&&p.faltaNoche?'día y noche':p.faltaDia?'día':'noche';
+  const resumen=conFalta.length===porDia.length&&conFalta.every(p=>p.faltaDia&&p.faltaNoche)
+    ?'Toda la semana: falta supervisor de día y de noche.'
+    :conFalta.map(p=>etqDia(p)+' · '+que(p).toUpperCase()+' sin supervisor').join(' · ');
+  return {porDia,faltas,resumen};
+}
+/* «Rotar semana anterior»: cada supervisor recibe los turnos que tuvo el supervisor ANTERIOR de la lista la semana pasada
+   (el primero recibe los del último). Devuelve los detalles nuevos; no guarda. */
+function rotSupDetallesRotados(ant,supervisores,diasNuevos){
+  const diasA=rotSupDias(ant.desde),n=supervisores.length;
+  return supervisores.map((u,i)=>{
+    const origen=supervisores[(i-1+n)%n];
+    const prev=rotSupDetalleUsuario(ant,origen.username);
+    const dias={};
+    diasNuevos.forEach((f,k)=>{const a=prev?.dias?.[diasA[k]]||{estado:'DESCANSO',turno:'DESCANSO',inicio:'',fin:''};dias[f]={...a};});
+    return {username:u.username,nombre:u.nombre||u.username,linea:u.linea||'',dias};
+  });
+}
+
+function rotSupRotarAnterior(){
+  if(!rotSupPuedeGestionar())return;
+  if(!rotSupResolverPendientes())return;
+  const actual=rotSupObtenerVista();
+  if(actual.estado==='CERRADA')return;
+  const ant=rotSupItems().filter(r=>r.desde<actual.desde).sort((a,b)=>b.desde.localeCompare(a.desde))[0];
+  if(!ant){alert('No existe una semana anterior para rotar.');return;}
+  const sups=rotSupSupervisores();
+  if(sups.length<2){alert('Se necesitan al menos dos supervisores para rotar.');return;}
+  if(!confirm(`Cada supervisor recibirá los turnos que tuvo el supervisor anterior de la lista en la semana ${ant.semana}.\n(${sups.map(u=>String(u.nombre||u.username).split(' ')[0]).join(' → ')} → vuelve al primero)\n\nSe reemplaza lo asignado en esta semana. ¿Continuar?`))return;
+  actual.detalles=rotSupDetallesRotados(ant,sups,rotSupDias(actual.desde));
+  actual.auditoria=[...(actual.auditoria||[]),rotSupAuditoria('ROTÓ SEMANA ANTERIOR',{origen:ant.id})];
+  rotSupGuardarColeccion(actual);
+  renderRotacionSupervisores();
+}
+
+/* «Reemplazo / cobertura…» desde el editor del cuadro: abre la sección de cambios excepcionales con el supervisor y el día ya puestos. */
+function rotSupPrepararExcepcion(username){
+  rotSupSecciones.excepciones=true;
+  const st=window.glacialRotGrid&&window.glacialRotGrid.estado('rot-sup');
+  const r=rotSupObtenerVista();
+  const fecha=st&&st.sel?rotSupDias(r.desde)[st.sel.d]:'';
+  const turno=st&&st.base&&ROT_SUP_CON_HORAS.includes(st.base.turno)?st.base.turno:'';
+  const sec=document.getElementById('rot-sup-sec-excepciones');if(sec)sec.open=true;
+  const fijar=(id,v)=>{const e=document.getElementById(id);if(e&&v)e.value=v;};
+  fijar('rot-sup-ex-original',username);fijar('rot-sup-ex-fecha',fecha);fijar('rot-sup-ex-turno',turno);
+  const foco=document.getElementById('rot-sup-ex-reemplazo');
+  if(foco){foco.scrollIntoView&&foco.scrollIntoView({block:'center',behavior:'smooth'});foco.focus({preventScroll:true});}
+  else if(r.estado!=='PUBLICADA')alert('Publica la rotación antes de registrar una cobertura excepcional.');
+}
+function rotSupToggleSeccion(clave,el){ if(el)rotSupSecciones[clave]=!!el.open; }
+
 function rotSupEsc(v){
   return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 }
@@ -498,9 +600,19 @@ function rotSupConfigCuadro(r,dias,supervisores,bloqueado){
     dias:dias.map((f,i)=>{const p=f.split('-');return {fecha:f,etq:ROT_SUP_DIAS_ETQ[i],corta:p[2]+'/'+p[1],largo:ROT_SUP_DIAS_LARGO[i]+' '+p[2]+'/'+p[1],hoy:f===hoy};}),
     filas:supervisores.map(u=>{
       const d=rotSupDetalleUsuario(r,u.username)||{dias:{}};
+      const t=rotSupTotales(r,u.username,dias);
       return {id:u.username,nombre:u.nombre||u.username,sub:u.linea||'Todas las líneas',
+        total:{principal:String(t.horas).replace('.',',')+' h',sub:t.dias+(t.dias===1?' día':' días')},
         celdas:dias.map(f=>{const a=d.dias?.[f]||{turno:'DESCANSO',inicio:'',fin:''};return {valor:a.turno||'DESCANSO',inicio:a.inicio||'',fin:a.fin||''};})};
     }),
+    rapidos:ROT_SUP_RAPIDOS,repetir:true,compacto:true,vistaMovil:true,colTotal:'HORAS',
+    pie:{titulo:'Cobertura',sub:'quién cubre cada turno',celdas:rotSupCobertura(r,dias,supervisores).porDia.map(p=>({lineas:[
+      p.faltaDia?{txt:'☀ Falta día',clase:'falta'}:{txt:'☀ '+p.dia.join(', '),clase:'ok'},
+      ...(p.intermedio.length?[{txt:'◐ '+p.intermedio.join(', '),clase:'ok'}]:[]),
+      p.faltaNoche?{txt:'☾ Falta noche',clase:'falta'}:{txt:'☾ '+p.noche.join(', '),clase:'ok'}
+    ]}))},
+    herramientas:bloqueado?'':`<button type="button" class="btn btn-ghost" onclick="rotSupCopiarAnterior()">Copiar semana anterior</button><button type="button" class="btn btn-ghost" onclick="rotSupRotarAnterior()">Rotar semana anterior ↻</button>`,
+    accionesFila:bloqueado?[]:[{etq:'Reemplazo / cobertura…',fn:'rotSupPrepararExcepcion'}],
     catalogo:ROT_SUP_TURNOS.map(t=>({valor:t,etq:t,clase:ROT_SUP_CLASE_TURNO[t]||'otro',horas:['DÍA','INTERMEDIO','NOCHE'].includes(t),base:ROT_SUP_HORARIOS_BASE[t]||null,atajos:ROT_SUP_ATAJOS[t]||[]})),
     bloqueado,mensajeBloqueo:'La rotación está CERRADA: reábrela para editar.',
     aplicar:'rotSupAplicarCeldaGrid',rerender:'renderRotacionSupervisores'
@@ -529,7 +641,7 @@ function renderRotacionSupervisores(){
   const prev=new Date(rotSupParseFecha(r.desde));prev.setDate(prev.getDate()-7);
   const next=new Date(rotSupParseFecha(r.desde));next.setDate(next.getDate()+7);
   const bloqueado=!rotSupPuedeGestionar() || r.estado==='CERRADA';
-  const opciones=ROT_SUP_TURNOS.map(t=>`<option value="${t}">${t}</option>`).join('');
+  const cobertura=rotSupCobertura(r,dias,supervisores);
 
   main.innerHTML=`
   <section class="rot-sup-page">
@@ -540,6 +652,17 @@ function renderRotacionSupervisores(){
       .rot-sup-badge.pub{background:#e3f4ea;color:#14532d}.rot-sup-badge.cer{background:#fde7e5;color:#8a1c13}.rot-sup-badge.bor{background:#fff4dc;color:#7a5200}
       .rot-sup-audit{font-size:12px;max-height:180px;overflow:auto}.rot-sup-muted{color:var(--muted);font-size:12px}
       .rot-sup-page{overflow-x:clip}
+      .rot-sup-alerta{margin-top:12px;border:1px solid #f0b4ae;background:#fdeceb;color:#7a1d14;border-radius:10px;padding:10px 14px;font-size:13.5px;line-height:1.45}
+      .rot-sup-alerta b{display:block;font-size:14px}
+      .rot-sup-alerta.ok{border-color:#b7dfc5;background:#e9f6ee;color:#14532d}
+      .rot-sup-sec{background:#fff;border:1px solid var(--line);border-radius:12px;margin-top:12px}
+      .rot-sup-sec>summary{cursor:pointer;list-style:none;display:flex;justify-content:space-between;align-items:center;gap:10px;padding:14px;font-weight:800;font-size:15px;min-height:24px}
+      .rot-sup-sec>summary::-webkit-details-marker{display:none}
+      .rot-sup-sec>summary::after{content:'▾';font-size:14px;color:var(--muted);transition:transform .15s}
+      .rot-sup-sec[open]>summary::after{transform:rotate(180deg)}
+      .rot-sup-sec>summary small{font-weight:600;color:var(--muted);font-size:12.5px;margin-left:auto}
+      .rot-sup-sec-cuerpo{padding:0 14px 14px}
+      .rot-sup-sec-cuerpo>.rot-sup-card{margin-top:0;border:0;padding:0}
       @media(max-width:700px){.rot-sup-page{padding:12px 10px}.rot-sup-actions .btn{min-height:44px;flex:1 1 auto}}
     </style>
     <div class="rot-sup-head">
@@ -558,17 +681,25 @@ function renderRotacionSupervisores(){
       <button class="btn btn-ghost" onclick="rotSupSeleccionarSemana('${rotSupFechaISO(prev)}')">← Semana anterior</button>
       <button class="btn btn-ghost" onclick="rotSupSeleccionarSemana('${rotSupFechaISO(rotSupLunes(new Date()))}')">Semana actual</button>
       <button class="btn btn-ghost" onclick="rotSupSeleccionarSemana('${rotSupFechaISO(next)}')">Semana siguiente →</button>
-      ${soloVer?'':`<button class="btn btn-ghost" onclick="rotSupCopiarAnterior()" ${bloqueado?'disabled':''}>Copiar semana anterior</button>
-      <button class="btn btn-ghost" onclick="rotSupGuardarBorrador()" ${bloqueado?'disabled':''}>${r.estado==='PUBLICADA'?'Guardar cambios':'Guardar borrador'}</button>
+      ${soloVer?'':`<button class="btn btn-ghost" onclick="rotSupGuardarBorrador()" ${bloqueado?'disabled':''}>${r.estado==='PUBLICADA'?'Guardar cambios':'Guardar borrador'}</button>
       <button class="btn btn-glacial" onclick="rotSupPublicar()" ${bloqueado?'disabled':''}>${r.estado==='PUBLICADA'?'Actualizar publicación':'Publicar rotación'}</button>
       ${r.estado==='PUBLICADA'?`<button class="btn btn-ghost" onclick="rotSupCerrar()">Cerrar semana</button>`:''}
       ${r.estado==='CERRADA'?`<button class="btn btn-glacial" onclick="rotSupReabrir()">Reabrir rotación</button>`:''}`}
     </div>
 
+    ${cobertura.faltas.length?`<div class="rot-sup-alerta" role="status"><b>⚠ ${r.estado==='PUBLICADA'?'Falta cubrir':'Antes de publicar falta cubrir'} ${cobertura.faltas.length} turno${cobertura.faltas.length===1?'':'s'}</b>${rotSupEsc(cobertura.resumen)}</div>`
+      :(supervisores.length?`<div class="rot-sup-alerta ok" role="status">✓ Todos los días tienen supervisor de día y de noche.</div>`:'')}
+
     ${window.glacialRotGrid?window.glacialRotGrid.html(rotSupConfigCuadro(r,dias,supervisores,bloqueado)):'<div class="empty-state"><p>No se cargó el cuadro de rotación.</p></div>'}
 
-    <div class="rot-sup-card">
-      <h3 style="margin-top:0">Cambio / cobertura excepcional</h3>
+    <details class="rot-sup-sec" id="rot-sup-sec-tiempo" hidden ${rotSupSecciones.tiempo?'open':''} ontoggle="rotSupToggleSeccion('tiempo',this)">
+      <summary>Tiempo extra de supervisores <small id="rot-sup-sec-tiempo-n"></small></summary>
+      <div class="rot-sup-sec-cuerpo" id="rot-sup-sec-tiempo-cuerpo"></div>
+    </details>
+
+    <details class="rot-sup-sec" id="rot-sup-sec-excepciones" ${rotSupSecciones.excepciones?'open':''} ontoggle="rotSupToggleSeccion('excepciones',this)">
+      <summary>Cambios / coberturas excepcionales <small>${(r.excepciones||[]).length?(r.excepciones.length+' registrado'+(r.excepciones.length===1?'':'s')):'Sin excepciones'}</small></summary>
+      <div class="rot-sup-sec-cuerpo">
       ${soloVer?'':`<div class="rot-sup-actions">
         <input id="rot-sup-ex-fecha" type="date" min="${r.desde}" max="${r.hasta}" value="${r.desde}">
         <select id="rot-sup-ex-original"><option value="">Supervisor original</option>${supervisores.map(u=>`<option value="${rotSupEsc(u.username)}">${rotSupEsc(u.nombre||u.username)}</option>`).join('')}</select>
@@ -576,16 +707,17 @@ function renderRotacionSupervisores(){
         <select id="rot-sup-ex-turno"><option value="">Turno</option>${['DÍA','INTERMEDIO','NOCHE'].map(t=>`<option>${t}</option>`).join('')}</select>
         <input id="rot-sup-ex-motivo" placeholder="Motivo: cobertura, falta, emergencia...">
         <button class="btn btn-ghost" onclick="rotSupAgregarExcepcion()" ${r.estado!=='PUBLICADA'?'disabled':''}>Registrar excepción</button>
-      </div>`}
-      ${(r.excepciones||[]).map(e=>`<div class="rot-sup-muted" style="margin-top:8px">${e.fecha} · ${rotSupEsc(e.supervisorOriginal)} → ${rotSupEsc(e.supervisorReemplazo)} · ${e.turno} · ${rotSupEsc(e.motivo)}</div>`).join('') || '<div class="rot-sup-muted">Sin excepciones.</div>'}
-    </div>
+      </div>${r.estado!=='PUBLICADA'?'<div class="rot-sup-muted" style="margin-top:6px">Se habilita cuando la rotación está publicada.</div>':''}`}
+      ${(r.excepciones||[]).map(e=>`<div class="rot-sup-muted" style="margin-top:8px">${e.fecha} · ${rotSupEsc(e.supervisorOriginal)} → ${rotSupEsc(e.supervisorReemplazo)} · ${e.turno} · ${rotSupEsc(e.motivo)}</div>`).join('')}
+      </div>
+    </details>
 
-    <div class="rot-sup-card">
-      <h3 style="margin-top:0">Historial / auditoría</h3>
-      <div class="rot-sup-audit">
+    <details class="rot-sup-sec" id="rot-sup-sec-historial" ${rotSupSecciones.historial?'open':''} ontoggle="rotSupToggleSeccion('historial',this)">
+      <summary>Historial / auditoría <small>${(r.auditoria||[]).length} movimiento${(r.auditoria||[]).length===1?'':'s'}</small></summary>
+      <div class="rot-sup-sec-cuerpo"><div class="rot-sup-audit">
         ${(r.auditoria||[]).slice().reverse().map(a=>`<div>${new Date(a.fechaHora).toLocaleString('es-PE')} · <strong>${rotSupEsc(a.nombre||a.usuario)}</strong> · ${rotSupEsc(a.accion)}</div>`).join('') || 'Sin movimientos.'}
-            </div>
-    </div>
+      </div></div>
+    </details>
   </section>`;
   if(window.glacialRotGrid)window.glacialRotGrid.activar('rot-sup');
 }
