@@ -35,10 +35,10 @@ ok(ws.getCell('F3').value==='BIDONES 7 L','sin título con presentación (modelo
 ok(wt.getWorksheet('Reporte diario').getCell('F3').value==='PET 2 – GLACIAL S/G · SCALA C/G 625 ML','el encabezado del Excel muestra la presentación al lado de la línea (04/12/2026)');}
 const formulas=[];ws.eachRow(r=>r.eachCell(c=>{if(c.formula)formulas.push([c.address,c.formula,c.result]);}));
 const f=t=>formulas.find(x=>x[1].includes(t));
-ok(f('MOD(')&&/MOD\(\w+\d+-\w+\d+,1\)\*24/.test(f('MOD(')[1]),'horas de producción con fórmula (cruza la medianoche con MOD)');
+ok(f('MOD(')&&/MOD\(\w+\d+-\w+\d+,1\)\)$/.test(f('MOD(')[1]),'horas de producción con fórmula (cruza la medianoche con MOD), en fracción de día para h:mm (08/12/2026)');
 const aro=formulas.filter(x=>/^J/.test(x[0])&&/MOD\(/.test(x[1]))[0];
-ok(aro&&aro[2]===4,'el formato que cruza la medianoche (23:00 → 03:00) da 4 h');
-ok(formulas.some(x=>/IFERROR\(\w+\d+\/\w+\d+,0\)/.test(x[1])&&Math.abs(x[2]-776.25)<1e-9),'ratio real = efectiva ÷ horas de producción (fórmula)');
+ok(aro&&Math.abs(aro[2]*24-4)<1e-9&&ws.getCell(aro[0]).numFmt==='[h]:mm','el formato que cruza la medianoche (23:00 → 03:00) da 4 h y se ve como 4:00');
+ok(formulas.some(x=>/IFERROR\(\w+\d+\/\(\w+\d+\*24\),0\)/.test(x[1])&&Math.abs(x[2]-776.25)<1e-9),'ratio real = efectiva ÷ horas de producción (fórmula; horas en h:mm × 24)');
 ok(formulas.some(x=>/^MAX\(0,\w+\d+-\w+\d+\)$/.test(x[1])&&x[2]===290),'no cumplida = MAX(0, programada − efectiva)');
 ok(formulas.filter(x=>/^SUM\(/.test(x[1])).length>=4,'totales del turno, paradas y semana con SUM');
 ok((ws.conditionalFormattings||ws._conditionalFormattings||[]).length>=2||JSON.stringify(ws.model.conditionalFormattings||[]).includes('lessThan'),'formato condicional: horas efectivas negativas en rojo y barras de datos');

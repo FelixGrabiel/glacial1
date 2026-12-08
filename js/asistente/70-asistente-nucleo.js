@@ -192,8 +192,11 @@
         if(x.reporte&&x.reporte.recordId!==r.id){const a=x.reporte;a.efectiva+=prod;a.finalizado=a.finalizado&&(String(r.estadoRegistro||'')==='FINALIZADO'||q.estadoCuadro==='FINALIZADO');
           a.paradasProgramadas=a.paradasProgramadas.concat((q.paradasProgramadas||[]).map(p=>({descripcion:textoParadaN(p),minutos:num(p.tiempoMin),equipo:p.equipo||''})));
           a.paradasNoProgramadas=a.paradasNoProgramadas.concat((q.paradasNoProgramadas||[]).map(p=>({descripcion:textoParadaN(p),minutos:num(p.tiempoMin),equipo:p.equipo||'',causa:p.causa||''})));
-          a.mermas=(a.mermas||[]).concat(mermasQ);a.horaFin=q.horaFin||a.horaFin;return;}
+          a.mermas=(a.mermas||[]).concat(mermasQ);a.horaFin=q.horaFin||a.horaFin;
+          a.calidad=num(a.calidad)+num(q.produccion&&q.produccion.calidad);a.co2=num(a.co2)+num(q.insumosBebida&&q.insumosBebida.co2Kg);a.ratioNominal=a.ratioNominal||num(q.ratioNominal);return;}
         x.reporte={recordId:r.id,mermas:mermasQ,indice:i,lote:q.lote||'',horaInicio:q.horaInicio||'',horaFin:q.horaFin||'',efectiva:prod,
+          // 08/12/2026: muestras de calidad, CO2 (kg, PET2 con gas/saborizada) y ratio nominal del cuadro, para el Reporte General.
+          calidad:num(q.produccion&&q.produccion.calidad),co2:num(q.insumosBebida&&q.insumosBebida.co2Kg),ratioNominal:num(q.ratioNominal),
           finalizado:String(r.estadoRegistro||'')==='FINALIZADO'||q.estadoCuadro==='FINALIZADO',
           paradasProgramadas:(q.paradasProgramadas||[]).map(p=>({descripcion:textoParadaN(p),minutos:num(p.tiempoMin),equipo:p.equipo||''})),
           paradasNoProgramadas:(q.paradasNoProgramadas||[]).map(p=>({descripcion:textoParadaN(p),minutos:num(p.tiempoMin),equipo:p.equipo||'',causa:p.causa||''})),

@@ -16,7 +16,7 @@
   const num=v=>{const n=Number(v);return Number.isFinite(n)?n:0;};
   const C={marino:'0B2540',sub:'17406B',subTxt:'CFE3F3',acento:'0E7CC1',alt:'F5F9FC',franja:'DCEAF6',kpi:'EAF4FB',kpiTxt:'5F7387',capt:'1F4FB4',
     porCompletar:'FFF9E0',verde:'DCFCE7',verdeTx:'166534',ambar:'FEF3C7',ambarTx:'92400E',rojo:'FEE2E2',rojoTx:'991B1B',azulClaro:'E0F2FE',azulTx:'075985',blanco:'FFFFFF',gris:'5F7387'};
-  const FMT={miles:'#,##0;\\-#,##0;\\–',pct:'0.0%',hora:'hh:mm',dec2:'#,##0.00;\\-#,##0.00;\\–',factor:'0.000000',horas:'0.00;\\-0.00;\\–',kg:'#,##0.00;\\-#,##0.00;\\–'};
+  const FMT={miles:'#,##0;\\-#,##0;\\–',pct:'0.0%',hora:'hh:mm',dec2:'#,##0.00;\\-#,##0.00;\\–',factor:'0.000000',horas:'0.00;\\-0.00;\\–',hm:'[h]:mm;\\-[h]:mm;\\–',kg:'#,##0.00;\\-#,##0.00;\\–'};
   const HOJA={PET1:'PET1',PET2:'PET2',B7L:'B7L',C20L:'CAJAS 20L',B20L:'B20L'};
   const ref=(hoja,celda)=>(/[^A-Za-z0-9_]/.test(hoja)?`'${hoja}'`:hoja)+'!'+celda;
   const fechaTxt=f=>{const m=String(f||'').match(/^(\d{4})-(\d{2})-(\d{2})$/);return m?m[3]+'/'+m[2]+'/'+m[1]:String(f||'');};
@@ -45,7 +45,8 @@
       const cuadros=cs.map(c=>({codigo:c.codigoDia,clave:c.clave,bloque:c.bloque,marca:c.marca,presentacion:c.presentacion,lote:c.reporte&&c.reporte.lote||'',
         inicio:horaFrac(c.reporte&&c.reporte.horaInicio),fin:horaFrac(c.reporte&&c.reporte.horaFin),programado:num(c.programado),producido:num(c.producido),
         cierre:c.reporte&&c.reporte.finalizado?'Confirmado':(num(c.producido)>0?'Sin cierre':'Sin producción'),supervisor:c.reporte&&c.reporte.supervisor||'',
-        unidadesPorPaleta:c.unidadesPorPaleta,fuente:c.fuenteProduccion}));
+        unidadesPorPaleta:c.unidadesPorPaleta,fuente:c.fuenteProduccion,
+        ratioNominal:num(c.reporte&&c.reporte.ratioNominal)||null,calidad:c.reporte?num(c.reporte.calidad):null,co2:c.reporte&&num(c.reporte.co2)>0?num(c.reporte.co2):null}));
       // Paradas: las del reporte diario (por cuadro). Si la línea no tiene reporte en un bloque, las de Avance/Cierre: con un solo cuadro se le
       // asignan; con varios quedan «Sin asignar» (se cuentan en el total de la línea, no en un cuadro) y se avisa en Observaciones.
       const paradas=[];
@@ -235,7 +236,8 @@
     m.lineas.forEach(l=>{
       const cod=k=>l.cuadros.find(c=>c.codigo===k)||null;
       l.cuadros.forEach(c=>{add(l,c,'Producción','Programado',c.programado,l.unidad);add(l,c,'Producción','Producido',c.producido,l.unidad);
-        if(c.programado>0)add(l,c,'Producción','Cumplimiento',Math.round(c.producido/c.programado*1000)/10,'%');});
+        if(c.programado>0)add(l,c,'Producción','Cumplimiento',Math.round(c.producido/c.programado*1000)/10,'%');
+        if(c.calidad>0)add(l,c,'Producción','Muestras de calidad',c.calidad,l.unidad);if(c.co2>0)add(l,c,'Insumo','CO2',c.co2,'kg');});
       l.paradas.forEach(p=>add(l,cod(p.cuadro),'Parada '+(p.tipo||'').toLowerCase(),p.motivo||'—',p.minutos,'min'));
       l.mermas.forEach(x=>add(l,cod(x.cuadro),'Merma ('+x.validacion+')',x.material,x.cantidad,x.unidad));
       l.insumos.forEach(x=>{const c=cod(x.cuadro);const teo=x.factorPorUnd!==null&&c?N.red(c.producido*x.factorPorUnd,4):null;
@@ -311,7 +313,7 @@
   /* ---------- hoja de línea (17 columnas A..Q) ---------- */
   function hojaLinea(ws,l,m){
     const NC=17;
-    [10,15,13,14,14,13,12,12,11,13,12,12,12,11,11,15,18].forEach((w,i)=>{ws.getColumn(i+1).width=w;});
+    [10,15,13,14,14,13,12,12,11,13,12,12,12,11,11,15,18,11,12,11,10].forEach((w,i)=>{ws.getColumn(i+1).width=w;});   // R..U: ratio nominal, H nominal, muestras, CO2 (08/12/2026)
     const marcas=[...new Set(l.cuadros.map(c=>c.marca+' '+c.presentacion))];
     encabezado(ws,NC,'GLACIAL · Línea '+l.nombre,`Fecha operativa ${fechaTxt(m.fecha)}${m.turnoTexto?"  ·  Turno "+m.turnoTexto:""}  ·  Cierre general de Producción`,
       `Unidad: ${l.unidad}   ·   Bloque: ${l.bloques}   ·   ${marcas.length} marca${marcas.length===1?'':'s'}${marcas.length?': '+marcas.join(', '):''}${l.motivo?'   ·   '+l.motivo:''}`,m.simulado,{texto:'← Resumen general',destino:"#'Resumen general'!A1"});
@@ -329,15 +331,15 @@
     kpis(ws,8,[
       {titulo:'CUMPLIMIENTO',valor:`IF(J${T}="","–",J${T})`,fmt:FMT.pct,sub:{f:`"Producido: "&TEXT(H${T},"#,##0")&" ${l.unidad}"`}},
       {titulo:'SALDO PENDIENTE',valor:`I${T}`,sub:{f:`"Programado: "&TEXT(G${T},"#,##0")`}},
-      {titulo:'PARADAS',valor:`M${T}`,sub:{f:`"No programadas: "&L${T}&" min"`}},
-      {titulo:'HORAS EFECTIVAS',valor:`N${T}`,fmt:FMT.horas,sub:{f:`IF(O${T}="","Sin producción","Ratio: "&TEXT(O${T},"#,##0")&" ${l.unidad==='cajas'?'C/H':'B/H'}")`}},
+      {titulo:'PARADAS',valor:`M${T}`,fmt:FMT.hm,sub:{f:`"No programadas: "&TEXT(L${T},"[h]:mm")&" h"`}},
+      {titulo:'HORAS EFECTIVAS',valor:`N${T}`,fmt:FMT.hm,sub:{f:`IF(O${T}="","Sin producción","Ratio: "&TEXT(O${T},"#,##0")&" ${l.unidad==='cajas'?'C/H':'B/H'}")`}},
       {titulo:'PERSONAL PRESENTE',valor:`COUNTIFS(G${P.perIni}:G${P.perFin},"Asistió")`,sub:{f:`COUNTA(A${P.perIni}:A${P.perFin})-COUNTIFS(A${P.perIni}:A${P.perFin},"Sin registros")&" registrados"`}},
       {titulo:'MERMAS PENDIENTES',valor:`COUNTIFS(H${P.merIni}:H${P.merFin},"Pendiente")`,sub:{f:`(COUNTIFS(P${P.insIni}:P${P.insFin},">0.0001")+COUNTIFS(P${P.insIni}:P${P.insFin},"<-0.0001"))&" ítems por revisar"`}}
     ],[3,3,3,3,3,2]);                        // 17 columnas: A:C, D:F, G:I, J:L, M:O y P:Q
 
     // PRODUCCIÓN POR MARCA
     seccion(ws,P.prodTit,NC,'PRODUCCIÓN POR MARCA');
-    const cabP=['Cuadro','Marca','Presentación','Lote','Inicio','Fin','Programado','Producido','Saldo','Cumplimiento','Paradas prog. (min)','Paradas no prog. (min)','Paradas total (min)','H efectivas','Ratio / h','Cierre','Supervisor'];cabP.numDesde=4;
+    const cabP=['Cuadro','Marca','Presentación','Lote','Inicio','Fin','Programado','Producido','Saldo','Cumplimiento','Paradas prog. (h)','Paradas no prog. (h)','Paradas total (h)','H efectivas','Ratio / h','Cierre','Supervisor','Ratio nominal / h','H producción nominal','Muestras de calidad','CO2 (kg)'];cabP.numDesde=4;
     cabeceraTabla(ws,P.prodCab,cabP);
     const pr=`$D$${P.parIni}:$D$${P.parFin}`,pt=`$E$${P.parIni}:$E$${P.parFin}`,pm=`$G$${P.parIni}:$G$${P.parFin}`;
     if(!l.cuadros.length){sinRegistros(ws,P.prodIni,NC,l.motivo?'Sin registros · '+l.motivo:'Sin registros');}
@@ -347,23 +349,28 @@
       celda(ws,f,4,c.inicio,{captura:true,fmt:FMT.hora,align:'right'});celda(ws,f,5,c.fin,{captura:true,fmt:FMT.hora,align:'right'});
       celda(ws,f,6,c.programado,{captura:true,fmt:FMT.miles});celda(ws,f,7,c.producido,{captura:true,fmt:FMT.miles});
       celda(ws,f,8,{f:`MAX(G${f}-H${f},0)`},{fmt:FMT.miles});celda(ws,f,9,{f:`IF(G${f}>0,H${f}/G${f},"")`},{fmt:FMT.pct});
-      celda(ws,f,10,{f:`SUMIFS(${pm},${pr},$A${f},${pt},"Programada")`},{fmt:FMT.miles});celda(ws,f,11,{f:`SUMIFS(${pm},${pr},$A${f},${pt},"No programada")`},{fmt:FMT.miles});
-      celda(ws,f,12,{f:`K${f}+L${f}`},{fmt:FMT.miles});
-      celda(ws,f,13,{f:`IF(AND(ISNUMBER(E${f}),ISNUMBER(F${f})),ROUND(MOD(F${f}-E${f},1)*24-M${f}/60,4),"")`},{fmt:FMT.horas});
-      celda(ws,f,14,{f:`IF(AND(ISNUMBER(N${f}),N${f}>0),H${f}/N${f},"")`},{fmt:FMT.miles});
+      // 08/12/2026: tiempos en h:mm (fracción de día, formato [h]:mm); la tabla de paradas sigue en minutos (columna G).
+      celda(ws,f,10,{f:`SUMIFS(${pm},${pr},$A${f},${pt},"Programada")/1440`},{fmt:FMT.hm});celda(ws,f,11,{f:`SUMIFS(${pm},${pr},$A${f},${pt},"No programada")/1440`},{fmt:FMT.hm});
+      celda(ws,f,12,{f:`K${f}+L${f}`},{fmt:FMT.hm});
+      celda(ws,f,13,{f:`IF(AND(ISNUMBER(E${f}),ISNUMBER(F${f})),MOD(F${f}-E${f},1)-M${f},"")`},{fmt:FMT.hm});
+      celda(ws,f,14,{f:`IF(AND(ISNUMBER(N${f}),N${f}>0),H${f}/(N${f}*24),"")`},{fmt:FMT.miles});
       celda(ws,f,15,c.cierre,{align:'center'});
       const s=celda(ws,f,16,c.supervisor||null,{captura:true});if(!c.supervisor)s.fill=fill(C.porCompletar);
+      celda(ws,f,17,c.ratioNominal||null,{captura:true,fmt:FMT.miles});
+      celda(ws,f,18,{f:`IF(AND(ISNUMBER(R${f}),R${f}>0),H${f}/R${f}/24,"")`},{fmt:FMT.hm});    // horas que habría tomado a velocidad nominal
+      celda(ws,f,19,c.calidad,{captura:true,fmt:FMT.miles});celda(ws,f,20,c.co2,{captura:true,fmt:FMT.dec2});
       alterna(ws,f,NC-1,i);
     });
     const a=P.prodIni,b=P.prodFin,t=T;
     celda(ws,t,0,'TOTAL '+l.nombre,{bold:true,fill:C.franja});
-    for(let c=1;c<NC;c++)ws.getCell(t,c+1).fill=fill(C.franja);
+    for(let c=1;c<NC+4;c++)ws.getCell(t,c+1).fill=fill(C.franja);
     const tot=(c,f,fmt)=>{const x=celda(ws,t,c,{f},{fmt,bold:true});x.fill=fill(C.franja);};
     tot(4,`IF(COUNT(E${a}:E${b})=0,"",MIN(E${a}:E${b}))`,FMT.hora);tot(5,`IF(COUNT(F${a}:F${b})=0,"",MAX(F${a}:F${b}))`,FMT.hora);
     tot(6,`SUM(G${a}:G${b})`,FMT.miles);tot(7,`SUM(H${a}:H${b})`,FMT.miles);tot(8,`SUM(I${a}:I${b})`,FMT.miles);tot(9,`IF(G${t}>0,H${t}/G${t},"")`,FMT.pct);
     // Paradas de la línea: TODAS (también las «Sin asignar»), por tipo, desde la tabla de paradas.
-    tot(10,`SUMIFS(G${P.parIni}:G${P.parFin},E${P.parIni}:E${P.parFin},"Programada")`,FMT.miles);tot(11,`SUMIFS(G${P.parIni}:G${P.parFin},E${P.parIni}:E${P.parFin},"No programada")`,FMT.miles);
-    tot(12,`K${t}+L${t}`,FMT.miles);tot(13,`IF(COUNT(N${a}:N${b})=0,"",SUM(N${a}:N${b}))`,FMT.horas);tot(14,`IF(AND(ISNUMBER(N${t}),N${t}>0),H${t}/N${t},"")`,FMT.miles);
+    tot(10,`SUMIFS(G${P.parIni}:G${P.parFin},E${P.parIni}:E${P.parFin},"Programada")/1440`,FMT.hm);tot(11,`SUMIFS(G${P.parIni}:G${P.parFin},E${P.parIni}:E${P.parFin},"No programada")/1440`,FMT.hm);
+    tot(12,`K${t}+L${t}`,FMT.hm);tot(13,`IF(COUNT(N${a}:N${b})=0,"",SUM(N${a}:N${b}))`,FMT.hm);tot(14,`IF(AND(ISNUMBER(N${t}),N${t}>0),H${t}/(N${t}*24),"")`,FMT.miles);
+    tot(18,`IF(COUNT(S${a}:S${b})=0,"",SUM(S${a}:S${b}))`,FMT.hm);tot(19,`SUM(T${a}:T${b})`,FMT.miles);tot(20,`SUM(U${a}:U${b})`,FMT.dec2);
     const cierreL=!l.cuadros.some(c=>c.producido>0)?'Sin producción':(l.cuadros.filter(c=>c.producido>0).every(c=>c.cierre==='Confirmado')?'Confirmado':'Sin cierre');
     const xc=celda(ws,t,15,cierreL,{bold:true,align:'center'});xc.fill=fill(C.franja);
     const xs=celda(ws,t,16,l.supervisor||null,{bold:true});xs.fill=fill(l.supervisor?C.franja:C.porCompletar);
@@ -373,7 +380,7 @@
 
     // PARADAS
     seccion(ws,P.parTit,NC,'PARADAS');
-    const cabPa=['Evento','Marca','Presentación','Cuadro','Tipo','Equipo','Minutos','Tiempo (h)','Motivo'];cabPa.numDesde=6;
+    const cabPa=['Evento','Marca','Presentación','Cuadro','Tipo','Equipo','Minutos','Tiempo (h:mm)','Motivo'];cabPa.numDesde=6;
     cabeceraTabla(ws,P.parCab,cabPa.concat(new Array(8).fill(null)),[[8,16]]);
     const look=(colDato,fila,colCuadro)=>`IFERROR(INDEX($${colDato}$${P.prodIni}:$${colDato}$${P.prodFin},MATCH($${colCuadro}${fila},$A$${P.prodIni}:$A$${P.prodFin},0)),"")`;
     if(!l.paradas.length){for(let c=0;c<9;c++)celda(ws,P.parIni,c,c===0?'Sin registros':null,{italic:true,color:C.gris});ws.mergeCells(P.parIni,9,P.parIni,17);}
@@ -381,13 +388,13 @@
       const f=P.parIni+i;
       celda(ws,f,0,p.evento,{bold:true});celda(ws,f,1,{f:look('B',f,'D')});celda(ws,f,2,{f:look('C',f,'D')});celda(ws,f,3,p.cuadro,{captura:true});
       celda(ws,f,4,p.tipo,{captura:true,align:'center'});celda(ws,f,5,p.equipo,{captura:true});celda(ws,f,6,p.minutos,{captura:true,fmt:FMT.miles});
-      celda(ws,f,7,{f:`G${f}/60`},{fmt:FMT.horas});ws.mergeCells(f,9,f,17);celda(ws,f,8,p.motivo,{captura:true,wrap:true});alterna(ws,f,9,i);
+      celda(ws,f,7,{f:`G${f}/1440`},{fmt:FMT.hm});ws.mergeCells(f,9,f,17);celda(ws,f,8,p.motivo,{captura:true,wrap:true});alterna(ws,f,9,i);
     });
     const pa=P.parIni,pb=P.parFin;
     celda(ws,P.parTot,0,'TOTAL PARADAS',{bold:true,fill:C.franja});for(let c=1;c<9;c++)ws.getCell(P.parTot,c+1).fill=fill(C.franja);
-    celda(ws,P.parTot,6,{f:`SUM(G${pa}:G${pb})`},{bold:true,fmt:FMT.miles,fill:C.franja});celda(ws,P.parTot,7,{f:`SUM(H${pa}:H${pb})`},{bold:true,fmt:FMT.horas,fill:C.franja});
+    celda(ws,P.parTot,6,{f:`SUM(G${pa}:G${pb})`},{bold:true,fmt:FMT.miles,fill:C.franja});celda(ws,P.parTot,7,{f:`SUM(H${pa}:H${pb})`},{bold:true,fmt:FMT.hm,fill:C.franja});
     ws.mergeCells(P.parTot,9,P.parTot,17);
-    celda(ws,P.parTot,8,{f:`"Programadas: "&SUMIFS(G${pa}:G${pb},E${pa}:E${pb},"Programada")&" min   ·   No programadas: "&SUMIFS(G${pa}:G${pb},E${pa}:E${pb},"No programada")&" min"`},{bold:true,fill:C.franja});
+    celda(ws,P.parTot,8,{f:`"Programadas: "&TEXT(SUMIFS(G${pa}:G${pb},E${pa}:E${pb},"Programada")/1440,"[h]:mm")&" h   ·   No programadas: "&TEXT(SUMIFS(G${pa}:G${pb},E${pa}:E${pb},"No programada")/1440,"[h]:mm")&" h"`},{bold:true,fill:C.franja});
     cf(ws,`E${pa}:E${pb}`,[regla(`E${pa}="No programada"`,C.ambar,C.ambarTx,7),regla(`E${pa}="Programada"`,C.azulClaro,C.azulTx,8)]);
 
     // MERMAS
@@ -471,7 +478,7 @@
   /* ---------- Resumen general (14 columnas A..N) ---------- */
   function hojaResumen(ws,m,pos,opc){
     const NC=14;
-    [14,20,16,11,18,13,12,13,12,12,14,14,22,20].forEach((w,i)=>{ws.getColumn(i+1).width=w;});
+    [14,20,16,11,18,13,12,13,12,12,14,14,22,20,11,10].forEach((w,i)=>{ws.getColumn(i+1).width=w;});
     const turnos=m.lineas.filter(l=>l.cuadros.length).reduce((acc,l)=>{(acc[l.bloques]=acc[l.bloques]||[]).push(l.nombre);return acc;},{});
     encabezado(ws,NC,'GLACIAL · Resumen general de Producción',`Fecha operativa ${fechaTxt(m.fecha)}${m.turnoTexto?"  ·  Turno "+m.turnoTexto:""}  ·  Cierre general de Producción`,
       'Turnos:  '+(Object.keys(turnos).map(k=>`${k} → ${turnos[k].join(' · ')}`).join('     |     ')||'sin producción registrada'),m.simulado,null);
@@ -491,25 +498,26 @@
       {titulo:'LÍNEAS CON PRODUCCIÓN',valor:`COUNTIFS(D${filaL}:D${filaU},">0")`,sub:{f:`"de "&COUNTA(A${filaL}:A${filaU})&" líneas incluidas"`}},
       {titulo:'CUADROS AL 100 %',valor:sumaHojas(l=>`COUNTIFS(${rango(l,'J','prodIni','prodFin')},">=1")`),sub:{f:`"de "&(${sumaHojas(l=>`COUNTIFS(${rango(l,'G','prodIni','prodFin')},">0")`)})&" cuadros programados"`}},
       {titulo:'CUMPLIMIENTO PROMEDIO',valor:`IFERROR(AVERAGE(${L.map(l=>rango(l,'J','prodIni','prodFin')).join(',')}),"")`,fmt:FMT.pct,sub:'promedio simple por cuadro'},
-      {titulo:'PARADAS TOTALES',valor:`SUM(G${filaL}:H${filaU})`,sub:{f:`"programadas: "&SUM(G${filaL}:G${filaU})&" min"`}},
-      {titulo:'PARADAS NO PROGRAMADAS',valor:`SUM(H${filaL}:H${filaU})`,sub:{f:`TEXT(IFERROR(SUM(H${filaL}:H${filaU})/SUM(G${filaL}:H${filaU}),0),"0.0%")&" del tiempo de parada"`}},
+      {titulo:'PARADAS TOTALES',valor:`SUM(G${filaL}:H${filaU})`,fmt:FMT.hm,sub:{f:`"programadas: "&TEXT(SUM(G${filaL}:G${filaU}),"[h]:mm")&" h"`}},
+      {titulo:'PARADAS NO PROGRAMADAS',valor:`SUM(H${filaL}:H${filaU})`,fmt:FMT.hm,sub:{f:`TEXT(IFERROR(SUM(H${filaL}:H${filaU})/SUM(G${filaL}:H${filaU}),0),"0.0%")&" del tiempo de parada"`}},
       {titulo:'PERSONAL PRESENTE',valor:`SUM(J${filaL}:J${filaU})+COUNTIFS(F${ap1}:F${ap2},"Asistió")`,sub:{f:`"de "&(${sumaHojas(l=>`(COUNTA(${rango(l,'A','perIni','perFin')})-COUNTIFS(${rango(l,'A','perIni','perFin')},"Sin registros"))`)}+COUNTA(A${ap1}:A${ap2})-COUNTIFS(A${ap1}:A${ap2},"Sin registros"))&" registrados"`}},
       {titulo:'MERMAS PENDIENTES',valor:sumaHojas(l=>`COUNTIFS(${rango(l,'H','merIni','merFin')},"Pendiente")`),sub:{f:`(${sumaHojas(l=>`COUNTIFS(${rango(l,'H','merIni','merFin')},"Validada")`)})&" validadas"`}}
     ],2);
 
     seccion(ws,12,NC,'RESUMEN POR LÍNEA');
-    const cab=['Línea','Unidad','Programado','Producido','Saldo','Cumplimiento','Paradas prog. (min)','Paradas no prog. (min)','Cuadros producidos','Personal','Supervisor','Cierre','Motivo / observación','Bloque'];cab.numDesde=2;
+    const cab=['Línea','Unidad','Programado','Producido','Saldo','Cumplimiento','Paradas prog. (h)','Paradas no prog. (h)','Cuadros producidos','Personal','Supervisor','Cierre','Motivo / observación','Bloque','Muestras de calidad','CO2 (kg)'];cab.numDesde=2;
     cabeceraTabla(ws,13,cab);
     L.forEach((l,i)=>{
       const f=filaL+i,P=pos[l.codigo],t=P.prodTot,h=l.hoja;
       const c0=ws.getCell(f,1);c0.value={text:l.nombre,hyperlink:`#${ref(h,'A1')}`};c0.font=font({bold:true,color:C.acento,underline:true});c0.border={bottom:borde('E2EBF2')};
       celda(ws,f,1,l.unidad,{align:'center'});
       celda(ws,f,2,{f:ref(h,'G'+t)},{fmt:FMT.miles});celda(ws,f,3,{f:ref(h,'H'+t)},{fmt:FMT.miles});celda(ws,f,4,{f:ref(h,'I'+t)},{fmt:FMT.miles});
-      celda(ws,f,5,{f:`IF(C${f}>0,D${f}/C${f},"")`},{fmt:FMT.pct});celda(ws,f,6,{f:ref(h,'K'+t)},{fmt:FMT.miles});celda(ws,f,7,{f:ref(h,'L'+t)},{fmt:FMT.miles});
+      celda(ws,f,5,{f:`IF(C${f}>0,D${f}/C${f},"")`},{fmt:FMT.pct});celda(ws,f,6,{f:ref(h,'K'+t)},{fmt:FMT.hm});celda(ws,f,7,{f:ref(h,'L'+t)},{fmt:FMT.hm});
       celda(ws,f,8,{f:`COUNTIFS(${rango(l,'H','prodIni','prodFin')},">0")`},{fmt:FMT.miles});
       celda(ws,f,9,{f:`COUNTIFS(${rango(l,'G','perIni','perFin')},"Asistió")`},{fmt:FMT.miles});
       const s=celda(ws,f,10,{f:`IF(${ref(h,'Q'+t)}="","",${ref(h,'Q'+t)})`});if(!l.supervisor)s.fill=fill(C.porCompletar);
       celda(ws,f,11,{f:ref(h,'P'+t)},{align:'center'});celda(ws,f,12,l.motivo||'—',{wrap:true});celda(ws,f,13,l.bloques);
+      celda(ws,f,14,{f:ref(h,'T'+t)},{fmt:FMT.miles});celda(ws,f,15,{f:ref(h,'U'+t)},{fmt:FMT.dec2});   // 08/12/2026
       alterna(ws,f,NC,i);
     });
     ws.mergeCells(filaU+1,1,filaU+1,NC);
@@ -526,7 +534,7 @@
 
     // PRODUCCIÓN POR LÍNEA, MARCA Y PRESENTACIÓN
     seccion(ws,yProd,NC,'PRODUCCIÓN POR LÍNEA, MARCA Y PRESENTACIÓN');
-    const cab2=['Línea','Marca','Presentación','Cuadro','Lote','Programado','Producido','Saldo','Cumplimiento','Paradas prog. (min)','Paradas no prog. (min)','Ratio / h','Cierre','Supervisor'];cab2.numDesde=5;
+    const cab2=['Línea','Marca','Presentación','Cuadro','Lote','Programado','Producido','Saldo','Cumplimiento','Paradas prog. (h)','Paradas no prog. (h)','Ratio / h','Cierre','Supervisor'];cab2.numDesde=5;
     cabeceraTabla(ws,yProd+1,cab2);
     let f=yProd+2;
     L.forEach(l=>{
@@ -537,7 +545,7 @@
       ws.mergeCells(f,2,f,5);celda(ws,f,1,`${marcas?(marcas===1?'MARCA':'MARCAS')+' ('+marcas+')':'SIN MARCAS'}  ·  ${l.unidad}  ·  ${l.bloques}`,{bold:true,fill:C.franja});
       [[5,'G'],[6,'H'],[7,'I']].forEach(([c,x])=>celda(ws,f,c,{f:ref(h,x+t)},{fmt:FMT.miles,bold:true,fill:C.franja}));
       celda(ws,f,8,{f:`IF(${ref(h,'J'+t)}="","",${ref(h,'J'+t)})`},{fmt:FMT.pct,bold:true,fill:C.franja});
-      celda(ws,f,9,{f:ref(h,'K'+t)},{fmt:FMT.miles,bold:true,fill:C.franja});celda(ws,f,10,{f:ref(h,'L'+t)},{fmt:FMT.miles,bold:true,fill:C.franja});
+      celda(ws,f,9,{f:ref(h,'K'+t)},{fmt:FMT.hm,bold:true,fill:C.franja});celda(ws,f,10,{f:ref(h,'L'+t)},{fmt:FMT.hm,bold:true,fill:C.franja});
       celda(ws,f,11,{f:`IF(${ref(h,'O'+t)}="","",${ref(h,'O'+t)})`},{fmt:FMT.miles,bold:true,fill:C.franja});celda(ws,f,12,{f:ref(h,'P'+t)},{bold:true,align:'center',fill:C.franja});
       celda(ws,f,13,{f:`IF(${ref(h,'Q'+t)}="","",${ref(h,'Q'+t)})`},{bold:true,fill:C.franja});
       f++;
@@ -546,7 +554,7 @@
         const r=P.prodIni+i;
         celda(ws,f,1,{f:`"▸ "&${ref(h,'B'+r)}`},{indent:2});celda(ws,f,2,{f:ref(h,'C'+r)});celda(ws,f,3,{f:ref(h,'A'+r)});celda(ws,f,4,{f:`IF(${ref(h,'D'+r)}="","",${ref(h,'D'+r)})`});
         celda(ws,f,5,{f:ref(h,'G'+r)},{fmt:FMT.miles});celda(ws,f,6,{f:ref(h,'H'+r)},{fmt:FMT.miles});celda(ws,f,7,{f:ref(h,'I'+r)},{fmt:FMT.miles});
-        celda(ws,f,8,{f:`IF(${ref(h,'J'+r)}="","",${ref(h,'J'+r)})`},{fmt:FMT.pct});celda(ws,f,9,{f:ref(h,'K'+r)},{fmt:FMT.miles});celda(ws,f,10,{f:ref(h,'L'+r)},{fmt:FMT.miles});
+        celda(ws,f,8,{f:`IF(${ref(h,'J'+r)}="","",${ref(h,'J'+r)})`},{fmt:FMT.pct});celda(ws,f,9,{f:ref(h,'K'+r)},{fmt:FMT.hm});celda(ws,f,10,{f:ref(h,'L'+r)},{fmt:FMT.hm});
         celda(ws,f,11,{f:`IF(${ref(h,'O'+r)}="","",${ref(h,'O'+r)})`},{fmt:FMT.miles});celda(ws,f,12,{f:ref(h,'P'+r)},{align:'center'});celda(ws,f,13,{f:`IF(${ref(h,'Q'+r)}="","",${ref(h,'Q'+r)})`});
         f++;
       });
@@ -632,10 +640,11 @@
       colors:cumpl.map(v=>v>=98?'#22C55E':v>=90?'#F59E0B':'#EF4444'),plotOptions:{bar:{distributed:true,borderRadius:4}},
       dataLabels:{enabled:true,formatter:v=>v+'%',style:{fontSize:'16px'}},legend:{show:false},
       title:{text:'Cumplimiento por línea (%)',style:{fontSize:'22px'}},xaxis:{categories:L.map(l=>l.nombre)},yaxis:{min:0,max:110}}));
-    const prog=L.map(l=>l.paradas.filter(p=>p.tipo==='Programada').reduce((s,p)=>s+p.minutos,0)),nop=L.map(l=>l.paradas.filter(p=>p.tipo==='No programada').reduce((s,p)=>s+p.minutos,0));
+    const hm2=v=>Math.round(v/60*100)/100;   // horas (08/12/2026)
+    const prog=L.map(l=>hm2(l.paradas.filter(p=>p.tipo==='Programada').reduce((s,p)=>s+p.minutos,0))),nop=L.map(l=>hm2(l.paradas.filter(p=>p.tipo==='No programada').reduce((s,p)=>s+p.minutos,0)));
     pngs.push(await dibujar({chart:{type:'bar',stacked:true},series:[{name:'Programadas',data:prog},{name:'No programadas',data:nop}],
       colors:['#7DD3FC','#F59E0B'],plotOptions:{bar:{borderRadius:2}},dataLabels:{enabled:false},legend:{position:'bottom',fontSize:'16px'},
-      title:{text:'Paradas por línea (min)',style:{fontSize:'22px'}},xaxis:{categories:L.map(l=>l.nombre)},yaxis:{min:0}}));
+      title:{text:'Paradas por línea (h)',style:{fontSize:'22px'}},xaxis:{categories:L.map(l=>l.nombre)},yaxis:{min:0}}));
     return pngs.map(u=>u.replace(/^data:image\/png;base64,/,'')).filter(Boolean);
   }
   /* Arma el modelo del reporte con los datos VIVOS (lo que hay hoy en el sistema). opc.lineas: códigos de línea (Resumen por línea). */

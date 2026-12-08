@@ -19,6 +19,9 @@
     verde:'2E8B57',verdeClaro:'E2F3DF',ambar:'D08A12',ambarClaro:'FFF4D6',rojo:'C0392B',rojoClaro:'FDECEA',rosa:'EAC3EC',lima:'C9F2A6',turquesa:'9FF0F2',fila:'F7FAFC'};
   const NIVEL={verde:[C.verdeClaro,C.verde,'✔ En meta'],ambar:[C.ambarClaro,C.ambar,'● Cerca'],rojo:[C.rojoClaro,C.rojo,'✖ Bajo meta'],gris:['EEF2F5',C.gris,'— Sin dato']};
   const COLS=['B','C','D','E','F','G','H','I','J','K','L','M'];
+  // 08/12/2026: tiempos en h:mm. En Excel van como fracción de día (horas ÷ 24) con formato [h]:mm; hm() es el mismo texto.
+  const HM='[h]:mm',HM_NEG='[h]:mm;[Red]-[h]:mm';
+  const hm=h=>{const n=Number(h);if(!Number.isFinite(n))return '—';const mt=Math.round(Math.abs(n)*60);return (n<0&&mt?'-':'')+Math.floor(mt/60)+':'+String(mt%60).padStart(2,'0');};
   const fill=c=>({type:'pattern',pattern:'solid',fgColor:{argb:'FF'+c}});
   const borde={top:{style:'thin',color:{argb:'FF'+C.borde}},left:{style:'thin',color:{argb:'FF'+C.borde}},bottom:{style:'thin',color:{argb:'FF'+C.borde}},right:{style:'thin',color:{argb:'FF'+C.borde}}};
   const aTiempo=h=>{const m=/^(\d{1,2}):(\d{2})$/.exec(String(h||''));return m?(Number(m[1])*60+Number(m[2]))/1440:null;};
@@ -75,16 +78,16 @@
             valor(r,col(k)[0],col(k)[1],e,x.valor===null||x.valor===undefined?'—':x.valor/100,{fmt:e.tipo==='total'?NIV_FMT[x.nivel]||'0.0%':'0.0%',color:n[1],neg:true,fondo:e.tipo==='total'?n[0]:C.blanco});});
           r++;});
         r++;
-        unirRC(r,2,5,'Tiempo (h)',{neg:true,tam:9,fondo:C.celeste,bordeado:true});lista.forEach((e,k)=>cab(r,col(k)[0],col(k)[1],e));r++;
-        const filas=[['h','Horas de producción',e=>e.d.horas,C.texto,'0.00'],['pp','Paradas programadas',e=>e.d.pProg,C.ambar,'0.00'],['pnp','Paradas no programadas',e=>e.d.pNoProg,C.rojo,'0.00'],
-          ['hef','Horas efectivas',null,C.verde,'0.00;[Red]-0.00'],['pct','% tiempo productivo',null,C.navy,'0.0%'],['ef',`Producción efectiva (${U})`,e=>e.d.efectiva,C.texto,'#,##0']];
+        unirRC(r,2,5,'Tiempo (h:mm)',{neg:true,tam:9,fondo:C.celeste,bordeado:true});lista.forEach((e,k)=>cab(r,col(k)[0],col(k)[1],e));r++;
+        const filas=[['h','Horas de producción',e=>e.d.horas/24,C.texto,HM],['pp','Paradas programadas',e=>e.d.pProg/24,C.ambar,HM],['pnp','Paradas no programadas',e=>e.d.pNoProg/24,C.rojo,HM],
+          ['hef','Horas efectivas',null,C.verde,HM_NEG],['pct','% tiempo productivo',null,C.navy,'0.0%'],['ef',`Producción efectiva (${U})`,e=>e.d.efectiva,C.texto,'#,##0']];
         filas.forEach(([k2,et,fn,colr,fm])=>{
           unirRC(r,2,5,et,k2==='ef'?{bordeado:true,fondo:C.verdeClaro,neg:true}:{bordeado:true,fondo:C.blanco});
           lista.forEach((e,k)=>{const a=rc(r,col(k)[0]);let v;
             const me=refs[e.key]||{};
-            if(k2==='hef')v={formula:`${me.h}-${me.pp}-${me.pnp}`,result:e.tipo==='total'?m.turno.horasEfectivas:e.d.horasEfectivas};
+            if(k2==='hef')v={formula:`${me.h}-${me.pp}-${me.pnp}`,result:(e.tipo==='total'?m.turno.horasEfectivas:e.d.horasEfectivas)/24};
             else if(k2==='pct'){const hh=e.tipo==='total'?m.turno.horasProduccion:e.d.horas,he=e.tipo==='total'?m.turno.horasEfectivas:e.d.horasEfectivas;v={formula:`IFERROR(${me.hef}/${me.h},0)`,result:hh>0?he/hh:0};}
-            else if(e.tipo==='total')v={formula:sumRefs(marcasE,k2),result:k2==='ef'?t.efectiva:(k2==='h'?m.turno.horasProduccion:k2==='pp'?m.turno.pProg:m.turno.pNoProg)};
+            else if(e.tipo==='total')v={formula:sumRefs(marcasE,k2),result:k2==='ef'?t.efectiva:(k2==='h'?m.turno.horasProduccion:k2==='pp'?m.turno.pProg:m.turno.pNoProg)/24};
             else v=fn(e);
             valor(r,col(k)[0],col(k)[1],e,v,k2==='ef'?{fmt:fm,color:C.verde,neg:true,fondo:C.verdeClaro}:{fmt:fm,color:colr});R(e,k2,a);});   // producción efectiva resaltada (pedido 03/12)
           r++;});
@@ -148,7 +151,7 @@
       }
       /* Paradas por marca: una fila de subtítulo por marca con su horario y subtotal; TOTAL con P / NP */
       seccion('PARADAS POR MARCA');
-      [['B','B','Hora'],['C','H','Descripción'],['I','I','Tipo'],['J','K','Causa'],['L','L','Min'],['M','M','Horas']].forEach(([a,b,et])=>a===b?celda(a+r,et,{neg:true,fondo:C.celeste,bordeado:true,al:'center',tam:9}):unir(a+r,b+r,et,{neg:true,fondo:C.celeste,bordeado:true,tam:9}));r++;
+      [['B','B','Hora'],['C','H','Descripción'],['I','I','Tipo'],['J','K','Causa'],['L','L','Min'],['M','M','h:mm']].forEach(([a,b,et])=>a===b?celda(a+r,et,{neg:true,fondo:C.celeste,bordeado:true,al:'center',tam:9}):unir(a+r,b+r,et,{neg:true,fondo:C.celeste,bordeado:true,tam:9}));r++;
       const p0=r,subt=[];
       ents.forEach(e=>{
         const lista=e.d.paradas||[];
@@ -158,18 +161,18 @@
         const filaSub=r;r++;
         lista.forEach(p=>{celda('B'+r,p.hora||'—',{al:'center',bordeado:true,fondo:C.blanco,tam:9});unir('C'+r,'H'+r,p.descripcion,{bordeado:true,fondo:C.blanco,tam:9});
           celda('I'+r,p.tipo,{al:'center',neg:true,bordeado:true,fondo:C.blanco,color:p.tipo==='P'?C.ambar:C.rojo});unir('J'+r,'K'+r,p.causa||'—',{bordeado:true,fondo:C.blanco,tam:9});
-          celda('L'+r,p.minutos,{al:'center',bordeado:true,fondo:C.blanco,fmt:'#,##0'});celda('M'+r,{formula:`L${r}/60`,result:p.minutos/60},{al:'center',bordeado:true,fondo:'F1F4F7',fmt:'0.00'});r++;});
+          celda('L'+r,p.minutos,{al:'center',bordeado:true,fondo:C.blanco,fmt:'#,##0'});celda('M'+r,{formula:`L${r}/1440`,result:p.minutos/1440},{al:'center',bordeado:true,fondo:'F1F4F7',fmt:HM});r++;});
         if(!lista.length){unir('B'+r,'M'+r,'Sin paradas',{it:true,color:C.gris,bordeado:true,fondo:C.blanco,tam:9});r++;}
         const tot=lista.reduce((a,p)=>a+p.minutos,0);
         celda('L'+filaSub,{formula:lista.length?`SUM(L${filaSub+1}:L${r-1})`:'0',result:tot},{neg:true,al:'center',bordeado:true,fondo:e.tinte,fmt:'#,##0'});
-        celda('M'+filaSub,{formula:`L${filaSub}/60`,result:tot/60},{neg:true,al:'center',bordeado:true,fondo:e.tinte,fmt:'0.00'});
+        celda('M'+filaSub,{formula:`L${filaSub}/1440`,result:tot/1440},{neg:true,al:'center',bordeado:true,fondo:e.tinte,fmt:HM});
         subt.push('L'+filaSub);void fs;
       });
       const todas=ents.reduce((a,e)=>a.concat(e.d.paradas||[]),[]),pm=todas.filter(p=>p.tipo==='P').reduce((a,p)=>a+p.minutos,0),npm=todas.filter(p=>p.tipo==='NP').reduce((a,p)=>a+p.minutos,0);
       unir('B'+r,'H'+r,'TOTAL TURNO',{neg:true,color:C.blanco,fondo:C.navy});
       unir('I'+r,'K'+r,{formula:`"P "&SUMIF(I${p0}:I${r-1},"P",L${p0}:L${r-1})&" · NP "&SUMIF(I${p0}:I${r-1},"NP",L${p0}:L${r-1})`,result:`P ${pm} · NP ${npm}`},{neg:true,color:C.blanco,fondo:C.navy,al:'center'});
       celda('L'+r,{formula:'SUM('+subt.join(',')+')',result:pm+npm},{neg:true,color:C.blanco,fondo:C.navy,al:'center',fmt:'#,##0'});
-      celda('M'+r,{formula:`L${r}/60`,result:(pm+npm)/60},{neg:true,color:C.blanco,fondo:C.navy,al:'center',fmt:'0.00'});r++;
+      celda('M'+r,{formula:`L${r}/1440`,result:(pm+npm)/1440},{neg:true,color:C.blanco,fondo:C.navy,al:'center',fmt:HM});r++;
       if((m.avisosMarca||[]).length){m.avisosMarca.forEach(a=>{unir('B'+r,'M'+r,'⚠ '+a,{it:true,tam:9,color:C.ambar,wrap:true});r++;});}
       unir('B'+r,'M'+r,'Cada marca con su color en todas las secciones · el TOTAL es la suma de las marcas (fórmula) · hoja «Datos por marca» para tablas dinámicas.',{it:true,tam:8,color:C.gris});r++;
       return r;
@@ -201,8 +204,8 @@
     seccion('DATOS DEL TURNO');
     const tl={neg:true,fondo:C.celeste,bordeado:true,tam:9},tv={al:'center',bordeado:true,fondo:C.blanco};
     [[['Fecha',isoAFecha(m.fecha),'dd/mm/yyyy'],['Ingreso del personal',aTiempo(m.turno.ingreso),'hh:mm'],['Salida del personal',aTiempo(m.turno.salida),'hh:mm']],
-     [['Turno',m.bloque],['Número de personas',m.turno.personas===null?'—':m.turno.personas],['Horas de producción',m.turno.horasProduccion,'0.00']],
-     [['Semana / juliano',(m.numeroSemana||'—')+' / '+(m.juliano||'—')],['Paradas prog. / no prog. (h)',m.turno.pProg.toFixed(2)+' / '+m.turno.pNoProg.toFixed(2)],['Horas efectivas',m.turno.horasEfectivas,'0.00']],
+     [['Turno',m.bloque],['Número de personas',m.turno.personas===null?'—':m.turno.personas],['Horas de producción',m.turno.horasProduccion/24,HM]],
+     [['Semana / juliano',(m.numeroSemana||'—')+' / '+(m.juliano||'—')],['Paradas prog. / no prog. (h:mm)',hm(m.turno.pProg)+' / '+hm(m.turno.pNoProg)],['Horas efectivas',m.turno.horasEfectivas/24,HM_NEG]],
      [['Stretch film: rollos de 2 kg',num(m.turno.rollos2kg),'0.##'],['Stretch film: rollos de 17 kg',num(m.turno.rollos17kg),'0.##'],['Paletas del turno',num(m.turno.paletas),'#,##0.##']]]
     .forEach(fila=>{fila.forEach(([et,v,f],k)=>{const c0=COLS[k*4];unir(c0+r,COLS[k*4+1]+r,et,tl);unir(COLS[k*4+2]+r,COLS[k*4+3]+r,v,Object.assign({fmt:f},tv,k===2&&et==='Horas efectivas'?{neg:true,color:C.rojo}:{}));});r++;});
 
@@ -225,19 +228,23 @@
     filaProd('venc','Fecha de vencimiento',c=>c.vencimiento);
     filaProd('ini','Hora de inicio',c=>aTiempo(c.inicio),{fmt:'hh:mm'});
     filaProd('fin','Hora de fin',c=>aTiempo(c.fin),{fmt:'hh:mm'});
-    filaProd('horas','Horas de producción',(c,i)=>({formula:`IF(OR(${ref('ini',i)}="",${ref('fin',i)}=""),0,MOD(${ref('fin',i)}-${ref('ini',i)},1)*24)`,result:c.horas}),{fmt:'0.00',formula:true});
-    filaProd('pprog','Paradas programadas (h)',c=>c.pProg,{fmt:'0.00',color:C.ambar});
-    filaProd('pnp','Paradas no programadas (h)',c=>c.pNoProg,{fmt:'0.00',color:C.rojo});
-    filaProd('hef','Horas efectivas',(c,i)=>({formula:`${ref('horas',i)}-${ref('pprog',i)}-${ref('pnp',i)}`,result:c.horas-c.pProg-c.pNoProg}),{fmt:'0.00;[Red]-0.00',formula:true,neg:true});
+    // 08/12/2026: los tiempos van en h:mm (fracción de día con formato [h]:mm); las fórmulas de ratio multiplican por 24.
+    filaProd('horas','Horas de producción (h:mm)',(c,i)=>({formula:`IF(OR(${ref('ini',i)}="",${ref('fin',i)}=""),0,MOD(${ref('fin',i)}-${ref('ini',i)},1))`,result:c.horas/24}),{fmt:HM,formula:true});
+    filaProd('pprog','Paradas programadas (h:mm)',c=>c.pProg/24,{fmt:HM,color:C.ambar});
+    filaProd('pnp','Paradas no programadas (h:mm)',c=>c.pNoProg/24,{fmt:HM,color:C.rojo});
+    filaProd('hef','Horas efectivas (h:mm)',(c,i)=>({formula:`${ref('horas',i)}-${ref('pprog',i)}-${ref('pnp',i)}`,result:(c.horas-c.pProg-c.pNoProg)/24}),{fmt:HM_NEG,formula:true,neg:true});
     filaProd('prog',`Producción programada (${U})`,c=>c.programada,{fmt:'#,##0'});
     filaProd('ef',`Producción efectiva (${U})`,c=>c.efectiva,{fmt:'#,##0',neg:true,fondo:C.verdeClaro});
+    // 08/12/2026: horas de producción nominal = efectiva ÷ ratio nominal (lo que habría tardado a velocidad nominal)
+    filaProd('hnom','Horas de producción nominal (h:mm)',(c,i)=>({formula:`IF(N(${ref('nominal',i)})>0,${ref('ef',i)}/${ref('nominal',i)}/24,"—")`,result:c.horasNominales===null||c.horasNominales===undefined?'—':c.horasNominales/24}),{fmt:HM,formula:true});
     if(m.secundaria)filaProd('sec',m.secundaria,c=>c.secundaria,{fmt:'#,##0'});
     filaProd('cal',m.calidadTitulo,c=>c.calidad,{fmt:'#,##0'});
-    filaProd('rreal',`Ratio real — con paradas (${UR})`,(c,i)=>({formula:`IFERROR(${ref('ef',i)}/${ref('horas',i)},0)`,result:c.ratioReal||0}),{fmt:'#,##0',formula:true,neg:true});
-    filaProd('rsin',`Ratio sin paradas (${UR})`,(c,i)=>({formula:`IFERROR(${ref('ef',i)}/${ref('hef',i)},0)`,result:c.ratioSin||0}),{fmt:'#,##0',formula:true,neg:true});
+    if(m.hayCo2)filaProd('co2','CO2 usado (kg)',c=>c.co2===null||c.co2===undefined?'—':c.co2,{fmt:'#,##0.0'});
+    filaProd('rreal',`Ratio real — con paradas (${UR})`,(c,i)=>({formula:`IFERROR(${ref('ef',i)}/(${ref('horas',i)}*24),0)`,result:c.ratioReal||0}),{fmt:'#,##0',formula:true,neg:true});
+    filaProd('rsin',`Ratio sin paradas (${UR})`,(c,i)=>({formula:`IFERROR(${ref('ef',i)}/(${ref('hef',i)}*24),0)`,result:c.ratioSin||0}),{fmt:'#,##0',formula:true,neg:true});
     filaProd('dif',`Pérdida de ratio por paradas (${UR})`,(c,i)=>({formula:`MAX(0,${ref('rsin',i)}-${ref('rreal',i)})`,result:c.diferencia||0}),{fmt:'#,##0',formula:true,color:C.rojo,neg:true});
     // 03/12/2026: la «diferencia» es de RATIO (B/H), no de unidades. Lo que se dejó de producir por las paradas = ratio sin paradas × horas paradas.
-    filaProd('nhp',`No producido por paradas (${U}, aprox.)`,(c,i)=>({formula:`ROUND(${ref('rsin',i)}*(${ref('pprog',i)}+${ref('pnp',i)}),0)`,result:c.noHechaParadas||0}),{fmt:'#,##0',formula:true,color:C.rojo});
+    filaProd('nhp',`No producido por paradas (${U}, aprox.)`,(c,i)=>({formula:`ROUND(${ref('rsin',i)}*(${ref('pprog',i)}+${ref('pnp',i)})*24,0)`,result:c.noHechaParadas||0}),{fmt:'#,##0',formula:true,color:C.rojo});
     filaProd('nc',`Producción no cumplida (${U})`,(c,i)=>({formula:`MAX(0,${ref('prog',i)}-${ref('ef',i)})`,result:c.noCumplida}),{fmt:'#,##0',formula:true,color:C.gris});
     filaProd('pal','N° de paletas',c=>c.paletas,{fmt:'#,##0.##'});
     // horas efectivas negativas en rojo
@@ -245,7 +252,7 @@
     // total del turno
     const sumaF=clave=>cols.map((_,i)=>ref(clave,i)).join(',');
     unir('B'+r,'E'+r,'TOTAL DEL TURNO',{neg:true,color:C.blanco,fondo:C.navy,bordeado:true});
-    [['Programada',`SUM(${sumaF('prog')})`,t.programada,'#,##0'],['Efectiva',`SUM(${sumaF('ef')})`,t.efectiva,'#,##0'],['Ratio real',`IFERROR(SUM(${sumaF('ef')})/SUM(${sumaF('horas')}),0)`,t.ratioReal||0,'#,##0'],['Sin paradas',`IFERROR(SUM(${sumaF('ef')})/SUM(${sumaF('hef')}),0)`,t.ratioSin||0,'#,##0']]
+    [['Programada',`SUM(${sumaF('prog')})`,t.programada,'#,##0'],['Efectiva',`SUM(${sumaF('ef')})`,t.efectiva,'#,##0'],['Ratio real',`IFERROR(SUM(${sumaF('ef')})/(SUM(${sumaF('horas')})*24),0)`,t.ratioReal||0,'#,##0'],['Sin paradas',`IFERROR(SUM(${sumaF('ef')})/(SUM(${sumaF('hef')})*24),0)`,t.ratioSin||0,'#,##0']]
       .forEach(([et,f,v,fm],k)=>{const a=COLS[4+k*2],b=COLS[5+k*2];celda(a+r,et,{neg:true,tam:8,color:'BFE3F5',fondo:C.navy,al:'right'});celda(b+r,{formula:f,result:v},{neg:true,color:C.blanco,fondo:C.navy,al:'center',fmt:fm});});
     ws.getRow(r).height=22;r++;
     unir('B'+r,'M'+r,`«Pérdida de ratio por paradas» = ratio sin paradas − ratio real (${UR} que se dejan de hacer por hora por las paradas; no son ${U} faltantes). «No producido por paradas» = ratio sin paradas × horas paradas.`,{it:true,tam:8,color:C.gris,wrap:true});ws.getRow(r).height=24;r++;
@@ -269,9 +276,9 @@
         unir('F'+r,'G'+r,n[2],{neg:true,al:'center',color:n[1],fondo:n[0],bordeado:true});r++;});
       ws.addConditionalFormatting({ref:`D${r0+1}:D${r-1}`,rules:[{type:'dataBar',cfvo:[{type:'num',value:0},{type:'num',value:1.2}],color:{argb:'FF7FB8D8'},gradient:false}]});
       let rr=r0;
-      unir('I'+rr,'K'+rr,'Tiempo',{neg:true,fondo:C.celeste,bordeado:true,tam:9});unir('L'+rr,'M'+rr,'Horas',{neg:true,fondo:C.celeste,bordeado:true,al:'center',tam:9});rr++;
-      [['Horas de producción',m.turno.horasProduccion,C.texto],['Paradas programadas',m.turno.pProg,C.ambar],['Paradas no programadas',m.turno.pNoProg,C.rojo],['Horas efectivas',m.turno.horasEfectivas,C.verde],['% del tiempo productivo',m.turno.horasProduccion>0?m.turno.horasEfectivas/m.turno.horasProduccion:null,C.navy]]
-        .forEach(([et,v,col],k)=>{unir('I'+rr,'K'+rr,et,{bordeado:true,fondo:C.blanco});unir('L'+rr,'M'+rr,v===null?'—':v,{neg:true,al:'center',color:col,bordeado:true,fondo:C.blanco,fmt:k===4?'0.0%':'0.00'});rr++;});
+      unir('I'+rr,'K'+rr,'Tiempo',{neg:true,fondo:C.celeste,bordeado:true,tam:9});unir('L'+rr,'M'+rr,'h:mm',{neg:true,fondo:C.celeste,bordeado:true,al:'center',tam:9});rr++;
+      [['Horas de producción',m.turno.horasProduccion/24,C.texto],['Paradas programadas',m.turno.pProg/24,C.ambar],['Paradas no programadas',m.turno.pNoProg/24,C.rojo],['Horas efectivas',m.turno.horasEfectivas/24,C.verde],['% del tiempo productivo',m.turno.horasProduccion>0?m.turno.horasEfectivas/m.turno.horasProduccion:null,C.navy]]
+        .forEach(([et,v,col],k)=>{unir('I'+rr,'K'+rr,et,{bordeado:true,fondo:C.blanco});unir('L'+rr,'M'+rr,v===null?'—':v,{neg:true,al:'center',color:col,bordeado:true,fondo:C.blanco,fmt:k===4?'0.0%':HM_NEG});rr++;});
       r=Math.max(r,rr);
   
       /* 6) mermas (izquierda) e insumos (derecha) */
@@ -290,29 +297,29 @@
   
       /* 7) paradas */
       seccion('PARADAS DEL TURNO');
-      [['B','C','Marca'],['D','E','Tipo'],['F','J','Descripción'],['K','K','Causa'],['L','L','Min'],['M','M','Horas']].forEach(([a,b,et])=>a===b?celda(a+r,et,{neg:true,fondo:C.celeste,bordeado:true,al:'center',tam:9}):unir(a+r,b+r,et,{neg:true,fondo:C.celeste,bordeado:true,tam:9}));r++;
+      [['B','C','Marca'],['D','E','Tipo'],['F','J','Descripción'],['K','K','Causa'],['L','L','Min'],['M','M','h:mm']].forEach(([a,b,et])=>a===b?celda(a+r,et,{neg:true,fondo:C.celeste,bordeado:true,al:'center',tam:9}):unir(a+r,b+r,et,{neg:true,fondo:C.celeste,bordeado:true,tam:9}));r++;
       const rp0=r;
       (m.paradasDetalle||[]).forEach(p=>{unir('B'+r,'C'+r,p.marca,{bordeado:true,fondo:C.blanco,tam:9});unir('D'+r,'E'+r,p.tipo,{bordeado:true,neg:true,tam:9,color:p.tipo==='PROGRAMADA'?C.ambar:C.rojo,fondo:C.blanco});
         unir('F'+r,'J'+r,p.descripcion,{bordeado:true,fondo:C.blanco,tam:9});celda('K'+r,p.causa||'—',{bordeado:true,fondo:C.blanco,tam:9});
-        celda('L'+r,p.minutos,{al:'center',bordeado:true,fondo:C.blanco,fmt:'#,##0'});celda('M'+r,{formula:`L${r}/60`,result:p.minutos/60},{al:'center',bordeado:true,fondo:'F1F4F7',fmt:'0.00'});r++;});
+        celda('L'+r,p.minutos,{al:'center',bordeado:true,fondo:C.blanco,fmt:'#,##0'});celda('M'+r,{formula:`L${r}/1440`,result:p.minutos/1440},{al:'center',bordeado:true,fondo:'F1F4F7',fmt:HM});r++;});
       if(!(m.paradasDetalle||[]).length){unir('B'+r,'M'+r,'Sin paradas registradas',{it:true,color:C.gris,bordeado:true,fondo:C.blanco});r++;}
       unir('B'+r,'K'+r,'TOTAL',{neg:true,color:C.blanco,fondo:C.navy,al:'right'});
       celda('L'+r,{formula:`SUM(L${rp0}:L${Math.max(rp0,r-1)})`,result:(m.paradasDetalle||[]).reduce((a,p)=>a+p.minutos,0)},{neg:true,color:C.blanco,fondo:C.navy,al:'center',fmt:'#,##0'});
-      celda('M'+r,{formula:`L${r}/60`,result:(m.paradasDetalle||[]).reduce((a,p)=>a+p.minutos,0)/60},{neg:true,color:C.blanco,fondo:C.navy,al:'center',fmt:'0.00'});r++;
+      celda('M'+r,{formula:`L${r}/1440`,result:(m.paradasDetalle||[]).reduce((a,p)=>a+p.minutos,0)/1440},{neg:true,color:C.blanco,fondo:C.navy,al:'center',fmt:HM});r++;
     }
     /* 7b) paradas de Avance/Cierre que no están en el reporte (03/12/2026): con su comentario; no cambian los indicadores */
     if((m.paradasFuera||[]).length){
       seccion('PARADAS DE AVANCE / CIERRE QUE NO ESTÁN EN EL REPORTE DEL SUPERVISOR');
       unir('B'+r,'M'+r,'Se anotaron en Avance / Cierre pero no quedaron en ningún producto del reporte. No cambian los indicadores de arriba: asígnalas en el registro (Agregar paradas) si corresponden.',{it:true,tam:9,color:C.rojo,fondo:C.blanco,wrap:true});ws.getRow(r).height=28;r++;
-      [['B','C','Hora'],['D','E','Tipo'],['F','J','Descripción (comentario)'],['K','K','Causa'],['L','L','Min'],['M','M','Horas']].forEach(([a,b,et])=>a===b?celda(a+r,et,{neg:true,fondo:C.celeste,bordeado:true,al:'center',tam:9}):unir(a+r,b+r,et,{neg:true,fondo:C.celeste,bordeado:true,tam:9}));r++;
+      [['B','C','Hora'],['D','E','Tipo'],['F','J','Descripción (comentario)'],['K','K','Causa'],['L','L','Min'],['M','M','h:mm']].forEach(([a,b,et])=>a===b?celda(a+r,et,{neg:true,fondo:C.celeste,bordeado:true,al:'center',tam:9}):unir(a+r,b+r,et,{neg:true,fondo:C.celeste,bordeado:true,tam:9}));r++;
       const f0=r;
       m.paradasFuera.forEach(p=>{unir('B'+r,'C'+r,p.hora||'—',{bordeado:true,fondo:C.blanco,tam:9,al:'center'});unir('D'+r,'E'+r,p.tipo,{bordeado:true,neg:true,tam:9,color:p.tipo==='PROGRAMADA'?C.ambar:C.rojo,fondo:C.blanco});
         unir('F'+r,'J'+r,p.descripcion+(p.equipo?' · '+p.equipo:''),{bordeado:true,fondo:C.blanco,tam:9,wrap:true});celda('K'+r,p.causa||'—',{bordeado:true,fondo:C.blanco,tam:9});
-        celda('L'+r,p.minutos,{al:'center',bordeado:true,fondo:C.blanco,fmt:'#,##0'});celda('M'+r,{formula:`L${r}/60`,result:p.minutos/60},{al:'center',bordeado:true,fondo:'F1F4F7',fmt:'0.00'});r++;});
+        celda('L'+r,p.minutos,{al:'center',bordeado:true,fondo:C.blanco,fmt:'#,##0'});celda('M'+r,{formula:`L${r}/1440`,result:p.minutos/1440},{al:'center',bordeado:true,fondo:'F1F4F7',fmt:HM});r++;});
       const tf=m.paradasFuera.reduce((a,p)=>a+p.minutos,0);
       unir('B'+r,'K'+r,'TOTAL FUERA DEL REPORTE',{neg:true,color:C.blanco,fondo:C.rojo,al:'right'});
       celda('L'+r,{formula:`SUM(L${f0}:L${r-1})`,result:tf},{neg:true,color:C.blanco,fondo:C.rojo,al:'center',fmt:'#,##0'});
-      celda('M'+r,{formula:`L${r}/60`,result:tf/60},{neg:true,color:C.blanco,fondo:C.rojo,al:'center',fmt:'0.00'});r++;
+      celda('M'+r,{formula:`L${r}/1440`,result:tf/1440},{neg:true,color:C.blanco,fondo:C.rojo,al:'center',fmt:HM});r++;
     }
     /* 8) personal */
     seccion(`PERSONAL DEL TURNO (${(m.personalLista||[]).length} personas · requerido ${m.requerido||'—'})`);
@@ -373,16 +380,16 @@
     /* Hoja 3: datos en tabla (una fila por formato) */
     const wd=wb.addWorksheet('Datos',{properties:{tabColor:{argb:'FF'+C.gris}},views:[{state:'frozen',ySplit:1}],pageSetup:{paperSize:9,orientation:'landscape',fitToPage:true,fitToWidth:1,fitToHeight:0}});
     const enc=['Fecha','Turno','Línea','Marca','Presentación','Lote','Vencimiento','Inicio','Fin','Horas producción','Paradas prog. (h)','Paradas no prog. (h)','Horas efectivas',
-      'Programada','Efectiva',m.secundaria||'Sopladas','Calidad','Ratio nominal','Ratio real','Ratio sin paradas','Pérdida de ratio por paradas','No producido por paradas','No cumplida','Paletas','Stretch rollos 2 kg (turno)','Stretch rollos 17 kg (turno)','Observaciones del supervisor'];
-    const filasD=(m.columnas||[]).map(c=>[isoAFecha(m.fecha),m.bloque,m.linea,c.marca,c.presentacion,c.lote,c.vencimiento,c.inicio,c.fin,c.horas,c.pProg,c.pNoProg,c.horasEfectivas,
-      c.programada,c.efectiva,c.secundaria===null?'':c.secundaria,c.calidad,c.ratioNominal,c.ratioReal,c.ratioSin,c.diferencia,c.noHechaParadas===undefined?'':c.noHechaParadas,c.noCumplida,c.paletas,num(m.turno.rollos2kg),num(m.turno.rollos17kg),(m.observaciones||[]).join(' · ')]);
+      'Programada','Efectiva',m.secundaria||'Sopladas','Muestras de calidad','Ratio nominal','Ratio real','Ratio sin paradas','Pérdida de ratio por paradas','No producido por paradas','No cumplida','Paletas','Stretch rollos 2 kg (turno)','Stretch rollos 17 kg (turno)','Horas de producción nominal','CO2 (kg)','Observaciones del supervisor'];
+    const filasD=(m.columnas||[]).map(c=>[isoAFecha(m.fecha),m.bloque,m.linea,c.marca,c.presentacion,c.lote,c.vencimiento,c.inicio,c.fin,c.horas/24,c.pProg/24,c.pNoProg/24,c.horasEfectivas/24,
+      c.programada,c.efectiva,c.secundaria===null?'':c.secundaria,c.calidad,c.ratioNominal,c.ratioReal,c.ratioSin,c.diferencia,c.noHechaParadas===undefined?'':c.noHechaParadas,c.noCumplida,c.paletas,num(m.turno.rollos2kg),num(m.turno.rollos17kg),c.horasNominales===null||c.horasNominales===undefined?'':c.horasNominales/24,c.co2===null||c.co2===undefined?'':c.co2,(m.observaciones||[]).join(' · ')]);
     wd.addTable({name:'DatosReporte',ref:'A1',headerRow:true,style:{theme:'TableStyleMedium2',showRowStripes:true},columns:enc.map(n=>({name:n,filterButton:true})),rows:filasD.length?filasD:[enc.map(()=>'')]});
     enc.forEach((n,i)=>{wd.getColumn(i+1).width=Math.max(11,n.length+2);
       const h=wd.getCell(1,i+1);h.font={name:'Arial',bold:true,size:10,color:{argb:'FFFFFFFF'}};h.fill=fill(C.navy);h.alignment={vertical:'middle',horizontal:'center',wrapText:true};h.border=borde;
       for(let k=0;k<filasD.length;k++){const c=wd.getCell(k+2,i+1);c.border=borde;c.font={name:'Arial',size:10};if(k%2)c.fill=fill(C.fila);c.alignment={horizontal:i<9&&i!==0?'left':'center'};}});
     wd.getRow(1).height=32;
     wd.getColumn(enc.length).width=50;for(let k=0;k<filasD.length;k++)wd.getCell(k+2,enc.length).alignment={horizontal:'left',wrapText:true,vertical:'top'};
-    wd.getColumn(1).numFmt='dd/mm/yyyy';[10,11,12,13].forEach(i=>wd.getColumn(i).numFmt='0.00');[14,15,16,19,20,21,22,23].forEach(i=>wd.getColumn(i).numFmt='#,##0');
+    wd.getColumn(1).numFmt='dd/mm/yyyy';[10,11,12,13,27].forEach(i=>wd.getColumn(i).numFmt=HM);wd.getColumn(28).numFmt='#,##0.0';[14,15,16,19,20,21,22,23].forEach(i=>wd.getColumn(i).numFmt='#,##0');
 
     /* Hoja 4 (01/12/2026): una fila por fecha · turno · línea · marca · tipo · concepto · valor (para tablas dinámicas). */
     if(Array.isArray(m.marcas)&&m.marcas.length){
