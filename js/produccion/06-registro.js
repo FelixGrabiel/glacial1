@@ -5601,7 +5601,7 @@ function renderFormTab(){
 
       <div class="panel-body">
 
-        ${
+        ${personalCompartidoAviso()}${
           personalTable(
             draft.personal,
             draft.linea
@@ -8437,6 +8437,84 @@ function updateMerma(
 /* =========================================================
    TABLA DE PERSONAL
    ========================================================= */
+
+/* =========================================================
+   PERSONAL COMPARTIDO DEL TURNO (07/12/2026)
+   El supervisor hace un reporte por marca (2 a 4 por turno) y escribía el mismo personal en cada uno. Ahora, al abrir otro reporte
+   de la MISMA línea, fecha y grupo de turno, el «Personal del turno» se llena solo con el del reporte anterior (una sola vez, al crear).
+   Después cada reporte es independiente: corregir aquí no cambia los demás. «Vaciar y escribir a mano» lo deja en blanco y ya no se
+   vuelve a llenar solo. El Reporte diario y el General cuentan a cada persona una sola vez por turno.
+   ========================================================= */
+function personalConNombre(lista){return (lista||[]).filter(p=>String(p&&p.nombre||'').trim());}
+function etiquetaReportePersonal(r){
+  const marcas=[...new Set((r.cuadros||[]).map(c=>String(c&&c.marca||'').trim()).filter(Boolean))];
+  return marcas.length?marcas.join(' + '):'otro reporte';
+}
+/* El reporte del turno del que se copia: misma línea, fecha y grupo; no anulado; con personal escrito. Primero el finalizado. */
+function reportePersonalDelTurno(r=draft){
+  if(!r||!r.linea||!r.fecha||typeof loadRecords!=='function')return null;
+  const grupo=grupoTurnoReporte(r.turno);
+  return (loadRecords()||[])
+    .filter(x=>x&&x.id!==r.id&&x.linea===r.linea&&x.fecha===r.fecha&&(x.grupoTurno||grupoTurnoReporte(x.turno))===grupo&&
+      !/ANULAD/i.test(String(x.estadoRegistro||''))&&!x.eliminado&&personalConNombre(x.personal).length)
+    .sort((a,b)=>(a.estadoRegistro==='FINALIZADO'?0:1)-(b.estadoRegistro==='FINALIZADO'?0:1)||num(b.actualizadoEn||0)-num(a.actualizadoEn||0))[0]||null;
+}
+function personalVacioDeLinea(linea){return posicionesPersonalLinea(linea).map(p=>({posicion:p,nombre:'',cargo:''}));}
+function copiarPersonalDe(origen){
+  const filas=JSON.parse(JSON.stringify(origen.personal||[])).map(p=>({posicion:p.posicion||'',nombre:p.nombre||'',cargo:p.cargo||'',...(p.trabajadorId?{trabajadorId:p.trabajadorId}:{})}));
+  // Las posiciones de la línea que el otro reporte no tenía quedan vacías al final.
+  posicionesPersonalLinea(draft.linea).forEach(pos=>{if(!filas.some(f=>f.posicion===pos))filas.push({posicion:pos,nombre:'',cargo:''});});
+  draft.personal=filas;
+  draft.personalCopiadoDe={id:origen.id,etiqueta:etiquetaReportePersonal(origen),firma:JSON.stringify(personalConNombre(filas).map(p=>p.nombre))};
+}
+/* Se llama al dibujar la sección: copia si corresponde y devuelve el aviso. */
+function personalCompartidoAviso(){
+  if(!draft||reporteEstaBloqueado())return '';
+  const firmaActual=JSON.stringify(personalConNombre(draft.personal).map(p=>p.nombre));
+  const copia=draft.personalCopiadoDe;
+  // Si cambió la fecha o el turno y la copia sigue intacta, se descarta (era de otro turno) y se busca de nuevo.
+  if(copia&&copia.firma===firmaActual){
+    const sigue=(loadRecords()||[]).find(x=>x&&x.id===copia.id);
+    const grupo=grupoTurnoReporte(draft.turno);
+    if(!sigue||sigue.linea!==draft.linea||sigue.fecha!==draft.fecha||(sigue.grupoTurno||grupoTurnoReporte(sigue.turno))!==grupo){
+      draft.personal=personalVacioDeLinea(draft.linea);draft.personalCopiadoDe=null;
+    }
+  }
+  if(!personalConNombre(draft.personal).length&&!draft.personalManual){
+    const origen=reportePersonalDelTurno();
+    if(origen)copiarPersonalDe(origen);
+  }
+  const c=draft.personalCopiadoDe;
+  if(!c)return '';
+  const n=personalConNombre(draft.personal).length;
+  const editado=c.firma!==JSON.stringify(personalConNombre(draft.personal).map(p=>p.nombre));
+  return `<div class="personal-compartido" role="status" style="margin:0 0 10px;padding:10px 12px;border:1px solid #b6d8ee;border-left:5px solid #0877A6;border-radius:8px;background:#eef7fd;color:#17384d;font-size:13px">
+    <b style="display:block;font-size:14px">👥 Mismo personal del turno — ya está puesto (${n} persona${n===1?'':'s'})</b>
+    Se tomó del reporte de <b>${escaparHtml(c.etiqueta)}</b> de esta línea y turno. No hace falta escribirlo otra vez; si alguien cambió, corrígelo aquí (solo cambia en este reporte).${editado?' <i>Ya lo corregiste en este reporte.</i>':''}
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
+      <button type="button" class="btn btn-ghost" onclick="personalCompartidoVaciar()">Vaciar y escribir a mano</button>
+      <button type="button" class="btn btn-ghost" onclick="personalCompartidoRecopiar()">Volver a copiar</button>
+    </div></div>`;
+}
+function personalCompartidoVaciar(){
+  if(!draft||reporteEstaBloqueado())return;
+  if(personalConNombre(draft.personal).length&&!confirm('¿Vaciar el personal de este reporte para escribirlo a mano?'))return;
+  draft.personal=personalVacioDeLinea(draft.linea);draft.personalCopiadoDe=null;draft.personalManual=true;
+  if(typeof marcarReporteTocadoPorUsuario==='function')marcarReporteTocadoPorUsuario();
+  renderMain();
+}
+function personalCompartidoRecopiar(){
+  if(!draft||reporteEstaBloqueado())return;
+  const origen=reportePersonalDelTurno();
+  if(!origen){alert('No hay otro reporte de esta línea y turno con personal.');return;}
+  if(personalConNombre(draft.personal).length&&!confirm(`Se reemplaza el personal de este reporte por el del reporte de ${etiquetaReportePersonal(origen)}. ¿Continuar?`))return;
+  copiarPersonalDe(origen);draft.personalManual=false;
+  if(typeof marcarReporteTocadoPorUsuario==='function')marcarReporteTocadoPorUsuario();
+  renderMain();
+}
+window.personalCompartidoVaciar=personalCompartidoVaciar;
+window.personalCompartidoRecopiar=personalCompartidoRecopiar;
+window.reportePersonalDelTurno=reportePersonalDelTurno;
 
 function personalTable(
   rows,
