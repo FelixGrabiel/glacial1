@@ -28,7 +28,8 @@
   const LINEAS_SEC={PET1:'Botellas sopladas',PET2:'Botellas sopladas',B7L:'Bidones soplados',B20L:'Bidones disponibles'};
   const NOMBRE={PET1:'PET 1',PET2:'PET 2',B7L:'BIDONES 7 L',C20L:'CAJAS 20 L',B20L:'BIDONES 20 L'};
   const UNIDAD={PET1:'botellas',PET2:'botellas',B7L:'bidones',C20L:'cajas',B20L:'bidones'};
-  const CAL={PET1:'Botellas calidad',PET2:'Botellas calidad',B7L:'Bidones calidad',C20L:'Cajas calidad',B20L:'Bidones calidad'};
+  // 08/12/2026: el campo CALIDAD del registro son las MUESTRAS que se lleva Calidad (pedido del dueño: «Muestras de calidad»).
+  const CAL={PET1:'Muestras de calidad (botellas)',PET2:'Muestras de calidad (botellas)',B7L:'Muestras de calidad (bidones)',C20L:'Muestras de calidad (cajas)',B20L:'Muestras de calidad (bidones)'};
   const REQUERIDO_INICIAL=Object.freeze({PET1:7,PET2:8,B7L:11,C20L:11,B20L:5});
   const DIAS=['Lun','Mar','Mié','Jue','Vie','Sáb','Dom'];
   const DIAS_LARGO=['LUNES','MARTES','MIÉRCOLES','JUEVES','VIERNES','SÁBADO','DOMINGO'];
@@ -244,7 +245,10 @@
         programada:prog,efectiva:efe,secundaria:LINEAS_SEC[linea]?secDe(linea,c):null,calidad:num(c.produccion&&c.produccion.calidad),
         ratioReal:real,ratioSin:sin,diferencia:sin!==null&&real!==null?Math.max(0,sin-real):null,noCumplida:Math.max(0,prog-efe),
         noHechaParadas:sin!==null?Math.round(sin*(num(dc.pProg)+num(dc.pNoProg))):null,   // ratio sin paradas × horas paradas: lo que se dejó de producir
-        paletas:num(c.produccion&&c.produccion.paletas)});
+        paletas:num(c.produccion&&c.produccion.paletas),
+        // 08/12/2026: horas de producción nominal = efectiva ÷ ratio nominal (lo que habría tardado a velocidad nominal) y CO2 (kg, PET2)
+        horasNominales:num(c.ratioNominal)>0&&efe>0?efe/num(c.ratioNominal):null,
+        co2:c.insumosBebida&&String(c.insumosBebida.co2Kg==null?'':c.insumosBebida.co2Kg).trim()!==''&&Number.isFinite(Number(c.insumosBebida.co2Kg))?num(c.insumosBebida.co2Kg):null});
     });
     const horasProd=columnas.reduce((a,c)=>a+c.horas,0),hEf=num(d.horasEfectivas),efectiva=num(d.efectiva),programada=num(d.programada);
     const ratioSin=hEf>0?efectiva/hEf:null,ratioReal=horasProd>0?efectiva/horasProd:null;
@@ -328,8 +332,10 @@
       fecha:rec.fecha,fechaTexto:ddmmaaaa(rec.fecha),diaSemana:fd?DIAS_LARGO[(fd.getDay()+6)%7]:'',bloque,numeroSemana:sw.semana,juliano:rec.diaJuliano||sw.juliano,
       estado:rec.estadoRegistro==='FINALIZADO'||(cuadrosDe(rec).filter(activo).length>0&&cuadrosDe(rec).filter(activo).every(marcaFin))?'CERRADO':'EN REGISTRO',   // todas sus marcas finalizadas = cerrado
       turno:{rollos2kg:num(rec.stretchFilm&&rec.stretchFilm.rollos2kg),rollos17kg:num(rec.stretchFilm&&rec.stretchFilm.rollos17kg),paletas:(cuadrosDe(rec).filter(activo).reduce((t,c)=>t+num(c.produccion&&c.produccion.paletas),0)),ingreso:hor?hhmm(hor.inicio):'—',salida:hor?hhmm(hor.fin):'—',personas:personasDe(rec)||null,horasProduccion:horasProd,horasEfectivas:hEf,
-        pProg:num(d.pProg),pNoProg:num(d.pNoProg),registradoPor:rec.registradoPor||'—'},
-      columnas,secundaria:LINEAS_SEC[linea]||null,calidadTitulo:CAL[linea]||'Calidad',
+        pProg:num(d.pProg),pNoProg:num(d.pNoProg),registradoPor:rec.registradoPor||'—',
+        horasNominales:columnas.some(c=>c.horasNominales!==null)?columnas.reduce((a,c)=>a+num(c.horasNominales),0):null,
+        co2:columnas.some(c=>c.co2!==null)?columnas.reduce((a,c)=>a+num(c.co2),0):null},
+      columnas,secundaria:LINEAS_SEC[linea]||null,calidadTitulo:CAL[linea]||'Muestras de calidad',hayCo2:columnas.some(c=>c.co2!==null),
       total:{programada,efectiva,nominal:num(d.produccionNominal),noCumplida:Math.max(0,programada-efectiva),ratioSin,ratioReal,
         diferencia:ratioSin!==null&&ratioReal!==null?Math.max(0,ratioSin-ratioReal):null,
         horasHombre:personasDe(rec)>0?personasDe(rec)*horasProd:null},
@@ -349,7 +355,8 @@
   const COLOR_NIVEL={verde:C.verde,ambar:C.ambar,rojo:C.rojo,gris:'#9AA7B1'};
   const W=1080,PAD=16,IW=W-PAD*2,ESCALA=2,FUENTE='Arial, Helvetica, sans-serif';
   const fmt=(v,dec=0)=>v===null||v===undefined||!Number.isFinite(Number(v))?'—':Number(v).toLocaleString('en-US',{minimumFractionDigits:dec,maximumFractionDigits:dec});
-  const fmtH=v=>fmt(v,2);
+  // 08/12/2026: horas en h:mm (1:35), no en decimal (1.58). Negativas con signo.
+  const fmtH=v=>{if(v===null||v===undefined||!Number.isFinite(Number(v)))return '—';const n=Number(v),mt=Math.round(Math.abs(n)*60);return (n<0&&mt?'-':'')+Math.floor(mt/60)+':'+String(mt%60).padStart(2,'0');};
   function rr(x,X,Y,w,h,r){x.beginPath();x.moveTo(X+r,Y);x.arcTo(X+w,Y,X+w,Y+h,r);x.arcTo(X+w,Y+h,X,Y+h,r);x.arcTo(X,Y+h,X,Y,r);x.arcTo(X,Y,X+w,Y,r);x.closePath();}
   function txt(x,s,X,Y,o){
     o=o||{};const tam=o.tam||13;let t=tam;s=String(s==null?'':s);
@@ -478,9 +485,12 @@
       f('Lote',c=>c.lote),f('Fecha de vencimiento',c=>c.vencimiento),
       f('Hora inicio / fin / horas de producción',c=>`${c.inicio} – ${c.fin} · ${fmtH(c.horas)} h`),
       f('H. paradas prog. / no prog. / efectivas',c=>`${fmtH(c.pProg)} / ${fmtH(c.pNoProg)} / ${fmtH(c.horasEfectivas)}`),
+      f('Horas de producción nominal',c=>c.horasNominales===null||c.horasNominales===undefined?'—':fmtH(c.horasNominales)+' h'),
       f(`Producción programada (${U})`,c=>fmt(c.programada)),f(`Producción efectiva (${U})`,c=>fmt(c.efectiva),{fondo:C.verdeClaro,peso:'800'})];
     if(m.secundaria)filas.push(f(`${m.secundaria}`,c=>fmt(c.secundaria)));
-    filas.push(f(m.calidadTitulo,c=>fmt(c.calidad)),f(`Ratio real — con paradas (${UR})`,c=>fmt(c.ratioReal)),f(`Ratio sin paradas (${UR})`,c=>fmt(c.ratioSin)),
+    filas.push(f(m.calidadTitulo,c=>fmt(c.calidad)));
+    if(m.hayCo2)filas.push(f('CO2 usado (kg)',c=>c.co2===null||c.co2===undefined?'—':fmt(c.co2,c.co2%1?1:0)));
+    filas.push(f(`Ratio real — con paradas (${UR})`,c=>fmt(c.ratioReal)),f(`Ratio sin paradas (${UR})`,c=>fmt(c.ratioSin)),
       f('Pérdida de ratio por paradas',c=>c.diferencia===null?'—':`${fmt(c.diferencia)} ${UR}${c.ratioSin>0?` (${Math.round(c.diferencia/c.ratioSin*100)}%)`:''}`,{color:C.rojo,peso:'800'}),
       f(`Producción no cumplida (${U})`,c=>fmt(c.noCumplida),{color:C.gris}),f('N° de paletas',c=>fmt(c.paletas,c.paletas%1?2:0)),
       {celdas:[{t:'TOTAL DEL TURNO',fondo:C.navy,color:C.blanco,peso:'800'}].concat(cols.map((_,i)=>i===0?{t:`Efectiva ${fmt(t.efectiva)} de ${fmt(t.programada)} ${U}`,fondo:C.navy,color:C.blanco,peso:'800'}:{t:'',fondo:C.navy}))});
