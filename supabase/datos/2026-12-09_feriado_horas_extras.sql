@@ -11,11 +11,15 @@
 -- RESPALDO: copia completa de cada documento tocado, antes del cambio, en glacial_fs.respaldo_docs.
 -- Seguridad: se detiene si el número de personas a cambiar no es exactamente v_esperadas.
 -- Modo ensayo: con ensayo = true termina con un error que lleva el resumen, y no queda nada guardado.
+-- Estado: ensayo OK (42 personas). APLICADO en PRODUCCIÓN el 09/12/2026 a las 06:14 UTC, con OK del dueño y después de publicar el
+--   PR #257 (el Tareo Producción Noche del 08/12 se estaba llenando). Resultado: 45 personas, 119.5 h extras.
+--   Versiones: TAR-MAN-11-01-D 34→35, -N 16→17; TAR-PRO-12-08-D 189→190, -N 102→103. Hay 4 respaldos en glacial_fs.respaldo_docs.
+--   Verificado: 0 pendientes. No volver a ejecutar.
 
 do $fhe$
 declare
   ensayo constant boolean := true;
-  v_esperadas constant integer := 42;     -- lectura del 09/12/2026: 01/11 D 1 · N 1 · 08/12 PRO-D 31 · PRO-N 9 · MAQ 0
+  v_esperadas constant integer := 45;     -- lectura del 09/12/2026 06:13 UTC: 01/11 D 1 · N 1 · 08/12 PRO-D 31 · PRO-N 12 · MAQ 0
   v_ms numeric := floor(extract(epoch from clock_timestamp()) * 1000);
   v_total integer; v_horas numeric; rec record; resumen text := '';
 begin

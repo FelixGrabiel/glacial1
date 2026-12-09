@@ -29,7 +29,7 @@ Servidor: `supabase/migraciones/glacial_78_feriados.sql` agrega `feriados` a los
 
 Corrección de datos (09/12/2026, con OK del dueño): `supabase/datos/2026-12-09_feriado_trabajado_0812_0111.sql` pasó 69 personas de «Asistió» a «Feriado trabajado» (08/12: 39 + 20 Producción, 8 Maquinistas; 01/11: 2 Mantenimiento), con respaldo de los 5 tareos en `glacial_fs.respaldo_docs`.
 
-Cambio del 09/12/2026 (pedido del dueño: «las horas extras en los feriados se deben mostrar igualmente»): las horas extras del feriado se calculan igual que un día normal. Los datos ya guardados se recalculan con `supabase/datos/2026-12-09_feriado_horas_extras.sql`. Ese script deja respaldo y tiene modo ensayo; el ensayo en PRODUCCIÓN dio 42 personas y 118.5 h.
+Cambio del 09/12/2026 (pedido del dueño: «las horas extras en los feriados se deben mostrar igualmente»): las horas extras del feriado se calculan igual que un día normal. Los datos ya guardados se recalculan con `supabase/datos/2026-12-09_feriado_horas_extras.sql`. Ese script deja respaldo y tiene modo ensayo; APLICADO en PRODUCCIÓN el 09/12/2026, después de publicar el PR #257: 45 personas, 119.5 h, 4 respaldos, 0 pendientes.
 
 ## Límites
 - La cuenta compartida de Mantenimiento no lee `adminConfig`: ve solo los feriados nacionales (no los días agregados por el Administrador).
