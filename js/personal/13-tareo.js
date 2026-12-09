@@ -3435,7 +3435,7 @@ function renderTareoPrincipal() {
                 <h3>Personal de ${escaparHTML(area.toLowerCase())}</h3>
 
                 <span class="small-muted">
-                    ${personal.length} trabajadores
+                    ${personal.length} trabajadores${area === 'Maquinistas' && window.glacialLineaMaq && window.glacialLineaMaq.sinLinea(personal) ? ' · ' + window.glacialLineaMaq.sinLinea(personal) + ' sin línea' : ''}
                 </span>
 
                 ${window.TareoArea ? window.TareoArea.botonesHTML(area) : ''}
@@ -3476,7 +3476,7 @@ function renderTareoPrincipal() {
                                             <td>${tareoBotonNombre(trabajador, '')}</td>
                                             <td>${escaparHTML(trabajador.dni)}</td>
                                             <td>${escaparHTML(trabajador.cargo)}</td>
-                                            <td>${trabajador.linea ? escaparHTML(trabajador.linea) : 'Sin línea'}</td>
+                                            <td>${area === 'Maquinistas' && window.glacialLineaMaq ? window.glacialLineaMaq.celdaHTML(trabajador) : (trabajador.linea ? escaparHTML(trabajador.linea) : 'Sin línea')}</td>
                                             ${window.TareoArea && window.TareoArea.puede() && area === 'Mantenimiento' ? `<td>${window.TareoArea.celdaHTML(trabajador, area)}</td>` : ''}
                                         </tr>
                                     `).join('')}

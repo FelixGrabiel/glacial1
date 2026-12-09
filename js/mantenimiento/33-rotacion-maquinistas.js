@@ -19,7 +19,7 @@
   'use strict';
 
   const DIAS=['Lunes','Martes','Miércoles','Jueves','Viernes','Sábado','Domingo'];
-  const LINEAS_MAQ=['PET1','PET2','B7L','C20L','B20L'];
+  const LINEAS_MAQ=['PET1','PET2','B7L','C20L','B20L','HIELO'];   // HIELO: 09/12/2026 (misma lista que 28c-maquinistas-linea.js)
   const VALORES=['DÍA','INTERMEDIO','NOCHE','DESCANSO'];
 
   let semana='';              // lunes ISO de la semana mostrada
