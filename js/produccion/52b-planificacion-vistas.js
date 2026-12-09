@@ -19,7 +19,7 @@
       sub:'Reglas de horario de producción por línea y bloque, con la fecha desde la que rigen.'}
   };
   NS.VISTAS_EXTERNAS=VISTAS;
-  const puedeEntrar=()=>!!(typeof state!=='undefined'&&state.user)&&NS.puedeVer();
+  const puedeEntrar=()=>!!(typeof state!=='undefined'&&state.user)&&(window.glacialVista&&window.glacialVista.activo&&window.glacialVista.activo()?NS.puedeVer():(typeof tienePermiso==='function'&&(tienePermiso('planificacion')||tienePermiso('ver_catalogo_planificacion'))));   // «VER Velocidades, Productos y Horario» (09/12/2026)
 
   function ir(tab){
     if(!puedeEntrar()){alert('No tienes permiso para ver esta pantalla.');return;}

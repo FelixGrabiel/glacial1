@@ -4,7 +4,7 @@ Imagen para WhatsApp con la producción de **domingo a sábado** de cada línea 
 
 ## Dónde está
 Menú lateral › **Reportes › Reporte semanal** (pantalla propia, junto a Resumen general e Impacto económico). No está en el Asistente.
-Lo ve quien tiene el permiso **«Resumen / Reportes»** (`resumen`): jefatura y Administrador.
+Lo ve quien tiene el permiso **«VER Reporte semanal de líneas»** (`ver_reporte_semanal`, 09/12/2026). Por defecto lo tiene quien tiene «Resumen / Reportes»; el Administrador lo da o lo quita (`docs/00-general/permisos-ver-pantallas.md`).
 - Abre en la semana de hoy (fecha operativa) y muestra la imagen tal cual saldrá, con «‹ Semana anterior» y «Semana siguiente ›».
 - **Imagen WhatsApp**: en el celular abre el menú de compartir (si la imagen es larga va en 2 o más partes, cortadas entre tarjetas); en el computador descarga la imagen y abre WhatsApp con el resumen en texto.
 - **Descargar imagen**: `Reporte_semanal_lineas_<desde>_al_<hasta>.png`.

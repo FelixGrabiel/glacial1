@@ -170,7 +170,7 @@
       const sinPlanificacion = !todos && !seleccionados.includes('planificacion') &&
         ROLES_PLANIFICACION.includes(String(users[index].rol || '').trim());
       // Hielo (21/11/2026): lo marcado se guarda como permiso dado; lo desmarcado que su rol traía por defecto, como «-permiso» (js/nucleo/02b-permisos-hielo.js).
-      const conHielo = (!todos && window.glacialPermisosHielo) ? window.glacialPermisosHielo.aplicar(String(users[index].rol || '').trim(), seleccionados) : seleccionados;
+      const conHielo = (!todos && (window.glacialPermisosFinos || window.glacialPermisosHielo)) ? (window.glacialPermisosFinos || window.glacialPermisosHielo).aplicar(String(users[index].rol || '').trim(), seleccionados) : seleccionados;
       users[index].permisos = todos ? 'todos' : (sinPlanificacion ? [...conHielo, '-planificacion'] : conHielo);
       users[index].permisosGestionVersion = 1;
     }

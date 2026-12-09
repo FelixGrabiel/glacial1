@@ -521,6 +521,9 @@ function tienePermiso(permiso){
   if(permiso==='planificacion') return planificacionPermitida(state.user);
   if(permiso==='distribuirPersonal') return distribucionPersonalPermitida(state.user);
   if(PERMISOS_ALIAS[permiso]) return PERMISOS_ALIAS[permiso].some(k=>tienePermiso(k));
+  // Permisos de «ver» pantallas (02d-permisos-vista.js): dado, quitado o la regla de antes. En modo visualización manda la lista de módulos.
+  const PV=window.glacialPermisosVista;
+  if(PV&&PV.CLAVES.includes(permiso)&&!(window.glacialVista&&window.glacialVista.activo&&window.glacialVista.activo()))return PV.permitido(state.user,permiso);
   const p=normalizarPermisosUsuario(state.user);
   return p==='todos'||p.includes(permiso);
 }

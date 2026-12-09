@@ -31,8 +31,8 @@
     if(typeof state==='undefined'||!state.user)return false;
     if(puedeEditar())return true;
     const P=window.glacialPlanificacion;
-    const jef=JEFATURA.includes(rol());
-    return jef||(typeof tienePermiso==='function'&&tienePermiso('planificacion'))||!!(P&&P.puedeVer&&P.puedeVer());
+    if(window.glacialVista&&window.glacialVista.activo&&window.glacialVista.activo())return JEFATURA.includes(rol())||!!(P&&P.puedeVer&&P.puedeVer());
+    return typeof tienePermiso==='function'&&(tienePermiso('planificacion')||tienePermiso('ver_catalogo_planificacion'));   // «VER Velocidades, Productos y Horario» (09/12/2026); por defecto Jefatura o planificación/paletas
   }
 
   /* ---------- datos ---------- */

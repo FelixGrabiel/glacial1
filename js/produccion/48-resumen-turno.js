@@ -40,7 +40,7 @@
   const etiquetaTurno=t=>t==='NOCHE'?'NOCHE':'DÍA';
   const idResumen=(fecha,turno)=>fecha+'_'+canon(turno);
   const chip=()=>window.glacialEstadoDatos?window.glacialEstadoDatos.chip():'';
-  const puedeVer=()=>window.glacialVista&&window.glacialVista.activo()?window.glacialVista.puedeModulo('resumenes_turno'):(typeof window.puedeVerBitacoraMtto==='function'&&window.puedeVerBitacoraMtto());
+  const puedeVer=()=>window.glacialVista&&window.glacialVista.activo()?window.glacialVista.puedeModulo('resumenes_turno'):(typeof tienePermiso==='function'&&!!tienePermiso('ver_resumenes_turno'));   // permiso propio (09/12/2026); por defecto, quien ve la Bitácora
   function puedeGenerar(){
     const u=typeof state!=='undefined'?state.user:null;
     if(!u)return false;

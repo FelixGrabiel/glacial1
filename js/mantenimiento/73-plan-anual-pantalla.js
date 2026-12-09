@@ -31,7 +31,8 @@
   function puedeVer(){
     const u=usuario();if(!u)return false;
     if(compartida()||puedeEditar())return true;
-    return typeof window.puedeVerBitacoraMtto==='function'&&window.puedeVerBitacoraMtto();
+    if(window.glacialVista&&window.glacialVista.activo&&window.glacialVista.activo())return typeof window.puedeVerBitacoraMtto==='function'&&window.puedeVerBitacoraMtto();
+    return typeof tienePermiso==='function'&&!!tienePermiso('ver_plan_mtto');      // permiso propio (09/12/2026); por defecto, quien ve la Bitácora
   }
 
   /* ---------- selección ---------- */

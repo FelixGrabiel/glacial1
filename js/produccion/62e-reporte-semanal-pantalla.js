@@ -18,7 +18,7 @@
   const RS=()=>W.glacialReporteSemanal;
   const S={fecha:'',msg:null,vista:'semana'};
   const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  const puedeVer=()=>{try{return typeof state!=='undefined'&&!!state.user&&typeof tienePermiso==='function'&&tienePermiso('resumen');}catch(_){return false;}};
+  const puedeVer=()=>{try{return typeof state!=='undefined'&&!!state.user&&typeof tienePermiso==='function'&&tienePermiso('ver_reporte_semanal');}catch(_){return false;}};   // permiso propio (09/12/2026); por defecto, quien tiene «Resumen / Reportes»
   const hoy=()=>{try{if(W.GlacialFecha&&W.GlacialFecha.fechaOperativa)return W.GlacialFecha.fechaOperativa();}catch(_){}const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');};
   const registros=()=>{try{return (typeof loadRecordsOficiales==='function'?loadRecordsOficiales():(typeof loadRecords==='function'?loadRecords():[]))||[];}catch(_){return [];}};
   const modelo=()=>RS().modelo({fecha:S.fecha||hoy(),records:registros(),vista:S.vista});

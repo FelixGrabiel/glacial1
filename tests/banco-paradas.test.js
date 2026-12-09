@@ -7,7 +7,7 @@ const html=leer('index.html'),src=leer('js/mantenimiento/70-banco-paradas.js'),e
 const mig=leer('supabase/migraciones/glacial_37_permiso_banco_paradas.sql');
 
 ok(/key:'ver_banco_paradas',area:'mantenimiento'/.test(est),'el panel de gestionar usuarios ofrece el permiso «ver_banco_paradas» (área Mantenimiento)');
-ok(/tiene\('ver_banco_paradas'\)/.test(b67),'quien tiene ese permiso entra al panel de Mantenimiento (lectura)');
+ok(/tiene\('ver_intervenciones'\)/.test(b67)&&/tiene\(u,'ver_banco_paradas'\)/.test(leer('js/nucleo/02d-permisos-vista.js')),'quien tiene ese permiso entra al panel de Mantenimiento (lectura)');
 ok(/ver_banco_paradas/.test(mig)&&/ver_bitacora_mantenimiento/.test(mig)&&/APLICADA en PRUEBAS y PRODUCCIÓN/.test(mig),'migración glacial_37: lectura para el permiso nuevo, avisa que falta aplicarla en producción');
 ok(html.indexOf('70-banco-paradas.js')>html.indexOf('67h-reclasificacion-pantalla.js')&&/70-banco-paradas\.js\?v=2026\d{4}-bp\d/.test(html),'index.html carga el banco después de 67h');
 ok(/Banco de paradas/.test(hub)&&/tab:'banco-paradas'/.test(hub),'el inicio de Mantenimiento tiene la tarjeta «Banco de paradas»');
