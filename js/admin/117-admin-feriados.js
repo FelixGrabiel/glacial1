@@ -19,7 +19,7 @@
   const TIPOS=[['no laborable','Día no laborable (decreto)'],['regional','Feriado regional'],['empresa','Día de la empresa']];
   const S={anio:0,nuevo:{fecha:'',nombre:'',tipo:'no laborable'},modal:null,msg:null,guardando:false,escuchando:false};
   const repintar=()=>{try{U().pintar();}catch(_){/* informativo */}};
-  const hoy=()=>{try{return U().hoyLima();}catch(_){return new Date().toISOString().slice(0,10);}};
+  const hoy=()=>{try{return U().hoyLima();}catch(_){const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}};
   const fechaTxt=f=>{const [y,m,d]=f.split('-').map(Number);return DIAS[new Date(y,m-1,d).getDay()]+' '+String(d).padStart(2,'0')+'/'+String(m).padStart(2,'0')+'/'+y;};
   const esFecha=f=>/^\d{4}-\d{2}-\d{2}$/.test(String(f||''));
   const docActual=()=>{const d=CF()&&CF().doc('feriados');return {dias:Array.isArray(d&&d.dias)?d.dias.slice():[],quitados:Array.isArray(d&&d.quitados)?d.quitados.slice():[]};};
