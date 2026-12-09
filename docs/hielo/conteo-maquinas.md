@@ -43,7 +43,7 @@ Debajo, en «Detalle por máquina», se ven las caídas, las bolsas y los kg de 
 - **Dónde se guarda:** `hieloConteos/{fecha_DÍA}` o `hieloConteos/{fecha_NOCHE}`. Guarda bolsas y minutos de cada máquina, el horario, el resultado y el historial (quién y cuándo).
 - **Quién guarda:** quien tiene el permiso de registrar Hielo.
 - **Quién lo ve:** todos los que ven el Inicio de Hielo.
-- **Servidor:** `supabase/migraciones/glacial_80_hielo_conteos.sql`. Nada se borra.
+- **Servidor:** `supabase/migraciones/glacial_80_hielo_conteos.sql`. Nada se borra. Aplicada en PRUEBAS y en PRODUCCIÓN el 09/12/2026.
 
 ## Código y pruebas
 

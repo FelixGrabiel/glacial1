@@ -1,4 +1,4 @@
--- GLACIAL · glacial_80 · CONTEO DE MÁQUINAS DE HIELO (js/hielo/98c-hielo-conteo.js · docs/hielo/conteo-maquinas.md)   *** PRUEBAS: aplicada 09/12/2026 · PRODUCCIÓN: pendiente ***
+-- GLACIAL · glacial_80 · CONTEO DE MÁQUINAS DE HIELO (js/hielo/98c-hielo-conteo.js · docs/hielo/conteo-maquinas.md)   *** PRUEBAS: aplicada 09/12/2026 · PRODUCCIÓN: aplicada 09/12/2026 con OK del dueño y verificada ***
 --
 -- Colección nueva:
 --   · hieloConteos/{AAAA-MM-DD_TURNO}  (TURNO = DÍA o NOCHE, el bloque del Inicio). Bolsas por caída y minutos por caída de cada máquina
