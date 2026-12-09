@@ -138,7 +138,7 @@
     (t.personal||[]).forEach(p=>{
       const e=tareoEstadoCanonico(p.asistencia);
       if(!e)pendientes++;
-      else if(e==='Asistió'&&!p.horaSalida)sinSalida++;
+      else if((e==='Asistió'||e==='Feriado trabajado')&&!p.horaSalida)sinSalida++;
     });
     (typeof tareoPorDiaActivos==='function'?tareoPorDiaActivos(t):[]).forEach(p=>{
       if(p.horaIngreso&&!p.horaSalida)sinSalida++;

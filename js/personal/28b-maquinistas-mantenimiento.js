@@ -115,7 +115,7 @@
         <span class="tmm-chip mt">${ed?'✎ Registra Mantenimiento':'Registrado por Mantenimiento'}</span></div>
       <div class="panel-body">
         <div class="tmm-aviso">⚠ <b>No hay Tareo de Producción</b> para el ${esc(t.turno)} del ${esc(fechaTxt(t.fecha))}. ${rot.tieneRotacion?`Lista tomada de la <b>Rotación de maquinistas</b> de esta semana (${rot.trabajan.length} trabajan, ${rot.descansan.length} descansan).`:'<b>No hay Rotación de maquinistas</b> guardada para esta semana: agrega a los maquinistas a mano.'}</div>
-        ${ed?`<div class="tmm-acc">${faltan?`<button type="button" class="btn btn-primary btn-sm" onclick="tareoMaqMttoMarcarTodos(${arg(t.id)})">✓ Marcar «Asistió» a los que faltan (${faltan}), ingreso ${esc(ingresoDef(t))}</button>`:''}<button type="button" class="btn btn-ghost btn-sm" onclick="tareoMaqMttoAgregar(${arg(t.id)})">+ Agregar maquinista (fuera de rotación)</button></div>`:''}
+        ${ed?`<div class="tmm-acc">${faltan?`<button type="button" class="btn btn-primary btn-sm" onclick="tareoMaqMttoMarcarTodos(${arg(t.id)})">✓ Marcar «${typeof tareoFeriadoDe==='function'&&tareoFeriadoDe(t.fecha)?'Feriado trabajado':'Asistió'}» a los que faltan (${faltan}), ingreso ${esc(ingresoDef(t))}</button>`:''}<button type="button" class="btn btn-ghost btn-sm" onclick="tareoMaqMttoAgregar(${arg(t.id)})">+ Agregar maquinista (fuera de rotación)</button></div>`:''}
         ${filas.length||descanso.length?`<div class="tareo-table-scroll"><table class="tareo-table"><thead><tr><th>#</th><th>Trabajador</th><th>Línea</th><th>Asistencia</th><th>Ingreso</th><th>Salida refrigerio</th><th>Retorno refrigerio</th><th>Salida</th><th>Horas</th><th>HORAS EXTRAS</th><th>Origen</th></tr></thead><tbody>${filasHtml}${descHtml}</tbody></table></div>`
           :'<div class="empty-state"><p>No hay maquinistas para este turno.</p></div>'}
         <p class="small-muted" style="margin:8px 0 0">Se guarda al cambiar cada dato. Cada cambio queda con quién lo hizo y a qué hora. Horas y HORAS EXTRAS se calculan igual que en Producción.</p>
@@ -188,8 +188,9 @@
   raiz.tareoMaqMttoCampo=(tareoId,clave,campo,valor)=>{
     if(!CAMPOS.includes(campo))return;
     if(campo!=='asistencia'&&valor&&!/^([01]\d|2[0-3]):[0-5]\d$/.test(valor)){alert('Indica una hora válida.');return;}
-    const f=fila=>{fila[campo]=valor;};f.campos={[campo]:1};
-    return modificarMtto(tareoId,t=>tocar(t,clave,f));
+    // Feriado (02c-feriados.js): «Asistió» se guarda como «Feriado trabajado», igual que en el tareo de cada área.
+    const feriado=(t,v)=>campo==='asistencia'&&typeof tareoEstadoParaFecha==='function'&&/^asisti/i.test(String(v||''))?tareoEstadoParaFecha(v,t&&t.fecha):v;   // eslint-disable-line no-undef
+    return modificarMtto(tareoId,t=>{const v=feriado(t,valor);const f=fila=>{fila[campo]=v;};f.campos={[campo]:1};tocar(t,clave,f);});
   };
   raiz.tareoMaqMttoMarcarTodos=tareoId=>{
     const t=(typeof obtenerTareos==='function'?obtenerTareos():[]).find(x=>x.id===tareoId);if(!t)return;
@@ -197,7 +198,7 @@
     const {filas}=filasPanel(rotacion(t),t.maquinistasMtto);
     const claves=filas.filter(f=>!String(f.asistencia||'').trim()).map(f=>f._clave);
     if(!claves.length)return;
-    return modificarMtto(tareoId,x=>claves.forEach(k=>{const f=fila=>{fila.asistencia='Asistió';if(!fila.horaIngreso)fila.horaIngreso=ing;};f.campos={asistencia:1,horaIngreso:1};tocar(x,k,f);}),'maquinistas: marcar asistencia');
+    return modificarMtto(tareoId,x=>claves.forEach(k=>{const est=typeof tareoEstadoParaFecha==='function'?tareoEstadoParaFecha('Asistió',x&&x.fecha):'Asistió';const f=fila=>{fila.asistencia=est;if(!fila.horaIngreso)fila.horaIngreso=ing;};f.campos={asistencia:1,horaIngreso:1};tocar(x,k,f);}),'maquinistas: marcar asistencia');
   };
   raiz.tareoMaqMttoDescanso=(tareoId,clave)=>{const f=fila=>{fila.trabajoEnDescanso=true;};f.campos={trabajoEnDescanso:1};return modificarMtto(tareoId,t=>tocar(t,clave,f),'maquinista: trabajó en descanso');};
   raiz.tareoMaqMttoAgregar=tareoId=>{

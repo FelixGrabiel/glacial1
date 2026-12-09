@@ -129,7 +129,7 @@
     const estado=porDia
       ? (p.horaIngreso?'Asistió':'')
       : tareoEstadoCanonico(p.asistencia);
-    const atendio=estado==='Asistió';
+    const atendio=estado==='Asistió'||estado==='Feriado trabajado';      // los dos registran horas (feriado: 09/12/2026, sin saldo de horas extras)
     const saldoBruto=(atendio||porDia)?tareoSaldoHoras(p,tareo.jornadaNormal):null;
     const saldoMin=(saldoBruto===null||saldoBruto===undefined||Number.isNaN(saldoBruto))
       ? null : Math.round(saldoBruto*60);
@@ -155,6 +155,7 @@
       salida:(atendio||porDia)?(p.horaSalida||''):'',
       horas:(atendio||porDia)&&horas>0?horas:null,
       saldoMin,
+      minFeriado:estado==='Feriado trabajado'&&horas>0?Math.round(horas*60):0,      // horas en feriado: aparte de las horas extras
       tardanza:Number(p.tardanzaMinutos||0),
       registradoPor:nombreUsuario(ctx.usuarios,p.registradoPor||tareo.creadoPor),
       observacion:textoObservacion(p,porDia),
@@ -501,7 +502,7 @@
   function hojaTotales(wb,filas){
     const ws=wb.addWorksheet('Totales por persona');
     const cols=[['Apellidos y nombres',38],['DNI',12],['Cargo',28],['Grupo',28],['Días programados',12],['Asistió',10],['Feriado trabajado',12],['Comisión externa',12],['Días trabajados',12],
-      ['Faltas',9],['Tardanzas',11],['Min. a favor',13],['Min. en contra',13],['Saldo neto (min)',13]];
+      ['Faltas',9],['Tardanzas',11],['Min. a favor',13],['Min. en contra',13],['Saldo neto (min)',13],['Min. en feriado (aparte)',14]];
     cols.forEach((c,i)=>{ws.getColumn(i+1).width=c[1];});
     const hdr=ws.addRow(cols.map(c=>c[0]));
     hdr.height=30;
@@ -509,7 +510,7 @@
     const mapa=new Map();
     filas.forEach(f=>{
       const k=f.grupo+'|'+(soloDigitos(f.dni)||norm(f.nombre));
-      if(!mapa.has(k))mapa.set(k,{f,prog:0,asist:0,fer:0,com:0,trab:0,faltas:0,tard:0,fav:0,con:0});
+      if(!mapa.has(k))mapa.set(k,{f,prog:0,asist:0,fer:0,com:0,trab:0,faltas:0,tard:0,fav:0,con:0,minFer:0});
       const t=mapa.get(k);
       t.prog++;
       if(tareoEsPresente(f.estado))t.trab++;               // días trabajados = Asistió + Feriado trabajado + Comisión externa
@@ -520,13 +521,14 @@
       if(f.tardanza>0)t.tard++;
       if(f.saldoMin>0)t.fav+=f.saldoMin;
       if(f.saldoMin<0)t.con+=-f.saldoMin;
+      t.minFer+=Number(f.minFeriado)||0;
     });
     [...mapa.values()].sort((a,b)=>GRUPOS[a.f.grupo].orden-GRUPOS[b.f.grupo].orden||a.f.nombre.localeCompare(b.f.nombre,'es'))
       .forEach(t=>{
         const r=ws.addRow([t.f.nombre,t.f.dni,t.f.cargo,GRUPOS[t.f.grupo].etiqueta,t.prog,t.asist,t.fer,t.com,t.trab,t.faltas,t.tard,
-          Math.round(t.fav),Math.round(t.con),Math.round(t.fav-t.con)]);
+          Math.round(t.fav),Math.round(t.con),Math.round(t.fav-t.con),Math.round(t.minFer)]);
         r.getCell(2).numFmt='@';
-        r.getCell(12).numFmt='0';r.getCell(13).numFmt='0';
+        r.getCell(12).numFmt='0';r.getCell(13).numFmt='0';r.getCell(15).numFmt='0';
         r.getCell(14).numFmt=FMT_SALDO;
         r.getCell(14).font={bold:true,color:{argb:t.fav-t.con>0?'FF1E7B34':(t.fav-t.con<0?'FFC00000':'FF7F7F7F')}};
         r.eachCell({includeEmpty:true},(c,i)=>{c.border=bordes;if(i>=5)c.alignment={horizontal:'center'};});
@@ -763,7 +765,7 @@
           ctx.fillText(f.linea,M+12+ancho+14,y+(h===IMG_FILA?IMG_FILA/2+8:28)+(m.lineas.length-1)*28);
         }
         const centro=(IMG_COL.ing+IMG_COL.tar)/2;
-        const asistio=f.estado==='Asistió';
+        const asistio=f.estado==='Asistió'||f.estado==='Feriado trabajado';
         ctx.textAlign='center';
         if(asistio&&f.ingreso){
           ctx.fillStyle='#1E2933';ctx.font=fuente(IMG_FUENTE);
@@ -781,7 +783,7 @@
           // Sin horas: el estado ocupa las columnas (Falta, Descanso, Pendiente...)
           let txt,color;
           if(!f.estado){txt='Pendiente';color='#A7B0B8';}
-          else if(asistio){txt='Asistió';color='#6B7681';}
+          else if(asistio){txt=f.estado;color='#6B7681';}
           else if(f.estado==='Falta por justificar'){txt='Falta';color='#9B1C1C';}
           else{txt=f.estado;color='#6B7681';}
           ctx.fillStyle=color;ctx.font=fuente(IMG_FUENTE);ctx.fillText(txt,centro,cy);

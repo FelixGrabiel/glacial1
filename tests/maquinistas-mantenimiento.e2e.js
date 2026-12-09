@@ -13,6 +13,8 @@ const ok = (c, t) => { console.log((c ? '✔ ' : '✘ FALLA ') + t); if (!c) fal
     state.showWelcome = false; state.currentTab = 'mantenimiento'; window._recordsReady = true; window.alert = m => { (window.__al = window.__al || []).push(String(m)); }; window.confirm = () => true;
     // Comportamiento anterior al Tareo de maquinistas (antes de TAREO_MAQ_DESDE): se fija la fecha de corte en el futuro.
     window.TAREO_MAQ_DESDE = '9999-12-31';
+    // Esta prueba usa «hoy»: sin feriados, para que no cambie si hoy es feriado (los feriados tienen tests/feriados.*).
+    window.tareoFeriadoDe = () => null;
     const hoy = obtenerFechaHoy();
     window.__hoy = hoy;
     window.rotacionMaquinistasDia = () => ({ tieneRotacion: true, trabajan: [{ trabajadorId: 'w1', nombre: 'Ana Soplado', dni: '40000001', linea: 'PET1' }, { trabajadorId: 'w2', nombre: 'Beto Envase', dni: '40000002', linea: 'B7L' }], descansan: [{ trabajadorId: 'w3', nombre: 'Caro Paz', dni: '40000003', linea: 'PET2' }], intermedio: [] });

@@ -245,7 +245,7 @@
         if(x.saldoInicial!==null&&x.saldoFinal!==null)add(l,c,'Insumo','Real · '+x.insumo,N.red(x.saldoInicial+x.entregado-x.devuelto-x.saldoFinal,4),x.unidad);});
       if(l.stretch){add(l,null,'Insumo','Stretch film · rollos de 2 kg (supervisor)',N.red(l.stretch.rollos2kg,2),'rollos');add(l,null,'Insumo','Stretch film · rollos de 17 kg (supervisor)',N.red(l.stretch.rollos17kg,2),'rollos');}
       (l.obsSup||[]).forEach(o=>add(l,{bloque:o.bloque,codigo:'',marca:'',presentacion:''},'Observación del supervisor',o.texto,'',''));
-      add(l,null,'Personal','Presentes',l.personal.filter(p=>p.asistencia==='Asistió').length,'personas');
+      add(l,null,'Personal','Presentes',l.personal.filter(p=>p.asistencia==='Asistió'||p.asistencia==='Feriado trabajado').length,'personas');
     });
     return out;
   }
@@ -333,7 +333,7 @@
       {titulo:'SALDO PENDIENTE',valor:`I${T}`,sub:{f:`"Programado: "&TEXT(G${T},"#,##0")`}},
       {titulo:'PARADAS',valor:`M${T}`,fmt:FMT.hm,sub:{f:`"No programadas: "&TEXT(L${T},"[h]:mm")&" h"`}},
       {titulo:'HORAS EFECTIVAS',valor:`N${T}`,fmt:FMT.hm,sub:{f:`IF(O${T}="","Sin producción","Ratio: "&TEXT(O${T},"#,##0")&" ${l.unidad==='cajas'?'C/H':'B/H'}")`}},
-      {titulo:'PERSONAL PRESENTE',valor:`COUNTIFS(G${P.perIni}:G${P.perFin},"Asistió")`,sub:{f:`COUNTA(A${P.perIni}:A${P.perFin})-COUNTIFS(A${P.perIni}:A${P.perFin},"Sin registros")&" registrados"`}},
+      {titulo:'PERSONAL PRESENTE',valor:`COUNTIFS(G${P.perIni}:G${P.perFin},"Asistió")+COUNTIFS(G${P.perIni}:G${P.perFin},"Feriado trabajado")`,sub:{f:`COUNTA(A${P.perIni}:A${P.perFin})-COUNTIFS(A${P.perIni}:A${P.perFin},"Sin registros")&" registrados"`}},
       {titulo:'MERMAS PENDIENTES',valor:`COUNTIFS(H${P.merIni}:H${P.merFin},"Pendiente")`,sub:{f:`(COUNTIFS(P${P.insIni}:P${P.insFin},">0.0001")+COUNTIFS(P${P.insIni}:P${P.insFin},"<-0.0001"))&" ítems por revisar"`}}
     ],[3,3,3,3,3,2]);                        // 17 columnas: A:C, D:F, G:I, J:L, M:O y P:Q
 
@@ -454,14 +454,14 @@
     });
     celda(ws,P.perTot,0,'TOTAL PERSONAL',{bold:true,fill:C.franja});for(let c=1;c<10;c++)ws.getCell(P.perTot,c+1).fill=fill(C.franja);
     celda(ws,P.perTot,3,{f:`COUNTA(A${pe1}:A${pe2})-COUNTIFS(A${pe1}:A${pe2},"Sin registros")&" registrados"`},{bold:true,fill:C.franja});
-    celda(ws,P.perTot,6,{f:`"Presentes: "&COUNTIFS(G${pe1}:G${pe2},"Asistió")`},{bold:true,fill:C.franja});
+    celda(ws,P.perTot,6,{f:`"Presentes: "&(COUNTIFS(G${pe1}:G${pe2},"Asistió")+COUNTIFS(G${pe1}:G${pe2},"Feriado trabajado"))`},{bold:true,fill:C.franja});
     // De dónde sale cada persona (para cuadrar con el Reporte diario, que solo usa el reporte del supervisor).
     const nSup=l.personal.filter(p=>p.fuente==='Reporte del supervisor'||p.fuente==='Reporte y Tareo').length,nTar=l.personal.filter(p=>p.fuente==='Solo Tareo').length;
     if(l.personal.length&&(nSup||nTar)){const cn=ws.getCell(P.perTot+1,2);
       cn.value=`${nSup} en el reporte del supervisor (como el Reporte diario)`+(nTar?` · ${nTar} solo en el Tareo (${l.personal.filter(p=>p.fuente==='Solo Tareo').map(p=>p.nombre).join(', ')})`:'');
       cn.font=font({size:9,italic:true,color:C.marino});}
     celda(ws,P.perTot,9,{f:`SUM(J${pe1}:J${pe2})`},{bold:true,fmt:FMT.horas,fill:C.franja});
-    cf(ws,`G${pe1}:G${pe2}`,[regla(`G${pe1}="Asistió"`,C.verde,C.verdeTx,12),regla(`AND(G${pe1}<>"",G${pe1}<>"Asistió",G${pe1}<>"Sin registros")`,C.rojo,C.rojoTx,13)]);
+    cf(ws,`G${pe1}:G${pe2}`,[regla(`OR(G${pe1}="Asistió",G${pe1}="Feriado trabajado")`,C.verde,C.verdeTx,12),regla(`AND(G${pe1}<>"",G${pe1}<>"Asistió",G${pe1}<>"Feriado trabajado",G${pe1}<>"Sin registros")`,C.rojo,C.rojoTx,13)]);
 
     // Notas de cálculo
     const notas=['Azul = cantidades capturadas · Fondo amarillo = por completar (Supervisor, saldos) · Resto = fórmulas.',
@@ -500,7 +500,7 @@
       {titulo:'CUMPLIMIENTO PROMEDIO',valor:`IFERROR(AVERAGE(${L.map(l=>rango(l,'J','prodIni','prodFin')).join(',')}),"")`,fmt:FMT.pct,sub:'promedio simple por cuadro'},
       {titulo:'PARADAS TOTALES',valor:`SUM(G${filaL}:H${filaU})`,fmt:FMT.hm,sub:{f:`"programadas: "&TEXT(SUM(G${filaL}:G${filaU}),"[h]:mm")&" h"`}},
       {titulo:'PARADAS NO PROGRAMADAS',valor:`SUM(H${filaL}:H${filaU})`,fmt:FMT.hm,sub:{f:`TEXT(IFERROR(SUM(H${filaL}:H${filaU})/SUM(G${filaL}:H${filaU}),0),"0.0%")&" del tiempo de parada"`}},
-      {titulo:'PERSONAL PRESENTE',valor:`SUM(J${filaL}:J${filaU})+COUNTIFS(F${ap1}:F${ap2},"Asistió")`,sub:{f:`"de "&(${sumaHojas(l=>`(COUNTA(${rango(l,'A','perIni','perFin')})-COUNTIFS(${rango(l,'A','perIni','perFin')},"Sin registros"))`)}+COUNTA(A${ap1}:A${ap2})-COUNTIFS(A${ap1}:A${ap2},"Sin registros"))&" registrados"`}},
+      {titulo:'PERSONAL PRESENTE',valor:`SUM(J${filaL}:J${filaU})+COUNTIFS(F${ap1}:F${ap2},"Asistió")+COUNTIFS(F${ap1}:F${ap2},"Feriado trabajado")`,sub:{f:`"de "&(${sumaHojas(l=>`(COUNTA(${rango(l,'A','perIni','perFin')})-COUNTIFS(${rango(l,'A','perIni','perFin')},"Sin registros"))`)}+COUNTA(A${ap1}:A${ap2})-COUNTIFS(A${ap1}:A${ap2},"Sin registros"))&" registrados"`}},
       {titulo:'MERMAS PENDIENTES',valor:sumaHojas(l=>`COUNTIFS(${rango(l,'H','merIni','merFin')},"Pendiente")`),sub:{f:`(${sumaHojas(l=>`COUNTIFS(${rango(l,'H','merIni','merFin')},"Validada")`)})&" validadas"`}}
     ],2);
 
@@ -514,7 +514,7 @@
       celda(ws,f,2,{f:ref(h,'G'+t)},{fmt:FMT.miles});celda(ws,f,3,{f:ref(h,'H'+t)},{fmt:FMT.miles});celda(ws,f,4,{f:ref(h,'I'+t)},{fmt:FMT.miles});
       celda(ws,f,5,{f:`IF(C${f}>0,D${f}/C${f},"")`},{fmt:FMT.pct});celda(ws,f,6,{f:ref(h,'K'+t)},{fmt:FMT.hm});celda(ws,f,7,{f:ref(h,'L'+t)},{fmt:FMT.hm});
       celda(ws,f,8,{f:`COUNTIFS(${rango(l,'H','prodIni','prodFin')},">0")`},{fmt:FMT.miles});
-      celda(ws,f,9,{f:`COUNTIFS(${rango(l,'G','perIni','perFin')},"Asistió")`},{fmt:FMT.miles});
+      celda(ws,f,9,{f:`COUNTIFS(${rango(l,'G','perIni','perFin')},"Asistió")+COUNTIFS(${rango(l,'G','perIni','perFin')},"Feriado trabajado")`},{fmt:FMT.miles});
       const s=celda(ws,f,10,{f:`IF(${ref(h,'Q'+t)}="","",${ref(h,'Q'+t)})`});if(!l.supervisor)s.fill=fill(C.porCompletar);
       celda(ws,f,11,{f:ref(h,'P'+t)},{align:'center'});celda(ws,f,12,l.motivo||'—',{wrap:true});celda(ws,f,13,l.bloques);
       celda(ws,f,14,{f:ref(h,'T'+t)},{fmt:FMT.miles});celda(ws,f,15,{f:ref(h,'U'+t)},{fmt:FMT.dec2});   // 08/12/2026
@@ -594,7 +594,7 @@
       celda(ws,r,5,p.asistencia,{captura:true,align:'center'});celda(ws,r,6,p.ingreso,{captura:true,fmt:FMT.hora});celda(ws,r,7,p.salida,{captura:true,fmt:FMT.hora});
       celda(ws,r,8,{f:`IF(AND(ISNUMBER(G${r}),ISNUMBER(H${r})),MOD(H${r}-G${r},1)*24,"")`},{fmt:FMT.horas});alterna(ws,r,9,i);
     });
-    cf(ws,`F${ap1}:F${ap2}`,[regla(`F${ap1}="Asistió"`,C.verde,C.verdeTx,12),regla(`AND(F${ap1}<>"",F${ap1}<>"Asistió",F${ap1}<>"Sin registros")`,C.rojo,C.rojoTx,13)]);
+    cf(ws,`F${ap1}:F${ap2}`,[regla(`OR(F${ap1}="Asistió",F${ap1}="Feriado trabajado")`,C.verde,C.verdeTx,12),regla(`AND(F${ap1}<>"",F${ap1}<>"Asistió",F${ap1}<>"Feriado trabajado",F${ap1}<>"Sin registros")`,C.rojo,C.rojoTx,13)]);
 
     // HOJAS POR LÍNEA
     const yH=ap2+3;

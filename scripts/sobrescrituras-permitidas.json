@@ -92,9 +92,10 @@
     "js/admin/112-admin-pantalla.js",
     "js/admin/114-admin-etapa2.js",
     "js/admin/115-admin-etapa3.js",
-    "js/admin/116-admin-etapa4.js"
+    "js/admin/116-admin-etapa4.js",
+    "js/admin/117-admin-feriados.js"
    ],
-   "motivo": "Cada etapa del Panel de administración (114, 115, 116) reasigna admIr para añadir sus pestañas y delega en la anterior."
+   "motivo": "Cada etapa del Panel de administración (114, 115, 116) y Feriados (117, cierra su modal al cambiar de sección) reasignan admIr y delegan en la anterior."
   },
   {
    "nombre": "agregarTramoSecuenciaDesdeFormulario",

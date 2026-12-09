@@ -14,7 +14,9 @@
    ESTADOS de una jornada:
      válida     → Asistió con ingreso, salida y refrigerio completo (o sin refrigerio). 0 min es un resultado válido.
      pendiente  → Asistió pero falta ingreso, salida o la mitad del refrigerio: NO es 0 h ni saldo en contra; se muestra «Pendiente».
-     sin registro / no laboró (falta, descanso…) / feriado y comisión externa (sin saldo en la lógica oficial) → no entran al cálculo.
+     feriado    → «Feriado trabajado» (09/12/2026, el Tareo lo pone solo en los días feriado de 02c-feriados.js) con horas completas: TODA la
+                  jornada laborada se cuenta aparte como «Horas en feriado»; no suma horas extras ni saldo en contra. Incompleta → pendiente.
+     sin registro / no laboró (falta, descanso…) / comisión externa (sin saldo en la lógica oficial) → no entran al cálculo.
    GRUPOS (no excluyentes): Producción y Mantenimiento = área del tareo; Supervisores y Maquinistas = cargo registrado en la jornada
    (histórico: un cambio de cargo posterior no borra el historial). Se filtra antes de agregar y solo dentro de las áreas visibles.
    ============================================================= */
@@ -101,7 +103,8 @@
       ingreso: p.horaIngreso || '', salidaRef: p.salidaRefrigerio || '', retornoRef: p.retornoRefrigerio || '', salida: p.horaSalida || '',
       programada: prog, laborada: null, saldo: null, estado: 'excluida', motivo: ''
     };
-    if(asist !== 'Asistió') return r;                                 // sin registro, faltas, descansos, feriado y comisión: fuera del cálculo
+    if(asist !== 'Asistió' && asist !== 'Feriado trabajado') return r;   // sin registro, faltas, descansos y comisión: fuera del cálculo
+    r.feriado = asist === 'Feriado trabajado';
     const ing = hm(p.horaIngreso), sal = hm(p.horaSalida);
     if(ing === null || ing === undefined){ r.estado = 'pendiente'; r.motivo = 'Falta la hora de ingreso'; return r; }
     if(sal === null || sal === undefined){ r.estado = 'pendiente'; r.motivo = 'Falta la hora de salida'; return r; }
@@ -110,6 +113,7 @@
     if(rev){ r.estado = 'pendiente'; r.motivo = rev; return r; }                       // más de 16 h o refrigerio > 2 h: no cuenta hasta confirmarlo
     const ref = typeof calcularMinutosRefrigerio === 'function' ? calcularMinutosRefrigerio(p.salidaRefrigerio, p.retornoRefrigerio) : 0;
     r.laborada = Math.round(calcularHorasTrabajadas(p.horaIngreso, p.horaSalida, ref / 60) * 60);
+    if(r.feriado){ r.estado = 'feriado'; return r; }                 // horas en feriado: aparte, sin saldo
     r.saldo = r.laborada - prog;
     r.estado = 'valida';
     return r;
@@ -153,20 +157,23 @@
     const q = normB(opc.busqueda);
     const lista = r.vacio ? [] : todas().filter(x => enGrupo(x, estado.grupo) && x.fecha >= r.desde && x.fecha <= r.hasta && (!opc.trabajador || x.clave === opc.trabajador) &&
       (!q || normB([x.nombre, x.dni, x.cargo].join(' ')).includes(q)));
-    const validos = lista.filter(x => x.estado === 'valida'), pendientes = lista.filter(x => x.estado === 'pendiente');
+    const validos = lista.filter(x => x.estado === 'valida'), pendientes = lista.filter(x => x.estado === 'pendiente'), feriados = lista.filter(x => x.estado === 'feriado');
     const favor = validos.reduce((s, x) => s + Math.max(0, x.saldo), 0), contra = validos.reduce((s, x) => s + Math.max(0, -x.saldo), 0);
-    const porDia = new Map(dias(r).map(f => [f, {fecha: f, favor: 0, contra: 0, validos: 0, pendientes: 0, programada: 0, laborada: 0}]));
+    const enFeriado = feriados.reduce((s, x) => s + x.laborada, 0);
+    const porDia = new Map(dias(r).map(f => [f, {fecha: f, favor: 0, contra: 0, validos: 0, pendientes: 0, programada: 0, laborada: 0, feriado: 0}]));
     lista.forEach(x => {
       const d = porDia.get(x.fecha); if(!d) return;
       if(x.estado === 'valida'){ d.validos++; d.favor += Math.max(0, x.saldo); d.contra += Math.max(0, -x.saldo); d.programada += x.programada; d.laborada += x.laborada; }
+      else if(x.estado === 'feriado') d.feriado += x.laborada;
       else d.pendientes++;
     });
     const porTrab = new Map();
-    validos.forEach(x => {
-      if(!porTrab.has(x.clave)) porTrab.set(x.clave, {clave: x.clave, nombre: x.nombre, dni: x.dni, favor: 0, contra: 0});
-      const t = porTrab.get(x.clave); t.favor += Math.max(0, x.saldo); t.contra += Math.max(0, -x.saldo);
+    validos.concat(feriados).forEach(x => {
+      if(!porTrab.has(x.clave)) porTrab.set(x.clave, {clave: x.clave, nombre: x.nombre, dni: x.dni, favor: 0, contra: 0, feriado: 0});
+      const t = porTrab.get(x.clave);
+      if(x.estado === 'feriado') t.feriado += x.laborada; else { t.favor += Math.max(0, x.saldo); t.contra += Math.max(0, -x.saldo); }
     });
-    return {rango: r, lista, validos, pendientes, favor, contra, porDia: [...porDia.values()], porTrab: [...porTrab.values()].sort((a, b) => b.favor - a.favor || String(a.nombre).localeCompare(String(b.nombre), 'es'))};
+    return {rango: r, lista, validos, pendientes, feriados, enFeriado, favor, contra, porDia: [...porDia.values()], porTrab: [...porTrab.values()].sort((a, b) => b.favor - a.favor || String(a.nombre).localeCompare(String(b.nombre), 'es'))};
   }
 
   /* ---------- estilos ---------- */
@@ -182,7 +189,8 @@
       '.he-banner{display:flex;gap:10px;align-items:center;margin:0 0 12px;padding:10px 14px;border:1px solid #cfe0f2;background:#eaf3fd;border-radius:10px;color:#033350}.he-banner b{font-weight:700}' +
       '.he-chips{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.he-chip{border:1px solid #cfdbe3;background:#fff;border-radius:8px;padding:7px 14px;font:inherit;font-size:13px;cursor:pointer;color:#33475b}.he-chip.activo{background:#0877A6;border-color:#0877A6;color:#fff;font-weight:700}' +
       '.he-estado{margin-left:auto;display:inline-flex;gap:6px;align-items:center;padding:7px 12px;border-radius:8px;font-size:13px;font-weight:700}.he-estado.ok{background:#e6f4ea;color:#1e7f4e}.he-estado.pend{background:#fff4d9;color:#8a5a00}' +
-      '.he-ind{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:12px 0}.he-ind>div{border:1px solid #e1e8ed;border-radius:12px;padding:14px 16px;background:#fff}.he-ind small{display:block;color:#5a6b78}.he-ind strong{font-size:26px;display:block;margin-top:4px}' +
+      '.he-ind{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:12px 0}.he-ind>div{border:1px solid #e1e8ed;border-radius:12px;padding:14px 16px;background:#fff}.he-ind small{display:block;color:#5a6b78}.he-ind strong{font-size:26px;display:block;margin-top:4px}' +
+      '.he-ind .fer strong{color:#9a4b00}.he-fer{color:#9a4b00;font-weight:700}.he-ind{grid-template-columns:repeat(auto-fit,minmax(180px,1fr))}' +
       '.he-ind .favor strong{color:#033350}.he-ind .contra strong{color:#c62828}.he-ind .pend strong{color:#8a5a00}' +
       '.he-graf{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:12px;margin-bottom:12px}.he-graf .panel-body{position:relative}.he-lienzo{position:relative;height:300px}' +
       '.he-vacio{padding:26px;text-align:center;color:#5C6E7B}.he-nota{font-size:12px;color:#5C6E7B}' +
@@ -249,6 +257,7 @@
   function htmlTarjeta(d){
     return '<div class="tareo-kpi he-card-extras"><span class="tareo-kpi-label">HORAS EXTRAS ' + selectorGrupo('he-sel-tarjeta') + '</span>' +
       '<strong>' + dur(d.favor) + '</strong><span class="he-favor">A favor</span><small>Del período seleccionado' + (d.busqueda ? ' · solo «' + esc(d.busqueda) + '»' : '') + '</small>' +
+      (d.enFeriado > 0 ? '<small class="he-fer">🎌 Aparte, en feriado: ' + dur(d.enFeriado) + '</small>' : '') +
       '<button type="button" class="he-enlace" onclick="TareoHE.abrirDetalle()">Ver detalle →</button></div>';
   }
   function topRanking(d, n){
@@ -266,18 +275,20 @@
       return x.laborada === Number(estado.jornada);
     });
   }
+  /* Celdas laborada · extras · en contra según el estado de la jornada (válida, feriado o pendiente). */
+  function celdasSaldo(x){
+    if(x.estado === 'valida') return '<td><strong>' + dur(x.laborada) + '</strong></td><td>' + dur(Math.max(0, x.saldo)) + '</td><td>' + (x.saldo < 0 ? '<span class="he-neg">' + dur(-x.saldo) + '</span>' : '—') + '</td>';
+    if(x.estado === 'feriado') return '<td><strong>' + dur(x.laborada) + '</strong></td><td><span class="he-fer" title="Horas en feriado: se cuentan aparte de las horas extras">🎌 Feriado</span></td><td>—</td>';
+    return '<td><span class="he-pend" title="' + esc(x.motivo) + '">Pendiente</span></td><td><span class="he-pend">Pendiente</span></td><td><span class="he-pend">Pendiente</span></td>';
+  }
   function celdaTrab(x){ return '<button type="button" class="he-link" onclick="TareoHE.abrirDetalle(' + esc(JSON.stringify(x.clave)) + ')">' + esc(x.nombre) + '</button>'; }
   function htmlTablaJornadas(d, lista, conTrabajador){
     const orden = lista.slice().sort((a, b) => b.fecha.localeCompare(a.fecha) || String(a.nombre).localeCompare(String(b.nombre), 'es'));
     const limite = estado.verTodas ? orden.length : 60;
     const filas = orden.slice(0, limite).map(x => {
-      const val = x.estado === 'valida';
       return '<tr><td><button type="button" class="he-link" onclick="TareoHE.abrirJornada(' + esc(JSON.stringify(x.tareoId + '||' + x.persona)) + ')">' + fechaLarga(x.fecha) + '</button>' +
         (x.turno ? ' <small class="small-muted">' + esc(x.turno) + '</small>' : '') + '</td>' +
-        '<td>' + celdaTrab(x) + '</td><td>' + dur(x.programada) + '</td>' +
-        '<td>' + (val ? '<strong>' + dur(x.laborada) + '</strong>' : '<span class="he-pend" title="' + esc(x.motivo) + '">Pendiente</span>') + '</td>' +
-        '<td>' + (val ? dur(Math.max(0, x.saldo)) : '<span class="he-pend">Pendiente</span>') + '</td>' +
-        '<td>' + (val ? (x.saldo < 0 ? '<span class="he-neg">' + dur(-x.saldo) + '</span>' : '—') : '<span class="he-pend">Pendiente</span>') + '</td></tr>';
+        '<td>' + celdaTrab(x) + '</td><td>' + dur(x.programada) + '</td>' + celdasSaldo(x) + '</tr>';
     }).join('');
     return {html: filas, total: orden.length, mostrados: Math.min(limite, orden.length)};
   }
@@ -296,7 +307,8 @@
       '<div class="he-nota" style="margin-top:6px">Los grupos no son excluyentes: Supervisores y Maquinistas pueden pertenecer a Producción o a Mantenimiento. No se suman entre sí.</div>' +
       '<div class="he-ind"><div class="favor"><small>Horas extras a favor</small><strong>' + dur(d.favor) + '</strong></div>' +
         '<div class="contra"><small>Saldo en contra</small><strong>' + dur(d.contra) + '</strong></div>' +
-        '<div class="pend"><small>Registros pendientes</small><strong>' + d.pendientes.length + '</strong></div></div></div></div>' +
+        '<div class="pend"><small>Registros pendientes</small><strong>' + d.pendientes.length + '</strong></div>' +
+        '<div class="fer"><small>🎌 Horas en feriado</small><strong>' + dur(d.enFeriado) + '</strong><span class="he-nota">' + d.feriados.length + ' jornada(s) en feriado · no se suman ni restan a las horas extras</span></div></div></div></div>' +
       '<div class="he-graf"><div class="panel"><div class="panel-head"><div><h3>Horas extras por día</h3><div class="small-muted">' + esc(estado.grupo) + ' · ' + esc(r.nombre) + '</div></div></div>' +
         '<div class="panel-body">' + (d.porDia.some(x => x.validos > 0) ? '<div class="he-lienzo"><div id="he-g-dias" style="width:100%;height:100%" role="img" aria-label="Horas extras a favor por día"></div></div>' : '<div class="he-vacio">Sin jornadas completas para graficar en este período.' + (d.pendientes.length ? ' Hay ' + d.pendientes.length + ' pendiente(s) de cálculo.' : '') + '</div>') + '</div></div>' +
       '<div class="panel"><div class="panel-head"><div><h3>Trabajadores con más horas extras</h3><div class="small-muted">' + esc(estado.grupo) + ' · Período seleccionado</div></div></div><div class="panel-body">' +
@@ -348,11 +360,9 @@
       '</h3><button class="modal-close" onclick="closeModal()" aria-label="Cerrar">✕</button></div><div class="modal-body">' + cuerpo + '</div></div></div>';
   }
   function filaMarcaciones(x){
-    const val = x.estado === 'valida';
     return '<tr><td>' + fechaLarga(x.fecha) + (x.turno ? ' <small class="small-muted">' + esc(x.turno) + '</small>' : '') + '</td><td>' + celdaTrab(x) + '</td><td>' + esc(x.ingreso || '—') + '</td>' +
       '<td>' + (x.salidaRef || x.retornoRef ? esc(x.salidaRef || '—') + ' – ' + esc(x.retornoRef || '—') : 'Sin refrigerio') + '</td><td>' + esc(x.salida || '—') + '</td>' +
-      '<td>' + dur(x.programada) + '</td><td>' + (val ? '<strong>' + dur(x.laborada) + '</strong>' : '<span class="he-pend" title="' + esc(x.motivo) + '">Pendiente</span>') + '</td>' +
-      '<td>' + (val ? dur(Math.max(0, x.saldo)) : '<span class="he-pend">Pendiente</span>') + '</td><td>' + (val ? (x.saldo < 0 ? '<span class="he-neg">' + dur(-x.saldo) + '</span>' : '—') : '<span class="he-pend">Pendiente</span>') + '</td></tr>';
+      '<td>' + dur(x.programada) + '</td>' + celdasSaldo(x) + '</tr>';
   }
   const cabeceraMarcaciones = '<thead><tr><th>Fecha</th><th>Trabajador</th><th>Ingreso</th><th>Refrigerio</th><th>Salida</th><th>Programada</th><th>Laborada</th><th>Extras</th><th>Saldo en contra</th></tr></thead>';
   function abrirDia(fecha){
@@ -368,7 +378,7 @@
     const x = d.lista.find(j => j.tareoId === tareoId && j.persona === persona);
     if(!x) return;
     abrirModal('Marcaciones de ' + x.nombre, '<div class="tareo-table-scroll"><table class="tareo-table he-tabla">' + cabeceraMarcaciones + '<tbody>' + filaMarcaciones(x) + '</tbody></table></div>' +
-      (x.estado !== 'valida' ? '<p class="he-pend">' + esc(x.motivo) + '</p>' : ''));
+      (x.estado === 'pendiente' ? '<p class="he-pend">' + esc(x.motivo) + '</p>' : x.estado === 'feriado' ? '<p class="he-nota">🎌 Jornada en día feriado: sus horas se cuentan aparte («Horas en feriado»), no como horas extras.</p>' : ''));
   }
   function revisar(){
     const d = datos({});
@@ -435,17 +445,15 @@
       '<div class="he-kpis">' +
         '<div class="tareo-kpi"><span class="tareo-kpi-label">HORAS EXTRAS A FAVOR</span><strong class="tareo-good">' + dur(d.favor) + '</strong></div>' +
         '<div class="tareo-kpi"><span class="tareo-kpi-label">SALDO EN CONTRA</span><strong class="tareo-bad">' + dur(d.contra) + '</strong></div>' +
-        '<div class="tareo-kpi"><span class="tareo-kpi-label">DÍAS CON HORAS EXTRAS</span><strong>' + fechasConExtras.size + '</strong></div>' +
+        '<div class="tareo-kpi"><span class="tareo-kpi-label">DÍAS CON HORAS EXTRAS</span><strong>' + fechasConExtras.size + '</strong>' + (d.enFeriado > 0 ? '<small class="he-fer">🎌 Horas en feriado: ' + dur(d.enFeriado) + ' (' + d.feriados.length + ' día' + (d.feriados.length === 1 ? '' : 's') + ', aparte)</small>' : '') + '</div>' +
         '<div class="tareo-kpi"><span class="tareo-kpi-label">JORNADA MÁXIMA LABORADA</span><strong>' + (maxima ? dur(maxima.laborada) : '—') + '</strong><small>' + (maxima ? fechaLarga(maxima.fecha) : 'Sin jornadas completas') + '</small></div></div>' +
       '<div class="panel"><div class="panel-head"><div><h3>' + (estado.vista === 'extras' ? 'Horas extras por día' : 'Jornada programada y laborada') + '</h3><div class="small-muted">' + esc(persona ? persona.nombre : '—') + ' · ' + esc(d.rango.nombre) + '</div></div>' +
         '<div class="field-sm" style="min-width:200px"><label for="he-d-vista">Vista</label><select id="he-d-vista" onchange="TareoHE.cambiarVista(this.value)"><option value="extras"' + (estado.vista === 'extras' ? ' selected' : '') + '>Horas extras</option><option value="jornada"' + (estado.vista === 'jornada' ? ' selected' : '') + '>Jornada laborada</option></select></div></div>' +
         '<div class="panel-body">' + (d.porDia.some(x => x.validos > 0) ? '<div class="he-lienzo"><div id="he-g-det" style="width:100%;height:100%" role="img" aria-label="Gráfico del trabajador"></div></div>' : '<div class="he-vacio">Sin jornadas completas para graficar en este período.</div>') + '</div></div>' +
       '<div class="panel"><div class="panel-head"><h3>Detalle diario</h3></div><div class="panel-body"><div class="tareo-table-scroll"><table class="tareo-table he-tabla"><thead><tr><th>Fecha</th><th>Ingreso</th><th>Refrigerio</th><th>Salida</th><th>Programada</th><th>Laborada</th><th>Extras</th><th>Saldo en contra</th></tr></thead><tbody>' +
-        (filas.map(x => { const val = x.estado === 'valida';
+        (filas.map(x => {
           return '<tr><td><button type="button" class="he-link" onclick="TareoHE.abrirDiaPersona(' + esc(JSON.stringify(x.fecha)) + ')">' + fechaLarga(x.fecha) + '</button>' + (x.turno ? ' <small class="small-muted">' + esc(x.turno) + '</small>' : '') + '</td><td>' + esc(x.ingreso || '—') + '</td>' +
-            '<td>' + (x.salidaRef || x.retornoRef ? esc(x.salidaRef || '—') + ' – ' + esc(x.retornoRef || '—') : 'Sin refrigerio') + '</td><td>' + esc(x.salida || '—') + '</td><td>' + dur(x.programada) + '</td>' +
-            '<td>' + (val ? '<strong>' + dur(x.laborada) + '</strong>' : '<span class="he-pend" title="' + esc(x.motivo) + '">Pendiente</span>') + '</td><td>' + (val ? dur(Math.max(0, x.saldo)) : '<span class="he-pend">Pendiente</span>') + '</td>' +
-            '<td>' + (val ? (x.saldo < 0 ? '<span class="he-neg">' + dur(-x.saldo) + '</span>' : '—') : '<span class="he-pend">Pendiente</span>') + '</td></tr>'; }).join('') || '<tr><td colspan="8" class="small-muted">Sin jornadas en este período.</td></tr>') +
+            '<td>' + (x.salidaRef || x.retornoRef ? esc(x.salidaRef || '—') + ' – ' + esc(x.retornoRef || '—') : 'Sin refrigerio') + '</td><td>' + esc(x.salida || '—') + '</td><td>' + dur(x.programada) + '</td>' + celdasSaldo(x) + '</tr>'; }).join('') || '<tr><td colspan="8" class="small-muted">Sin jornadas en este período.</td></tr>') +
         '</tbody></table></div></div></div>';
     if(d.porDia.some(x => x.validos > 0)){
       const cats = d.porDia.map(x => fechaCorta(x.fecha));

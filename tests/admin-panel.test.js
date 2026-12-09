@@ -12,11 +12,11 @@ ok(N.puedeAcceder({rol:'Administrador',__vista:true},false)===false&&N.puedeAcce
 ok(N.puedeAcceder(null,false)===false&&N.puedeAcceder(undefined,false)===false,'sin sesión no entra');
 
 // ---- secciones ----
-ok(N.SECCIONES.length===17&&N.GRUPOS.join()==='General,Personas,Operación,Datos,Control','17 secciones en 5 grupos');
-ok(new Set(N.SECCIONES.map(s=>s.id)).size===17&&N.SECCIONES.every(s=>N.GRUPOS.includes(s.grupo)),'ids únicos y cada sección pertenece a un grupo');
+ok(N.SECCIONES.length===18&&N.GRUPOS.join()==='General,Personas,Operación,Datos,Control','18 secciones en 5 grupos');
+ok(new Set(N.SECCIONES.map(s=>s.id)).size===18&&N.SECCIONES.every(s=>N.GRUPOS.includes(s.grupo)),'ids únicos y cada sección pertenece a un grupo');
 ok(N.SECCIONES.filter(s=>s.etapa===1).map(s=>s.id).join()==='resumen,usuarios,roles,auditoria','etapa 1: Resumen, Usuarios, Roles y permisos y Auditoría');
-ok(N.SECCIONES.every(s=>s.hecha===true),'las 17 secciones están construidas');
-ok(N.SECCIONES.filter(s=>s.etapa===2).map(s=>s.id).join()==='maestros,metas,consumos'&&N.SECCIONES.filter(s=>s.etapa===3).length===6&&N.SECCIONES.filter(s=>s.etapa===4).length===4,'etapas 2, 3 y 4 como en el plan');
+ok(N.SECCIONES.every(s=>s.hecha===true),'las 18 secciones están construidas');
+ok(N.SECCIONES.filter(s=>s.etapa===2).map(s=>s.id).join()==='maestros,metas,consumos'&&N.SECCIONES.filter(s=>s.etapa===3).length===6&&N.SECCIONES.filter(s=>s.etapa===4).length===5,'etapas 2, 3 y 4 como en el plan');
 
 // ---- motivo ----
 ok(N.validarMotivo('corto').length===1&&N.validarMotivo('   123456789   ').length===1&&N.validarMotivo('Cambio de turno')[0]===undefined&&N.validarMotivo(null).length===1,'motivo obligatorio de al menos 10 caracteres (sin contar espacios de los lados)');
