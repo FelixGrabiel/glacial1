@@ -35,6 +35,7 @@
     {id:'pines',grupo:'Personas',titulo:'Cuentas compartidas',sub:'Quién usa cada cuenta compartida (PIN personal)',etapa:3},
     {id:'turnos',grupo:'Operación',titulo:'Turnos y horarios',sub:'Horarios de producción y ampliaciones de turno',etapa:3},
     {id:'tareo',grupo:'Operación',titulo:'Tareo y cierres',sub:'Cierres de tareo y reaperturas',etapa:3},
+    {id:'feriados',grupo:'Operación',titulo:'Feriados',sub:'Calendario de feriados del Tareo (09/12/2026)',etapa:4},
     {id:'registros',grupo:'Operación',titulo:'Corrección de registros',sub:'Corregir, reabrir o eliminar registros con motivo',etapa:3},
     {id:'maestros',grupo:'Datos',titulo:'Datos maestros',sub:'Productos, insumos, proveedores, equipos y motivos',etapa:2},
     {id:'metas',grupo:'Datos',titulo:'Metas y umbrales',sub:'Metas de indicadores y umbrales de avisos',etapa:2},
@@ -45,7 +46,7 @@
     {id:'auditoria',grupo:'Control',titulo:'Auditoría',sub:'Todo lo que cambió en GLACIAL, de todos los módulos',etapa:1},
     {id:'respaldos',grupo:'Control',titulo:'Respaldos e integraciones',sub:'Respaldos, exportaciones e integraciones',etapa:4}
   ];
-  const HECHAS=new Set(SECCIONES.map(x=>x.id));          // las 17 están construidas (etapas 1 a 4); lo que el navegador no puede hacer se dice en su pantalla
+  const HECHAS=new Set(SECCIONES.map(x=>x.id));          // las 18 están construidas (Feriados: 09/12/2026) (etapas 1 a 4); lo que el navegador no puede hacer se dice en su pantalla
   SECCIONES.forEach(x=>{x.hecha=HECHAS.has(x.id);});     // construidas hasta ahora (la etapa dice cuándo se planeó)
   const seccion=id=>SECCIONES.find(s=>s.id===id)||SECCIONES[0];
 

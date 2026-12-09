@@ -704,6 +704,28 @@ function tareoEstadoCanonico(valor) {
    ========================================================= */
 
 const TAREO_ESTADOS_PRESENTE = ['Asistió', 'Feriado trabajado', 'Comisión / trabajo externo'];
+
+/* FERIADOS (09/12/2026, js/nucleo/02c-feriados.js): en un día feriado, «Asistió» se guarda como «Feriado trabajado» en TODAS las áreas
+   (Producción, Maquinistas y Mantenimiento). Los dos estados registran horas (ingreso, refrigerio y salida); las horas de un feriado
+   no se suman a las horas extras: se cuentan aparte («Horas en feriado», 46-tareo-horas-extras.js). */
+function tareoEstadoConHoras(estado) {
+    const e = tareoEstadoCanonico(estado);
+    return e === 'Asistió' || e === 'Feriado trabajado';
+}
+function tareoFeriadoDe(fecha) {
+    try { return window.glacialFeriados ? window.glacialFeriados.de(fecha) : null; } catch (_) { return null; }
+}
+/* Estado que se guarda: «Asistió» en un feriado pasa a «Feriado trabajado»; los demás quedan igual. */
+function tareoEstadoParaFecha(estado, fecha) {
+    const e = tareoEstadoCanonico(estado);
+    return e === 'Asistió' && tareoFeriadoDe(fecha) ? 'Feriado trabajado' : e;
+}
+/* Aviso arriba del tareo en un día feriado. */
+function tareoAvisoFeriado(tareo) {
+    const f = tareo && tareoFeriadoDe(tareo.fecha);
+    if (!f) return '';
+    return `<div class="tareo-aviso-feriado" role="status" style="background:#fff4e5;border:1px solid #f3c98b;color:#7a4a00;border-radius:12px;padding:10px 14px;margin:0 0 12px;font-size:14px">🎌 <b>${escaparHTML(f.origen === 'nacional' ? 'Feriado nacional' : 'Feriado / día no laborable')}: ${escaparHTML(f.nombre)}.</b> Quien trabaje este día queda como <b>«Feriado trabajado»</b> (en vez de «Asistió»); sus horas se cuentan aparte de las horas extras.</div>`;
+}
 const TAREO_ESTADO_COMISION = 'Comisión / trabajo externo';
 const TAREO_ESTADOS_FALTA = ['Falta por justificar', 'Falta justificada'];
 const TAREO_ESTADOS_DESCANSO = ['Descanso', 'Descanso médico'];
@@ -777,6 +799,9 @@ function tareoTextoPresentes(r) {
 window.tareoResumenAsistencia = tareoResumenAsistencia;
 window.tareoTextoPresentes = tareoTextoPresentes;
 window.tareoEsPresente = tareoEsPresente;
+window.tareoEstadoConHoras = tareoEstadoConHoras;
+window.tareoEstadoParaFecha = tareoEstadoParaFecha;
+window.tareoFeriadoDe = tareoFeriadoDe;
 window.tareoGrupoAsistencia = tareoGrupoAsistencia;
 
 
@@ -4238,6 +4263,7 @@ function renderTareoFormulario(tareo) {
 
         </div>
 
+        ${tareoAvisoFeriado(tareo)}
         ${tareoAlertasSalidaHTML(tareo)}
 
         <div class="tareo-kpi-grid">
@@ -4823,7 +4849,7 @@ function tareoMaquinistasContexto(tareo) {
 
         if (
             fila &&
-            (fila.trabajoEnDescanso || tareoEstadoCanonico(fila.asistencia) === 'Asistió')
+            (fila.trabajoEnDescanso || tareoEstadoConHoras(fila.asistencia))
         ) {
             filas.push(fila);
         } else {
@@ -5060,7 +5086,7 @@ function tareoMarcaSalidaEditada(persona) {
    la salida puede estar vacía (Producción casi nunca la marca: antes no aparecía ningún botón y Mantenimiento no podía completarla). */
 function tareoMaquinistaAdmiteSalida(persona) {
     return !!persona &&
-        tareoEstadoCanonico(persona.asistencia) === 'Asistió' &&
+        tareoEstadoConHoras(persona.asistencia) &&
         !!persona.horaIngreso;
 }
 
@@ -5875,7 +5901,8 @@ function renderFilaPersonalTareo(
 
     const pendiente = !asistencia;
 
-    const asistio = asistencia === 'Asistió';
+    const asistio = tareoEstadoConHoras(asistencia);      // Asistió o Feriado trabajado: registran horas
+    const feriadoFila = !!tareoFeriadoDe((tareoObtenerPorId(tareoId) || {}).fecha);
 
     const deshabilitado =
         !asistio
@@ -5983,8 +6010,9 @@ function renderFilaPersonalTareo(
                                 type="button"
                                 class="btn btn-primary btn-sm"
                                 onclick="tareoMarcarAsistio(${clave})"
+                                ${feriadoFila ? 'title="Día feriado: se guarda como «Feriado trabajado»"' : ''}
                             >
-                                ✔ ASISTIÓ
+                                ${feriadoFila ? '✔ ASISTIÓ (FERIADO)' : '✔ ASISTIÓ'}
                             </button>
                             `
                             : ''
@@ -6320,10 +6348,13 @@ function actualizarAsistenciaTareo(
     asistencia
 ) {
 
-    const estado =
+    const estadoPedido =
         tareoEstadoCanonico(asistencia);
 
     tareoEditarPersona(clave, (persona, tareo) => {
+
+        // Feriado (02c-feriados.js): «Asistió» se guarda como «Feriado trabajado».
+        const estado = tareoEstadoParaFecha(estadoPedido, tareo && tareo.fecha);
 
         const anterior =
             tareoEstadoCanonico(persona.asistencia);
@@ -6343,12 +6374,12 @@ function actualizarAsistenciaTareo(
                 ? ((state.user && state.user.username) || '')
                 : '';
 
-        if (estado === 'Asistió') {
+        if (tareoEstadoConHoras(estado)) {
 
             persona.registradoEn = registradoEnNuevo;
             persona.registradoPor = registradoPorNuevo;
 
-            if (anterior !== 'Asistió') {
+            if (!tareoEstadoConHoras(anterior)) {
 
                 /*
                    Si ya existen horas porque se está corrigiendo un registro,
@@ -6393,7 +6424,7 @@ function actualizarAsistenciaTareo(
                 persona.horaSalida
             );
 
-        if (anterior === 'Asistió' && tieneMarcaciones) {
+        if (tareoEstadoConHoras(anterior) && tieneMarcaciones) {
 
             const limpiar =
                 confirm(
@@ -6461,7 +6492,7 @@ function tareoMotivoRevisionHoras(persona) {
     const MAX_HORAS_TURNO = 16;
     const MAX_REFRIGERIO_MIN = 120;
 
-    if (!persona || persona.asistencia !== 'Asistió') return '';
+    if (!persona || !tareoEstadoConHoras(persona.asistencia)) return '';
     if (persona.tipo === 'POR DÍA') return '';
 
     if (persona.horaSalida && !persona.horaIngreso) {
@@ -6524,7 +6555,7 @@ function recalcularPersonaTareo(
 ) {
 
     if (
-        persona.asistencia !== 'Asistió'
+        !tareoEstadoConHoras(persona.asistencia)
     ) {
 
         persona.horasTrabajadas = 0;
@@ -6554,6 +6585,9 @@ function recalcularPersonaTareo(
             persona.horasTrabajadas,
             tareo.jornadaNormal
         );
+
+    // Feriado trabajado: sus horas se cuentan aparte («Horas en feriado»), no como horas extras.
+    if (tareoEstadoCanonico(persona.asistencia) === 'Feriado trabajado') persona.horasExtras = 0;
 
     persona.tardanzaMinutos =
         calcularTardanza(

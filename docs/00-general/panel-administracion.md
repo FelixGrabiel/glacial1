@@ -57,6 +57,7 @@ Todo reutiliza lo que ya existe (mismos documentos, funciones y reglas); cada ca
 - **Alertas y anuncios**: anuncio para todos (texto, desde/hasta, activo) y modo mantenimiento → `adminConfig/anuncio` y `adminConfig/mantenimiento`; se leen en vivo en todos los equipos y se pintan como banner (`113-admin-config.js`). El modo mantenimiento **avisa, no bloquea escrituras**. La cuenta compartida de Almacén no recibe el banner (sus reglas no le dan lectura). Las alertas de producción por rol siguen siendo el permiso «Recibir notificaciones y alertas de producción» (se edita en Roles/Usuarios): no se agregó un segundo interruptor.
 - **Salud y sesiones**: estado de este equipo y la revisión diaria del servidor (`saludSistema/actual`).
 - **Seguridad**: la revisión de cuentas y perfiles que ya existía (`comprobarMigracion`).
+- **Feriados** (09/12/2026): calendario de feriados del Tareo; desactivar nacionales y agregar días no laborables o regionales → `adminConfig/feriados` (`117-admin-feriados.js`, servidor `glacial_78`). Ver `docs/personal-tareo/feriados.md`.
 - **Respaldos e integraciones**: respaldo manual en JSON (usuarios **sin claves, sales ni PIN**, trabajadores, reportes, configuración del panel) y exportaciones CSV por módulo y rango de fechas.
 
 **No disponible desde el navegador (dicho también en pantalla)** — necesita una función de servidor que solo acepte al Administrador, con la llave de servicio de Supabase (patrón de `fs-cuentas`), que NO se construyó ni se desplegó:
@@ -71,7 +72,7 @@ Decisión pendiente tuya: si quieres que se construya esa función de servidor (
 `glacial_59_panel_administracion.sql` y `glacial_60_admin_config.sql`: aplicadas en **PRUEBAS y PRODUCCIÓN** (17/11/2026, con ensayo previo, verificadas).
 
 ## Pruebas
-`tests/admin-panel.test.js` (reglas, adaptadores de auditoría, tolerancias, núcleo del Asistente, migraciones, conexiones), `tests/admin-panel-etapa34.e2e.js` (trabajadores, cuentas compartidas, registros, papelera, anuncio, seguridad, respaldos), `tests/admin-panel-etapa2.e2e.js` (factores con vista previa, causas, tolerancias, roles) y `tests/admin-panel.e2e.js` (navegador: quién entra, 17 secciones, Resumen, Auditoría en vivo, borrador, motivo, auditoría propia, conflicto entre equipos, «Ver como»).
+`tests/admin-panel.test.js` (reglas, adaptadores de auditoría, tolerancias, núcleo del Asistente, migraciones, conexiones), `tests/admin-panel-etapa34.e2e.js` (trabajadores, cuentas compartidas, registros, papelera, anuncio, seguridad, respaldos), `tests/admin-panel-etapa2.e2e.js` (factores con vista previa, causas, tolerancias, roles) y `tests/admin-panel.e2e.js` (navegador: quién entra, 18 secciones, Resumen, Auditoría en vivo, borrador, motivo, auditoría propia, conflicto entre equipos, «Ver como»).
 
 ## Mermas y consumos · «Receta por línea» (parte A del rediseño, 30/11/2026)
 

@@ -57,7 +57,7 @@ const preparar = async (P, user) => {
   ok(!(await P.evaluate(() => fetch('index.html').then(r => r.text()).then(t => /btn-admin-panel|Panel de Administración/.test(t)).catch(() => false))), 'index.html no trae la entrada del menú');
   await P.evaluate(() => goAdminPanel()); await P.waitForSelector('.adm');
   const sec = await P.evaluate(() => [...document.querySelectorAll('.adm-menu button')].map(b => b.innerText.replace(/\s+/g, ' ').trim()));
-  ok(sec.length === 17 && /^Resumen/.test(sec[0]) && /Usuarios/.test(sec.join('|')) && /Respaldos e integraciones/.test(sec[16]), 'el menú del panel tiene las 17 secciones en 5 grupos (' + sec.length + ')');
+  ok(sec.length === 18 && /^Resumen/.test(sec[0]) && /Usuarios/.test(sec.join('|')) && /Feriados/.test(sec.join('|')) && /Respaldos e integraciones/.test(sec[17]), 'el menú del panel tiene las 18 secciones en 5 grupos (' + sec.length + ')');
   ok((await P.evaluate(() => [...document.querySelectorAll('.adm-g')].map(g => g.innerText).join())) === 'GENERAL,PERSONAS,OPERACIÓN,DATOS,CONTROL', 'grupos: General, Personas, Operación, Datos, Control');
   // Resumen
   let t = await P.evaluate(() => document.querySelector('.adm').innerText.replace(/\s+/g, ' '));

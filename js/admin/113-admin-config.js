@@ -35,7 +35,7 @@
     const rol=String(state.user.rol||'');
     if(rol==='mantenimiento_compartido'||rol==='almacen_compartido')return;            // las reglas no les dan lectura: siguen con los valores del código
     C.on=true;
-    ['tolerancias','roles','anuncio','mantenimiento'].forEach(id=>{
+    ['tolerancias','roles','anuncio','mantenimiento','feriados'].forEach(id=>{      // feriados: calendario del Tareo (02c-feriados.js, glacial_78)
       try{
         cierres.push(db.collection('adminConfig').doc(id).onSnapshot(s=>{C.docs[id]=s.exists?s.data():null;C.listo[id]=true;if(id==='roles')aplicarRoles();if(id==='anuncio'||id==='mantenimiento')pintarAvisos();avisar();},()=>{C.listo[id]=true;}));
       }catch(_){C.listo[id]=true;}
