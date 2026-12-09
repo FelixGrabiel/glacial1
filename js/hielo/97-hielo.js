@@ -451,11 +451,13 @@
   const puedeReabrir=()=>puedeRegistrar()&&(esAdmin()||pp('hieloReabrir'));
   const puedeProgramar=()=>!enVista()&&pp('programarHielo');
   const puedeConfigurar=()=>!enVista()&&pp('configurarHielo');
+  /* 09/12/2026 (glacial_77): borrar un reporte es solo del Administrador; el servidor lo vuelve a comprobar y exige la copia en hieloEliminados. */
+  const puedeBorrar=()=>!enVista()&&esAdmin();
   const puedeExportar=()=>puedeVer()&&pp('hieloExportar');
   const sinExportar=()=>{if(puedeExportar())return false;S.msg={tipo:'error',texto:'No tienes permiso para descargar ni compartir reportes de Hielo.'};pintar();return true;};
 
   /* ------------------------------------------------------------------ datos */
-  const C={reportes:'hieloReportes',programacion:'hieloProgramacion',parametros:'hieloParametros'};
+  const C={reportes:'hieloReportes',programacion:'hieloProgramacion',parametros:'hieloParametros',eliminados:'hieloEliminados'};
   const DIAS=62;
   const cache={reportes:[],programacion:[],config:null,listo:{reportes:false,programacion:false,config:false},error:''};
   let cierres=[];
@@ -509,6 +511,22 @@
     ponerEnCache(doc);
     return doc;
   }
+  /** Borra un reporte (solo Administrador). En la MISMA transacción guarda una copia completa en hieloEliminados con el motivo, quién y cuándo
+      (hora del servidor): si una de las dos cosas falla, no pasa ninguna. La copia se llama <id del reporte>__<milisegundos> para que un mismo
+      turno borrado dos veces no choque con su copia anterior. */
+  async function borrarReporte(id,motivo){
+    if(!puedeBorrar())throw new Error('Solo el Administrador puede borrar reportes de hielo.');
+    const m=texto(motivo);if(m.length<5)throw new Error('Escribe el motivo del borrado (mínimo 5 caracteres).');
+    const u=yo();if(!u.uid)throw new Error('No se reconoce tu sesión: vuelve a entrar.');
+    const ref=db.collection(C.reportes).doc(String(id||'')),idCopia=String(id||'')+'__'+Date.now();
+    await db.runTransaction(async tx=>{
+      const s=await tx.get(ref);if(!s.exists)throw new Error('El reporte ya no existe (otra persona lo borró).');
+      tx.set(db.collection(C.eliminados).doc(idCopia),{id:idCopia,reporte:s.data(),motivo:m,eliminadoUid:u.uid,eliminadoPor:u.nombre,eliminadoEn:firebase.firestore.FieldValue.serverTimestamp()});
+      tx.delete(ref);
+    });
+    cache.reportes=cache.reportes.filter(x=>!(x&&x.id===id));
+    return idCopia;
+  }
   /** Lista del aviso en tiempo real, pero sin volver atrás: si la copia tiene una versión más nueva del mismo reporte (recién guardada aquí), se queda esa. */
   function masNuevos(actual,llegan){
     const porId=new Map((actual||[]).filter(x=>x&&x.id).map(x=>[x.id,x]));
@@ -553,7 +571,7 @@
         historial:(previo&&previo.historial||[]).concat([{por:u.nombre,en:ahora()}]).slice(-50),actualizadoPor:u.nombre,actualizadoUid:u.uid,actualizadoEn:ahora()}));
     });
   }
-  window.glacialHieloDatos={C,cache,alCambiar:f=>oyentes.push(f),escuchar,detener,guardarReporte,guardarProgramacion,guardarConfig,config,puedeVer,puedeRegistrar,puedeCerrar,puedeReabrir,puedeProgramar,puedeConfigurar,puedeExportar,esAdmin};
+  window.glacialHieloDatos={C,cache,alCambiar:f=>oyentes.push(f),escuchar,detener,guardarReporte,borrarReporte,guardarProgramacion,guardarConfig,config,puedeVer,puedeRegistrar,puedeCerrar,puedeReabrir,puedeProgramar,puedeConfigurar,puedeExportar,puedeBorrar,esAdmin};
 
   /* ------------------------------------------------------------------ pantalla */
   const esc=s=>String(s===undefined||s===null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -645,6 +663,14 @@
 .hl-pg-c3{font-size:12px;color:#587087}.hl-pg-c4{font-size:12px;color:#3c5a75}
 .hl-pg-tn{margin-left:auto;font-size:11px;font-weight:800;border-radius:999px;padding:2px 9px}.hl-pg-d{background:#fff4e0;color:#8a4b00}.hl-pg-i{background:#e8f1fb;color:#0b4f8a}.hl-pg-n{background:#ede7fb;color:#4c2fb8}
 .hl-pill{display:inline-block;font-size:11px;font-weight:800;padding:3px 10px;border-radius:999px;white-space:nowrap;letter-spacing:.02em}
+.hl-oculto{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.hl-btn.hl-borrar{background:#fff;color:#b42318;border:1px solid #f3b4ae;box-shadow:none;padding:6px 10px;font-size:12.5px}.hl-btn.hl-borrar:hover{background:#fdecec}
+.hl-bcol{width:1%;white-space:nowrap;text-align:right}
+.hl-modal-f{position:fixed;inset:0;z-index:80;background:rgba(10,34,52,.45);display:flex;align-items:center;justify-content:center;padding:16px}
+.hl-modal{background:#fff;border-radius:14px;max-width:460px;width:100%;max-height:calc(100dvh - 32px);overflow:auto;padding:18px 18px 16px;box-shadow:0 18px 50px rgba(10,34,52,.35)}
+.hl-modal h3{margin:0 0 10px;color:#991b1b;font-size:17px}.hl-modal dl{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:0 0 12px;font-size:13.5px}.hl-modal dt{color:#587087}.hl-modal dd{margin:0;font-weight:700;color:#033350}
+.hl-modal textarea{width:100%;box-sizing:border-box}.hl-modal .hl-acc{justify-content:flex-end;margin-top:12px}
+.hl-btn.hl-rojo{background:#b42318;border-color:#b42318;color:#fff}.hl-btn.hl-rojo:disabled{opacity:.45;cursor:not-allowed}
 .hl-ok{background:#dff5e7;color:#157a3b}.hl-av{background:#ffedd5;color:#b45309}.hl-gr{background:#e8eef4;color:#587087}
 .hl-bar{height:10px;border-radius:999px;background:#e2edf5;overflow:hidden;min-width:90px}.hl-bar i{display:block;height:100%;border-radius:999px;background:linear-gradient(90deg,#38bdf8,#0ea5e9)}
 .hl-msg{border-radius:12px;padding:11px 14px;margin:0 0 14px}.hl-msg.e{background:#fdecec;color:#991b1b;border:1px solid #f5b5b5}.hl-msg.k{background:#e7f6ec;color:#15803d;border:1px solid #b7e4c7}.hl-msg.i{background:#eaf5fc;color:#0b4a6b;border:1px solid #bfdcec}
@@ -801,7 +827,8 @@
         ${bloq?'':'<div class="hl-acc" style="margin-top:8px"><button type="button" class="hl-btn o" onclick="hlAgregar(\'mermas\')">+ Agregar merma</button></div>'}</div></div>
       <div class="hl-card"><h3>Observaciones</h3><label class="hl-chk"><input type="checkbox" ${dis} ${r.caidas?'checked':''} onchange="hlDato('caidas',this.checked)"> 🚨 Se viene trabajando por caídas</label><textarea ${dis} rows="3" maxlength="500" oninput="hlDato('observaciones',this.value)">${esc(r.observaciones)}</textarea></div>
       <div class="hl-acc">${puedeRegistrar()&&!fin?'<button type="button" class="hl-btn o" onclick="hlGuardar(\'GUARDAR\')">Guardar</button>'+(puedeCerrar()?'<button type="button" class="hl-btn" onclick="hlGuardar(\'FINALIZAR\')">Finalizar reporte</button>':'<span class="hl-sub" style="margin:0">Tu usuario no finaliza reportes.</span>'):''}
-        ${fin&&puedeReabrir()?'<button type="button" class="hl-btn o" onclick="hlReabrir()">'+(esAdmin()?'Reabrir (Administrador)':'Reabrir reporte')+'</button>':''}</div>`;
+        ${fin&&puedeReabrir()?'<button type="button" class="hl-btn o" onclick="hlReabrir()">'+(esAdmin()?'Reabrir (Administrador)':'Reabrir reporte')+'</button>':''}
+        ${puedeBorrar()&&r.rev>0&&cache.reportes.some(x=>x&&x.id===idReporte(r.fecha,r.turno,productoDe(r)))?`<button type="button" class="hl-btn hl-borrar" onclick="hlBorrarPedir('${esc(idReporte(r.fecha,r.turno,productoDe(r)))}')">🗑 Borrar reporte (Administrador)</button>`:''}</div>`;
   }
   /* ---------- Historial ---------- */
   function filtradosHistorial(){
@@ -812,13 +839,28 @@
   function vistaHistorial(){
     const d=S.hDesde||sumarDias(hoy(),-13),h=S.hHasta||hoy(),lista=filtradosHistorial(),cfg=config();
     const tot=totales(lista),pres=ordenPres(cfg.presentaciones.concat(Object.keys(tot.porPres))).filter(p=>tot.porPres[p]||PR().presentaciones.includes(p));
-    const filas=lista.map(r=>{const t=totales([r]);return `<tr class="hl-clic" onclick="hlAbrir('${esc(r.fecha)}','${esc(r.turno)}')"><td>${fechaTxt(r.fecha)}</td><td>${esc(r.turno)}</td><td>${esc(r.supervisor)}</td>${pres.map(p=>`<td class="n">${fmt(t.porPres[p]||0)}</td>`).join('')}<td class="n">${fmt(t.kg,1)}</td><td class="n">${fmt(t.paradasMin)}</td><td>${r.estado==='FINALIZADO'?'<span class="hl-pill hl-ok">Finalizado</span>':'<span class="hl-pill hl-av">En registro</span>'}</td></tr>`;}).join('');
+    const borra=puedeBorrar();
+    const filas=lista.map(r=>{const t=totales([r]);return `<tr class="hl-clic" onclick="hlAbrir('${esc(r.fecha)}','${esc(r.turno)}')"><td>${fechaTxt(r.fecha)}</td><td>${esc(r.turno)}</td><td>${esc(r.supervisor)}</td>${pres.map(p=>`<td class="n">${fmt(t.porPres[p]||0)}</td>`).join('')}<td class="n">${fmt(t.kg,1)}</td><td class="n">${fmt(t.paradasMin)}</td><td>${r.estado==='FINALIZADO'?'<span class="hl-pill hl-ok">Finalizado</span>':'<span class="hl-pill hl-av">En registro</span>'}</td>${borra?`<td class="hl-bcol"><button type="button" class="hl-btn hl-borrar" aria-label="Borrar el reporte del ${fechaTxt(r.fecha)}, turno ${esc(r.turno)}" onclick="event.stopPropagation();hlBorrarPedir('${esc(r.id)}')">🗑 Borrar</button></td>`:''}</tr>`;}).join('');
     return `<h1>Historial · ${esc(PR().nombre)}</h1><p class="hl-sub">Toca un reporte para abrirlo. Se guardan los últimos ${DIAS} días en pantalla.</p>
       <div class="hl-filtros"><label>Desde<input type="date" value="${esc(d)}" onchange="hlSet('hDesde',this.value)"></label><label>Hasta<input type="date" value="${esc(h)}" onchange="hlSet('hHasta',this.value)"></label>
         <label>Turno<select onchange="hlSet('hTurno',this.value)">${opciones(TURNOS,S.hTurno,'Todos')}</select></label><label>Marca<select onchange="hlSet('hMarca',this.value)">${opciones(cfg.marcas,S.hMarca,'Todas')}</select></label></div>
       <div class="hl-card"><div class="hl-acc" style="justify-content:space-between;margin-bottom:8px"><span class="hl-sub" style="margin:0">${lista.length} reporte${lista.length===1?'':'s'} · ${pres.map(p=>fmt(tot.porPres[p]||0)+' '+PR().unidad+(PR().presentaciones.length===1?'':' de '+esc(p))).join(' · ')} · ${fmt(tot.kg,1)} kg</span>
         ${puedeExportar()?`<button type="button" class="hl-btn o" onclick="hlExcel()" ${lista.length?'':'disabled'}>Descargar Excel</button>`:''}</div>
-        ${filas?`<table><thead><tr><th>Fecha</th><th>Turno</th><th>Supervisor</th>${pres.map(p=>`<th class="n">${esc(etqUnidad(p))}</th>`).join('')}<th class="n">Kg</th><th class="n">Paradas (min)</th><th>Estado</th></tr></thead><tbody>${filas}</tbody></table>`:'<div class="hl-vacio">Sin reportes en ese rango.</div>'}</div>`;
+        ${filas?`<table><thead><tr><th>Fecha</th><th>Turno</th><th>Supervisor</th>${pres.map(p=>`<th class="n">${esc(etqUnidad(p))}</th>`).join('')}<th class="n">Kg</th><th class="n">Paradas (min)</th><th>Estado</th>${borra?'<th><span class="hl-oculto">Acciones</span></th>':''}</tr></thead><tbody>${filas}</tbody></table>`:'<div class="hl-vacio">Sin reportes en ese rango.</div>'}</div>`;
+  }
+  /* ---------- Borrar un reporte (solo Administrador, glacial_77) ---------- */
+  function modalBorrar(){
+    const B=S.borrar,r=cache.reportes.find(x=>x&&x.id===B.id);
+    if(!r)return '';
+    const t=totales([r]),fin=r.estado==='FINALIZADO',conProd=t.bolsas>0||t.kg>0;
+    return `<div class="hl-modal-f" onclick="if(event.target===this)hlBorrarCancelar()"><div class="hl-modal" role="dialog" aria-modal="true" aria-labelledby="hl-bt">
+      <h3 id="hl-bt">🗑 Borrar reporte de hielo</h3>
+      <dl><dt>Fecha</dt><dd>${fechaTxt(r.fecha)}</dd><dt>Turno</dt><dd>${esc(r.turno)}</dd><dt>Producto</dt><dd>${esc(PRODUCTOS[productoDe(r)].nombre)}</dd><dt>Supervisor</dt><dd>${esc(r.supervisor)||'—'}</dd>
+        <dt>Producción</dt><dd>${txtUnidades(t)} · ${fmt(t.kg,1)} kg</dd><dt>Paradas</dt><dd>${fmt(t.paradasMin)} min</dd><dt>Estado</dt><dd>${fin?'Finalizado':'En registro'}</dd></dl>
+      ${fin&&conProd?'<div class="hl-msg e" role="alert" style="margin:0 0 10px">Este reporte está <b>FINALIZADO</b> y tiene producción: al borrarlo deja de contar en el Reporte diario, Avance y cierre, Resumen de planta e Historial.</div>':''}
+      <div class="hl-msg i" style="margin:0 0 10px">Se guarda una copia completa con tu nombre, la hora y el motivo. Solo el Administrador ve este botón.</div>
+      <label><span>Motivo del borrado <b class="hl-req">*</b> <small>(mínimo 5 caracteres)</small></span><textarea id="hl-bmotivo" rows="2" maxlength="300" placeholder="Ej.: reporte duplicado, abierto por error" oninput="hlBorrarMotivo(this.value)">${esc(B.motivo)}</textarea></label>
+      <div class="hl-acc"><button type="button" class="hl-btn o" onclick="hlBorrarCancelar()">Cancelar</button><button type="button" id="hl-bok" class="hl-btn hl-rojo" ${texto(B.motivo).length>=5&&!B.enCurso?'':'disabled'} onclick="hlBorrarConfirmar()">${B.enCurso?'Borrando…':'Borrar definitivamente'}</button></div></div></div>`;
   }
   /* ---------- Programación ---------- */
   /* Programación (26/11/2026: rediseño). Día anterior/siguiente y turno en botones; la tabla del turno agrupada por presentación con kg, paletas y
@@ -1243,7 +1285,7 @@
       <button type="button" class="hl-fondo" aria-label="Cerrar menú" tabindex="-1" onclick="hlMenu(false)"></button><nav class="hl-side" id="hl-menu" aria-label="Menú de Hielo"><div class="hl-marca"><b aria-hidden="true">❄</b><div><h2>GLACIAL · HIELO</h2><small>Reporte Hielo</small></div></div>
       ${GRUPOS.map(([et,ks],g)=>`${g?'<div class="hl-sep"></div>':''}<small class="hl-menu-et">${et}</small>${ks.map(k=>`<button type="button" class="${S.vista===k?'act':''}" ${S.vista===k?'aria-current="page"':''} onclick="hlVista('${k}')">${ico(k)}<span>${(MENU.find(x=>x[0]===k)||[])[1]}</span></button>`).join('')}`).join('')}
       <div class="hl-sep"></div><button type="button" onclick="hlSalir()">${ico('volver')}<span>Volver a Reporte Agua</span></button></nav>
-      <main class="hl-main">${window.glacialSupervisorTurno?window.glacialSupervisorTurno.htmlBarraHielo():''}${S.vista==='planta'?'':selectorProducto()}${aviso()}${cuerpo()}</main></div>`;
+      <main class="hl-main">${window.glacialSupervisorTurno?window.glacialSupervisorTurno.htmlBarraHielo():''}${S.vista==='planta'?'':selectorProducto()}${aviso()}${cuerpo()}</main></div>${S.borrar?modalBorrar():''}`;
     r.scrollTop=y;
     if(S.vista==='reporte')pintarGraficosReporte();
     if(S.vista==='planta')pintarGraficosPlanta();
@@ -1252,7 +1294,7 @@
   const ok=t=>{S.msg={tipo:'ok',texto:t};pintar();};
   const mal=e=>{S.msg={tipo:'error',texto:String(e&&e.message||e)};pintar();};
   window.hlMenu=abrir=>{S.menu=abrir===undefined?!S.menu:!!abrir;pintar();if(S.menu)setTimeout(()=>{const b=document.querySelector('#hl-menu button');if(b)b.focus();},30);else{const h=document.querySelector('.hl-hamb');if(h)h.focus();}};
-  if(typeof document.addEventListener==='function')document.addEventListener('keydown',e=>{if(e.key==='Escape'&&S.menu&&visible())window.hlMenu(false);});
+  if(typeof document.addEventListener==='function')document.addEventListener('keydown',e=>{if(e.key==='Escape'&&S.borrar&&visible()){window.hlBorrarCancelar();return;}if(e.key==='Escape'&&S.menu&&visible())window.hlMenu(false);});
   window.hlVista=v=>{S.vista=v;S.menu=false;S.msg=null;if(v==='programacion')S.pItems=null;pintar();
     if(v==='avance')releerReportes().then(ok=>{if(ok&&S.vista==='avance')pintar();});};
   window.hlSet=(k,v)=>{S[k]=v;S.msg=null;pintar();};
@@ -1328,6 +1370,19 @@
     const m=typeof prompt==='function'?prompt('Motivo para reabrir el reporte (mínimo 5 caracteres):'):'';
     if(m===null)return;if(String(m||'').trim().length<5)return mal('Escribe el motivo (mínimo 5 caracteres).');
     try{const doc=await guardarReporte(S.ed,'REABRIR',m);S.ed.rev=doc.rev;S.ed.estado=doc.estado;ok('Reporte reabierto.');}catch(e){mal(e);}
+  };
+  window.hlBorrarPedir=id=>{if(!puedeBorrar())return mal('Solo el Administrador puede borrar reportes de hielo.');if(!cache.reportes.some(x=>x&&x.id===id))return mal('El reporte ya no existe.');
+    S.borrar={id,motivo:'',enCurso:false};S.msg=null;pintar();setTimeout(()=>{const m=document.getElementById('hl-bmotivo');if(m)m.focus();},30);};
+  window.hlBorrarMotivo=v=>{if(!S.borrar)return;S.borrar.motivo=v;const b=document.getElementById('hl-bok');if(b)b.disabled=texto(v).length<5||S.borrar.enCurso;};
+  window.hlBorrarCancelar=()=>{if(S.borrar&&S.borrar.enCurso)return;S.borrar=null;pintar();};
+  window.hlBorrarConfirmar=async()=>{
+    const B=S.borrar;if(!B||B.enCurso)return;if(texto(B.motivo).length<5)return;
+    B.enCurso=true;pintar();
+    const r=cache.reportes.find(x=>x&&x.id===B.id);
+    try{await borrarReporte(B.id,B.motivo);S.borrar=null;
+      if(S.ed&&idReporte(S.ed.fecha,S.ed.turno,productoDe(S.ed))===B.id){S.ed=null;S.vista='historial';}
+      ok('Reporte borrado'+(r?' ('+fechaTxt(r.fecha)+' · '+r.turno+')':'')+'. Quedó una copia con el motivo.');}
+    catch(e){S.borrar=null;mal(e);}
   };
   window.hlPSel=(f,t)=>{S.pFecha=f||S.pFecha||hoy();S.pTurno=t||S.pTurno||(turnoAhora()==='NOCHE'?'NOCHE':'DÍA');S.pItems=null;S.pSucio=false;S.vista='programacion';S.msg=null;pintar();};
   window.hlPDia=n=>hlPSel(sumarDias(S.pFecha||hoy(),n),null);

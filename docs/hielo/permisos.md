@@ -10,6 +10,7 @@
 | Registrar Hielo | Nuevo registro y guardar el avance del turno | Jefe de Producción, Jefe de Operaciones, Supervisor, Supervisor de Producción | Sí (`hielo`) |
 | Finalizar (cerrar) el reporte | Pasar un reporte a «Finalizado» | Quien puede registrar | Sí (`hielo_cerrar`) |
 | Reabrir un reporte finalizado | Reabrir un reporte ya finalizado | Solo el Administrador | Sí (`hielo_reabrir`) |
+| Borrar un reporte (09/12/2026) | Borrar un reporte del Historial con motivo y copia en `hieloEliminados` ([borrar-reportes.md](borrar-reportes.md)) | Solo el Administrador; no se puede dar a otros | Sí (`admin`, glacial_77) |
 | Programar Hielo | Pantalla Programación | Jefe de Producción, Planificación, Ventas y Planificación | Sí (`hielo_prog`) |
 | Configurar Hielo | Pantalla Configuración: kilos por bolsa, capacidad, marcas, equipos y listas | Jefe de Producción, Jefe de Operaciones, Jefatura, Gerente General, Gerente | Sí (`hielo_cfg`) |
 | Descargar y compartir reportes | Excel, imagen y WhatsApp del Reporte diario, Avance y Historial | Todos los que ven Hielo | No (se aplica en pantalla) |
