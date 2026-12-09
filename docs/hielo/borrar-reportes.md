@@ -40,7 +40,7 @@ Pruebas:
 - Servidor: `supabase/pruebas/hielo_borrar_admin.sql`, 15 casos, solo llama a `autorizar` y no escribe nada.
 - Pantalla: `tests/hielo-borrar-admin.e2e.js`.
 
-**Estado**: PRUEBAS aplicada (09/12/2026). PRODUCCIÓN: pendiente de la confirmación del dueño. Sin la migración en PRODUCCIÓN, el servidor rechaza el borrado y la pantalla muestra el error; no se borra nada.
+**Estado**: PRUEBAS aplicada (09/12/2026). PRODUCCIÓN: aplicada el 09/12/2026 con OK del dueño.
 
 ## Recuperar un reporte borrado
 La copia en `hieloEliminados` tiene el reporte completo (campo `reporte`). Para restaurarlo, el Administrador pide volver a crear `hieloReportes/<id>` con ese contenido. Esto se hace a mano y se prueba antes en PRUEBAS.

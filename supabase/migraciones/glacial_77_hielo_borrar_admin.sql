@@ -1,4 +1,4 @@
--- GLACIAL · glacial_77 · HIELO: el Administrador puede borrar un reporte (con copia y motivo)      *** PRUEBAS: aplicada (09/12/2026) · PRODUCCIÓN: pendiente ***
+-- GLACIAL · glacial_77 · HIELO: el Administrador puede borrar un reporte (con copia y motivo)      *** PRUEBAS: aplicada (09/12/2026) · PRODUCCIÓN: aplicada (09/12/2026, con OK del dueño; anclas verificadas antes) ***
 --
 -- Por qué (pedido del dueño, 09/12/2026): en el Historial de Hielo quedan reportes abiertos por error (por ejemplo, un turno INTERMEDIO en 0).
 -- Hasta ahora el servidor no dejaba borrar ningún reporte de Hielo, ni al Administrador.

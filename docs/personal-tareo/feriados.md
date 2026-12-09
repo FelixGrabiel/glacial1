@@ -25,7 +25,9 @@ Pedido (09/12/2026, feriados 08 y 09/12): «el sistema debería saber qué días
 ## Panel de Administración › Feriados (`js/admin/117-admin-feriados.js`)
 Grupo Operación. Por año: lista de nacionales (Desactivar / Volver a activar) y días agregados (Quitar); formulario «Agregar día no laborable o regional». Cada cambio pide motivo ≥ 10 caracteres, usa versión anterior + 1 y deja su fila en `adminAuditoria`.
 
-Servidor: `supabase/migraciones/glacial_78_feriados.sql` agrega `feriados` a los ids de `adminConfig` y exige `dias` y `quitados` como listas. **PRUEBAS: aplicada (8 casos ok) · PRODUCCIÓN: pendiente.**
+Servidor: `supabase/migraciones/glacial_78_feriados.sql` agrega `feriados` a los ids de `adminConfig` y exige `dias` y `quitados` como listas. **PRUEBAS: aplicada (8 casos ok) · PRODUCCIÓN: aplicada el 09/12/2026.**
+
+Corrección de datos (09/12/2026, con OK del dueño): `supabase/datos/2026-12-09_feriado_trabajado_0812_0111.sql` pasó 69 personas de «Asistió» a «Feriado trabajado» (08/12: 39 + 20 Producción, 8 Maquinistas; 01/11: 2 Mantenimiento), con respaldo de los 5 tareos en `glacial_fs.respaldo_docs`.
 
 ## Límites
 - La cuenta compartida de Mantenimiento no lee `adminConfig`: ve solo los feriados nacionales (no los días agregados por el Administrador).
