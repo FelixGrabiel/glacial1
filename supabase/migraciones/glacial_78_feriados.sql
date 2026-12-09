@@ -1,4 +1,4 @@
--- GLACIAL · glacial_78 · CALENDARIO DE FERIADOS: adminConfig/feriados      *** PRUEBAS: aplicada (09/12/2026, 8 casos ok) · PRODUCCIÓN: pendiente ***
+-- GLACIAL · glacial_78 · CALENDARIO DE FERIADOS: adminConfig/feriados      *** PRUEBAS: aplicada (09/12/2026, 8 casos ok) · PRODUCCIÓN: aplicada (09/12/2026, con OK del dueño; 5 casos verificados) ***
 --
 -- Qué hace: el documento adminConfig/feriados se puede crear o cambiar (solo el Administrador, con adm_panel, como el resto de adminConfig: glacial_60).
 --   Guarda los días que agrega el Administrador (no laborables por decreto, regionales, de la empresa) y los feriados nacionales que desactiva:
