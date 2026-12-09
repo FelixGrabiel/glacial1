@@ -1,0 +1,222 @@
+/* =====================================================================================================================
+   HIELO · CONTEO DE MÁQUINAS (09/12/2026) · docs/hielo/conteo-maquinas.md
+   Pedido: «conteo de máquinas y que el sistema avise si se llega a cumplir todo lo de la programación o no».
+   El supervisor, con las máquinas vacías, anota las bolsas por caída de cada máquina (M1, M2, M3 L1, M3 L2, M4…M7) y los minutos por caída.
+   Desde el INICIO del turno hasta el fin: caídas = minutos del turno ÷ minutos por caída (enteras); kg = caídas × bolsas × 3.25 kg.
+   Se compara con los kg programados del turno (bolsas programadas × kg reales de cada presentación) y el Inicio de Hielo muestra
+   «Alcanza» (verde) o «No alcanza: faltan X kg» (rojo).
+   Datos: hieloConteos/{fecha_TURNO} (TURNO = DÍA o NOCHE, el bloque del Inicio; Día incluye el Intermedio). Servidor: glacial_80.
+   Lógica pura y pruebas: tests/hielo-conteo.test.js. Cargar después de 98-hielo-inicio.js.
+   ===================================================================================================================== */
+(function(raiz){
+  'use strict';
+  const N=raiz.glacialHieloNucleo||(typeof require!=='undefined'?require('./97-hielo.js'):null);
+  const MAQUINAS=['M1','M2','M3 L1','M3 L2','M4','M5','M6','M7'];
+  const KG_BOLSA=3.25;
+  const HORARIO={'DÍA':['07:00','19:00'],NOCHE:['19:00','07:00']};
+  const esc=t=>String(t==null?'':t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const fmt=n=>Number(n||0).toLocaleString('es-PE',{maximumFractionDigits:0});
+  const num=v=>{const n=Number(String(v==null?'':v).replace(',','.'));return Number.isFinite(n)?n:0;};
+  const esHora=h=>/^([01]\d|2[0-3]):[0-5]\d$/.test(String(h||''));
+  const bloque=t=>String(t||'').toUpperCase()==='NOCHE'?'NOCHE':'DÍA';
+  const idConteo=(fecha,turno)=>fecha+'_'+bloque(turno);
+  /** Nombre de máquina normalizado: «m3l1», «M3 - L1», «M3 lado 1» → «M3 L1»; «m4» → «M4». '' si no es una máquina conocida. */
+  function maquinaDe(t){
+    const s=String(t||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toUpperCase().replace(/LADO/g,'L').replace(/[^A-Z0-9]/g,'');
+    const m=/^M(\d)(?:L(\d))?$/.exec(s);if(!m)return '';
+    const n=m[2]?'M'+m[1]+' L'+m[2]:'M'+m[1];
+    return MAQUINAS.includes(n)?n:'';
+  }
+  /** Texto de WhatsApp «*CONTEO MAQUINAS DE HIELO* M4: 41 …» → {valores:{M4:41,…}, errores:[]}. */
+  function interpretarTexto(texto){
+    const valores={},errores=[];
+    String(texto||'').split(/\r?\n/).forEach(l=>{
+      const lin=l.replace(/\*/g,'').trim();if(!lin||/conteo/i.test(lin))return;
+      const m=/^(.+?)\s*[:=\-]\s*(\d+)\s*$/.exec(lin);
+      if(!m){errores.push('No se entiende: «'+lin+'»');return;}
+      const q=maquinaDe(m[1]);if(!q){errores.push('Máquina desconocida: «'+m[1].trim()+'»');return;}
+      valores[q]=Number(m[2]);
+    });
+    return {valores,errores};
+  }
+  /** Minutos entre dos horas (cruza la medianoche). */
+  function minutosTurno(inicio,fin){
+    if(!esHora(inicio)||!esHora(fin))return 0;
+    const m=h=>{const [a,b]=h.split(':').map(Number);return a*60+b;};
+    let d=(m(fin)-m(inicio)+1440)%1440;return d===0?1440:d;
+  }
+  /** Kg y bolsas programadas de un turno (programas = documentos de hieloProgramacion del bloque). */
+  function programadoKg(programas,kgDe){
+    let kg=0,bolsas=0;const kd=kgDe||(N&&N.kgDe)||(()=>0);
+    (programas||[]).forEach(p=>(p&&p.items||[]).forEach(i=>{const b=Math.max(0,Math.round(num(i.bolsas)));bolsas+=b;kg+=b*kd(i.presentacion);}));
+    return {kg:Math.round(kg*100)/100,bolsas};
+  }
+  /** Cálculo PURO. conteo={inicio,fin,maquinas:{M1:{bolsas,min}}}. */
+  function calcular(conteo,programas,opc){
+    const o=opc||{},kgBolsa=o.kgBolsa>0?o.kgBolsa:KG_BOLSA,c=conteo||{},mins=minutosTurno(c.inicio,c.fin);
+    const filas=MAQUINAS.map(q=>{const x=(c.maquinas||{})[q]||{},b=Math.max(0,Math.round(num(x.bolsas))),mn=Math.max(0,num(x.min));
+      const activa=b>0&&mn>0,caidas=activa?Math.floor(mins/mn):0,bt=caidas*b;
+      return {maquina:q,bolsas:b,min:mn,activa,caidas,bolsasTurno:bt,kg:Math.round(bt*kgBolsa*100)/100,kgMin:activa?b*kgBolsa/mn:0};});
+    const act=filas.filter(f=>f.activa),kg=Math.round(act.reduce((s,f)=>s+f.kg,0)*100)/100,kgMin=act.reduce((s,f)=>s+f.kgMin,0);
+    const p=programadoKg(programas,o.kgDe),falta=Math.max(0,Math.round((p.kg-kg)*100)/100);
+    const sinMin=filas.filter(f=>f.bolsas>0&&!(f.min>0)).map(f=>f.maquina);
+    return {minutos:mins,filas,activas:act.length,bolsasPorCaida:act.reduce((s,f)=>s+f.bolsas,0),bolsasTurno:act.reduce((s,f)=>s+f.bolsasTurno,0),kg,
+      kgProgramado:p.kg,bolsasProgramadas:p.bolsas,cumplimiento:p.kg>0?kg/p.kg:null,alcanza:p.kg>0?kg>=p.kg:null,faltaKg:falta,
+      faltaMin:falta>0&&kgMin>0?Math.ceil(falta/kgMin):null,sinMinutos:sinMin,kgBolsa};
+  }
+  const durTxt=m=>{if(!(m>0))return '';const h=Math.floor(m/60),r=m%60;return (h?h+' h':'')+(h&&r?' ':'')+(r?r+' min':'');};
+  /** Mensaje del aviso: {nivel:'ok'|'bad'|'info', titulo, detalle}. */
+  function aviso(r,c){
+    const fin=c&&c.fin?' hasta las '+c.fin:'';
+    if(!r.activas)return {nivel:'info',titulo:'Falta el conteo de máquinas',detalle:'Anota las bolsas por caída y los minutos por caída de cada máquina (con las máquinas vacías).'};
+    if(!r.minutos)return {nivel:'info',titulo:'Falta el horario del turno',detalle:'Anota la hora de inicio y de fin del turno.'};
+    if(r.kgProgramado<=0)return {nivel:'info',titulo:'Sin programación en este turno',detalle:'Las máquinas darían '+fmt(r.kg)+' kg'+fin+'.'};
+    const pct=Math.round(r.cumplimiento*100);
+    if(r.alcanza)return {nivel:'ok',titulo:'Alcanza para la programación',detalle:'Las máquinas dan '+fmt(r.kg)+' kg'+fin+': '+pct+' % de lo programado (sobran '+fmt(r.kg-r.kgProgramado)+' kg).'};
+    return {nivel:'bad',titulo:'No alcanza para la programación: faltan '+fmt(r.faltaKg)+' kg'+(r.faltaMin?' (≈ '+durTxt(r.faltaMin)+' más de máquinas)':''),
+      detalle:'Con lo que dan las máquinas'+fin+' se cubre el '+pct+' % de lo programado. Revisa arrancar otra máquina o mover parte de la programación a otro turno.'};
+  }
+  const API={MAQUINAS,KG_BOLSA,HORARIO,maquinaDe,interpretarTexto,minutosTurno,programadoKg,calcular,aviso,idConteo,bloque};
+  if(typeof module!=='undefined'&&module.exports)module.exports=API;
+  if(typeof window==='undefined'||raiz!==window)return;
+
+  /* ---------- datos ---------- */
+  const COL='hieloConteos';
+  const D=()=>window.glacialHieloDatos;
+  const usr=()=>(typeof state!=='undefined'&&state.user)||null;
+  const S={docs:[],escucha:null,ed:null,clave:'',msg:'',guardando:false};
+  const puedeEditar=()=>{try{return !!(D()&&D().puedeRegistrar&&D().puedeRegistrar());}catch(_){return false;}};
+  const hoyMenos=n=>{const d=new Date();d.setDate(d.getDate()-n);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');};
+  function escuchar(){
+    if(S.escucha||typeof db==='undefined')return;
+    try{S.escucha=db.collection(COL).where('fecha','>=',hoyMenos(7)).onSnapshot(s=>{S.docs=s.docs.map(d=>d.data()).filter(x=>x&&x.id);pintar();},e=>{S.msg='No se pudo leer el conteo: '+((e&&e.message)||e);pintar();});}catch(_){/* sin base */}
+  }
+  if(window.glacialCierresSesion)window.glacialCierresSesion.push(()=>{if(typeof S.escucha==='function'){try{S.escucha();}catch(_){}}S.escucha=null;S.docs=[];S.ed=null;});
+
+  /** Fecha y bloque que muestra el Inicio (el selector de arriba). */
+  function contexto(){
+    let fecha='',turno='';
+    try{const e=typeof cpDatosEjecutivo==='function'?cpDatosEjecutivo():null;if(e){fecha=e.fecha;turno=e.turno;}}catch(_){/* sin resumen */}
+    if(!fecha){const c=(typeof cpCtx==='function'?cpCtx():null)||{};fecha=c.fechaOperativa;turno=c.turno;}
+    return {fecha,turno:bloque(turno)};
+  }
+  function programasDe(fecha,turno){
+    const ts=turno==='NOCHE'?['NOCHE']:['DÍA','INTERMEDIO'];
+    return ((D()&&D().cache.programacion)||[]).filter(p=>p&&(!p.producto||p.producto==='CUBOS')&&p.fecha===fecha&&ts.includes(p.turno));
+  }
+  /** Conteo guardado o uno nuevo con el horario del reporte del turno (o el de siempre). */
+  function base(fecha,turno){
+    const g=S.docs.find(d=>d.id===idConteo(fecha,turno));
+    if(g)return JSON.parse(JSON.stringify(g));
+    const rep=((D()&&D().cache.reportes)||[]).find(r=>r&&(!r.producto||r.producto==='CUBOS')&&r.fecha===fecha&&r.turno===turno);
+    const h=HORARIO[turno];
+    return {id:idConteo(fecha,turno),fecha,turno,inicio:rep&&esHora(rep.horaInicio)?rep.horaInicio:h[0],fin:rep&&esHora(rep.horaFin)?rep.horaFin:h[1],maquinas:{},rev:0,nuevo:true};
+  }
+
+  /* ---------- pantalla ---------- */
+  function estilos(){
+    if(document.getElementById('hlc-css'))return;
+    const s=document.createElement('style');s.id='hlc-css';
+    s.textContent='.hlc-card{border:1px solid #dfe4ea;border-left:8px solid #f0a33a;border-radius:12px;background:#fff;padding:12px 16px;margin-bottom:12px;box-shadow:0 3px 12px rgba(17,57,91,.055)}'+
+      '.hlc-card h3{margin:0;font-size:14px;letter-spacing:.04em;color:#033350}.hlc-sub{font-size:12px;color:#5a6b7b;margin:2px 0 0}'+
+      '.hlc-maq{display:grid;grid-template-columns:repeat(auto-fit,minmax(96px,1fr));gap:8px;margin-top:10px}.hlc-m{border:1px solid #d6e1ea;border-radius:10px;padding:6px 8px;text-align:center}'+
+      '.hlc-m b{display:block;font-size:13px;color:#033350}.hlc-m label{display:block;font-size:10px;font-weight:700;color:#5a6b7b;text-transform:uppercase;margin-top:4px}'+
+      '.hlc-m input{width:100%;box-sizing:border-box;text-align:center;font-weight:700;border:1px solid #cfd9e3;border-radius:7px;padding:4px;font-size:15px}.hlc-m input.hlc-b.hlc-b{border:1.5px solid #f0a33a !important;background:#fff8ee !important;font-size:18px}'+
+      '.hlc-m.hlc-off{opacity:.55}.hlc-m small{display:block;font-size:11px;color:#7a8794;margin-top:3px}'+
+      '.hlc-fila{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin-top:10px}.hlc-fila label{font-size:12px;font-weight:600;color:#46627a}.hlc-fila input[type=time]{display:block;padding:6px;border:1px solid #cfd9e3;border-radius:7px}'+
+      '.hlc-fila textarea{display:block;width:260px;max-width:100%;height:38px;padding:6px;border:1px solid #cfd9e3;border-radius:7px;font-size:12px}'+
+      '.hlc-av{border-radius:12px;padding:12px 14px;margin-top:12px}.hlc-av h4{margin:0;font-size:16px}.hlc-av p{margin:4px 0 0;font-size:13px}'+
+      '.hlc-ok{background:#e6f4ea;border:1px solid #a6d8b5;color:#0f5a32}.hlc-bad{background:#fdecea;border:1px solid #f5b5ae;color:#8a1c14}.hlc-info{background:#f3f8fc;border:1px solid #d6e1ea;color:#264c6b}'+
+      '.hlc-k{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;margin-top:10px}.hlc-k div{background:#fff;border:1px solid #e1edf5;border-radius:10px;padding:6px 10px;color:#033350}'+
+      '.hlc-k span{display:block;font-size:10px;font-weight:700;color:#46627a;text-transform:uppercase}.hlc-k b{font-size:19px}'+
+      '.hlc-det{margin-top:10px}.hlc-det summary{cursor:pointer;font-size:13px;font-weight:600;color:#0b6aa2}.hlc-tab{overflow-x:auto}.hlc-tab table{width:100%;border-collapse:collapse;font-size:13px;margin-top:6px}'+
+      '.hlc-tab th,.hlc-tab td{padding:5px 8px;border-bottom:1px solid #eef2f6;text-align:right}.hlc-tab th:first-child,.hlc-tab td:first-child{text-align:left}.hlc-msg{font-size:12px;margin-top:6px;color:#8a1c14}';
+    document.head.appendChild(s);
+  }
+  function html(){
+    const ctx=contexto();if(!ctx.fecha)return '';
+    const clave=idConteo(ctx.fecha,ctx.turno);
+    if(!S.ed||S.clave!==clave){S.ed=base(ctx.fecha,ctx.turno);S.clave=clave;}
+    const c=S.ed,ed=puedeEditar(),dis=ed?'':' disabled',r=calcular(c,programasDe(ctx.fecha,ctx.turno)),a=aviso(r,c);
+    const guardado=S.docs.find(d=>d.id===clave);
+    const pct=r.cumplimiento===null?'—':Math.round(r.cumplimiento*100)+' %';
+    return '<div class="hlc-top"><h3>CONTEO DE MÁQUINAS · '+(ctx.turno==='NOCHE'?'Noche':'Día + Intermedio')+'</h3>'+
+      '<p class="hlc-sub">Con las máquinas vacías: bolsas por caída y minutos por caída de cada máquina. Se cuenta desde el inicio del turno ('+KG_BOLSA+' kg por bolsa). Deja vacía una máquina parada.</p></div>'+
+      '<div class="hlc-maq">'+MAQUINAS.map(q=>{const x=c.maquinas[q]||{},f=r.filas.find(y=>y.maquina===q);
+        return '<div class="hlc-m'+(f.activa?'':' hlc-off')+'"><b>'+q+'</b><label>Bolsas/caída</label><input class="hlc-b" inputmode="numeric" data-hlc-q="'+q+'" data-hlc-k="bolsas" value="'+esc(x.bolsas||'')+'" aria-label="'+q+' bolsas por caída"'+dis+'>'+
+          '<label>Min/caída</label><input inputmode="numeric" data-hlc-q="'+q+'" data-hlc-k="min" value="'+esc(x.min||'')+'" aria-label="'+q+' minutos por caída"'+dis+'>'+
+          '<small>'+(f.activa?f.caidas+' caídas':'parada')+'</small></div>';}).join('')+'</div>'+
+      '<div class="hlc-fila"><label>Inicio del turno<input type="time" data-hlc-h="inicio" value="'+esc(c.inicio)+'"'+dis+'></label><label>Fin<input type="time" data-hlc-h="fin" value="'+esc(c.fin)+'"'+dis+'></label>'+
+      (ed?'<label>Pegar texto de WhatsApp<textarea data-hlc-pegar placeholder="*CONTEO MAQUINAS DE HIELO* M4: 41 …"></textarea></label><button type="button" class="btn btn-primary btn-sm" data-hlc-guardar'+(S.guardando?' disabled':'')+'>'+(S.guardando?'Guardando…':'Guardar conteo')+'</button>':'')+
+      (guardado?'<span class="hlc-sub">Guardado por '+esc(guardado.actualizadoPor||'—')+'</span>':'<span class="hlc-sub">Sin guardar</span>')+'</div>'+
+      (S.msg?'<div class="hlc-msg">'+esc(S.msg)+'</div>':'')+
+      '<div class="hlc-av hlc-'+a.nivel+'" role="status"><h4>'+(a.nivel==='ok'?'✅ ':a.nivel==='bad'?'⚠️ ':'')+esc(a.titulo)+'</h4><p>'+esc(a.detalle)+'</p>'+
+      (r.activas?'<div class="hlc-k"><div><span>Bolsas por caída</span><b>'+fmt(r.bolsasPorCaida)+'</b></div><div><span>Hielo en el turno</span><b>'+fmt(r.kg)+' kg</b></div>'+
+        '<div><span>Programado</span><b>'+fmt(r.kgProgramado)+' kg</b></div><div><span>Cumplimiento</span><b>'+pct+'</b></div></div>':'')+'</div>'+
+      (r.activas?'<details class="hlc-det"><summary>Detalle por máquina</summary><div class="hlc-tab"><table><thead><tr><th>Máquina</th><th>Bolsas/caída</th><th>Min/caída</th><th>Caídas</th><th>Bolsas</th><th>Kg</th></tr></thead><tbody>'+
+        r.filas.filter(f=>f.activa).map(f=>'<tr><td>'+f.maquina+'</td><td>'+f.bolsas+'</td><td>'+f.min+'</td><td>'+f.caidas+'</td><td>'+fmt(f.bolsasTurno)+'</td><td>'+fmt(f.kg)+'</td></tr>').join('')+
+        '</tbody></table></div><p class="hlc-sub">Turno de '+durTxt(r.minutos)+'. Programado: '+fmt(r.bolsasProgramadas)+' bolsas × kg real de cada presentación.</p></details>':'')+
+      (r.sinMinutos.length?'<div class="hlc-msg">Falta el tiempo por caída de: '+r.sinMinutos.join(', ')+'.</div>':'');
+  }
+  function pintar(){
+    const el=document.getElementById('hlc-conteo');if(!el)return;
+    const foco=document.activeElement&&el.contains(document.activeElement)?document.activeElement:null;
+    if(foco&&foco.tagName!=='BUTTON')return;      // no interrumpir mientras se escribe
+    el.innerHTML=html();
+  }
+  function repintarCalculo(){
+    const el=document.getElementById('hlc-conteo');if(!el)return;
+    const ae=document.activeElement,sel=ae&&ae.dataset?(ae.dataset.hlcQ?'[data-hlc-q="'+ae.dataset.hlcQ+'"][data-hlc-k="'+ae.dataset.hlcK+'"]':ae.dataset.hlcH?'[data-hlc-h="'+ae.dataset.hlcH+'"]':''):'';
+    el.innerHTML=html();
+    if(sel){const n=el.querySelector(sel);if(n){n.focus();try{const v=n.value.length;n.setSelectionRange(v,v);}catch(_){/* time */}}}
+  }
+  async function guardar(){
+    if(!puedeEditar()||S.guardando)return;
+    const D_=D(),c=S.ed,u=(typeof firebase!=='undefined'&&firebase.auth&&firebase.auth().currentUser)||null,nombre=(usr()&&(usr().nombre||usr().username))||'';
+    const maq={};MAQUINAS.forEach(q=>{const x=c.maquinas[q]||{},b=Math.max(0,Math.round(num(x.bolsas))),m=Math.max(0,num(x.min));if(b>0||m>0)maq[q]={bolsas:b,min:m};});
+    const r=calcular(Object.assign({},c,{maquinas:maq}),programasDe(c.fecha,c.turno));
+    if(!r.activas){S.msg='Anota al menos una máquina con sus bolsas y minutos por caída.';pintar();return;}
+    if(r.sinMinutos.length){S.msg='Falta el tiempo por caída de: '+r.sinMinutos.join(', ')+'.';pintar();return;}
+    if(!r.minutos){S.msg='Anota la hora de inicio y de fin del turno.';pintar();return;}
+    S.guardando=true;S.msg='';pintar();
+    try{
+      const ref=db.collection(COL).doc(c.id),en=typeof window.tareoAhoraServidor==='function'?window.tareoAhoraServidor():Date.now();
+      await db.runTransaction(async tx=>{
+        const s=await tx.get(ref),prev=s.exists?s.data():null;
+        if(Number(prev&&prev.rev||0)!==Number(c.rev||0))throw new Error('Otra persona guardó este conteo. Se actualizó la pantalla: revisa y vuelve a guardar.');
+        tx.set(ref,{id:c.id,fecha:c.fecha,turno:c.turno,inicio:c.inicio,fin:c.fin,maquinas:maq,kgBolsa:KG_BOLSA,
+          resultado:{kg:r.kg,kgProgramado:r.kgProgramado,alcanza:r.alcanza,faltaKg:r.faltaKg},rev:(Number(prev&&prev.rev)||0)+1,
+          historial:(prev&&prev.historial||[]).concat([{por:nombre,en,kg:r.kg}]).slice(-30),actualizadoPor:nombre,actualizadoUid:(u&&u.uid)||'',actualizadoEn:en});
+      });
+      S.ed=null;S.msg='';
+    }catch(e){S.msg='No se guardó: '+((e&&e.message)||e);S.ed=null;}
+    S.guardando=false;if(document.activeElement&&document.activeElement.blur)document.activeElement.blur();pintar();
+  }
+  if(typeof document!=='undefined'){
+    document.addEventListener('input',e=>{
+      const t=e.target;if(!t||!t.closest||!t.closest('#hlc-conteo')||!S.ed)return;
+      if(t.dataset.hlcQ){const q=t.dataset.hlcQ;S.ed.maquinas[q]=Object.assign({},S.ed.maquinas[q],{[t.dataset.hlcK]:t.value.replace(/[^\d.,]/g,'')});repintarCalculo();}
+      else if(t.dataset.hlcH){S.ed[t.dataset.hlcH]=t.value;repintarCalculo();}
+      else if(t.hasAttribute('data-hlc-pegar')){
+        const p=interpretarTexto(t.value);if(!Object.keys(p.valores).length)return;
+        Object.keys(p.valores).forEach(q=>{S.ed.maquinas[q]=Object.assign({},S.ed.maquinas[q],{bolsas:String(p.valores[q])});});
+        S.msg=p.errores.length?p.errores.join(' · '):'';t.value='';t.blur();pintar();
+      }
+    });
+    document.addEventListener('click',e=>{if(e.target.closest&&e.target.closest('[data-hlc-guardar]'))guardar();});
+  }
+  if(D()&&D().alCambiar)D().alCambiar(pintar);
+  if(typeof renderCentroPerfil==='function'){
+    const anterior=renderCentroPerfil;
+    renderCentroPerfil=function(main){
+      const r=anterior.apply(this,arguments);
+      try{
+        const m=main||document.getElementById('main'),hi=m&&m.querySelector('#hli-inicio');
+        if(hi&&!m.querySelector('#hlc-conteo')){estilos();escuchar();hi.insertAdjacentHTML('afterend','<section id="hlc-conteo" class="hlc-card" aria-label="Conteo de máquinas de hielo">'+html()+'</section>');}
+      }catch(e){console.warn('Conteo de máquinas de Hielo:',e&&e.message||e);}
+      return r;
+    };
+    window.renderCentroPerfil=renderCentroPerfil;
+  }
+  window.glacialHieloConteo=Object.assign({},API,{estado:S,pintar});
+})(typeof window!=='undefined'?window:globalThis);

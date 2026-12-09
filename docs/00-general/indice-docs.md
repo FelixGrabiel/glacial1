@@ -7,6 +7,7 @@
 | `planificacion/` | Planificación, etapas 1 a 5, diseño visual, auditoría |
 | `personal-tareo/` | Tareo (guardado concurrente, edición continua, horas extras, feriados, línea de cada maquinista, auditoría de tareos: solo Administrador, con filtros y Excel) y distribución de personal |
 | `mantenimiento/` | Intervenciones, preventivos, equipos |
+| `hielo/` | Reporte Hielo, programación (también por WhatsApp), lote, reporte diario, permisos y **conteo de máquinas** con aviso de cumplimiento |
 | `economico/` | Impacto económico, valores, permisos, pruebas |
 | `asistente/` | Asistente de Producción e Inventario de insumos |
 | `bpmn/` | Diagramas de procesos |

@@ -225,6 +225,7 @@ Permisos de Hielo (7 permisos finos, el Administrador los gestiona): `docs/hielo
 Búsqueda de texto común a todos los buscadores (sin tildes, en cualquier orden, «3 kg» = «3kg»): `docs/00-general/busqueda.md`.
 Auditoría de seguridad 18/11/2026 (hallazgos, medidas y orden para producción): `docs/00-general/auditoria-seguridad-20261118.md`.
 Reporte Hielo y Reporte diario de producción (kg reales por bolsa, eficiencia, gráficas, Excel e imagen): `docs/hielo/reporte-hielo.md` y `docs/hielo/reporte-diario.md`.
+Conteo de máquinas de hielo (bolsas y minutos por caída, aviso de si alcanza para la programación): `docs/hielo/conteo-maquinas.md`.
 Reporte semanal de líneas de Agua (domingo a sábado, imagen para WhatsApp, avisos al pie): `docs/produccion/reporte-semanal.md`.
 
 | Archivo | Función |

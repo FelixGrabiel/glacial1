@@ -567,9 +567,10 @@
     "js/produccion/46-proyeccion-avisos.js",
     "js/produccion/47-analisis-paradas.js",
     "js/produccion/66-entrega-turno.js",
-    "js/hielo/98-hielo-inicio.js"
+    "js/hielo/98-hielo-inicio.js",
+    "js/hielo/98c-hielo-conteo.js"
    ],
-   "motivo": "Enganche en cadena: cada módulo guarda la versión anterior, la reasigna para añadir su pantalla/comportamiento y llama a la anterior. El orden de carga en index.html define el orden de la cadena."
+   "motivo": "Enganche en cadena: cada módulo guarda la versión anterior, la reasigna para añadir su pantalla/comportamiento y llama a la anterior. El orden de carga en index.html define el orden de la cadena. 98c-hielo-conteo (09/12/2026) añade la tarjeta «Conteo de máquinas» debajo de la de Hielo, con el mismo patrón."
   },
   {
    "nombre": "renderFormTab",
