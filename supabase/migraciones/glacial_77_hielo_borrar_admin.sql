@@ -1,4 +1,4 @@
--- GLACIAL · glacial_77 · HIELO: el Administrador puede borrar un reporte (con copia y motivo)      *** PRUEBAS: aplicada (09/12/2026) · PRODUCCIÓN: aplicada (09/12/2026, con OK del dueño; anclas verificadas antes) ***
+-- GLACIAL · glacial_77 · HIELO: el Administrador puede borrar un reporte (con copia y motivo)      *** PRUEBAS: aplicada (09/12/2026) · PRODUCCIÓN: aplicada (09/12/2026, con OK del dueño; la rama hieloEliminados faltó y se completó el mismo día, ver paso 2) ***
 --
 -- Por qué (pedido del dueño, 09/12/2026): en el Historial de Hielo quedan reportes abiertos por error (por ejemplo, un turno INTERMEDIO en 0).
 -- Hasta ahora el servidor no dejaba borrar ningún reporte de Hielo, ni al Administrador.
@@ -44,7 +44,9 @@ begin
     if cuenta <> 1 then raise exception 'autorizar: ancla de borrado de Hielo encontrada % veces', cuenta; end if;
     nuevo := replace(nuevo, anc1, nue1);
   end if;
-  if position('hieloEliminados' in nuevo) = 0 then
+  -- Se busca la rama completa (no la palabra sola): el paso 1) ya escribe «hieloEliminados» en un comentario. Con la búsqueda anterior,
+  -- en PRODUCCIÓN este paso se saltó al aplicarla (09/12/2026) y crear la copia era rechazado; se corrigió el mismo día.
+  if position($q$elsif c = 'hieloEliminados' then$q$ in nuevo) = 0 then
     cuenta := (length(nuevo) - length(replace(nuevo, anc2, ''))) / length(anc2);
     if cuenta <> 1 then raise exception 'autorizar: ancla de colecciones de Hielo encontrada % veces', cuenta; end if;
     nuevo := replace(nuevo, anc2, nue2);
