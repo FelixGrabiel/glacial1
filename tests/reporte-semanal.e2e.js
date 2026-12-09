@@ -54,6 +54,26 @@ const ok = (c, t) => { console.log((c ? '✔ ' : '✘ FALLA ') + t); if (!c) fal
       const b64 = await P.evaluate(() => document.querySelector('#rsp img.rsp-img').src.split(',')[1]);
       require('fs').writeFileSync(process.env.GLX_CAPTURAS + '/reporte-semanal.png', Buffer.from(b64, 'base64'));
     }
+    // Vistas (09/12/2026): Día vs Noche por línea y presentación; Solo Día / Solo Noche.
+    const vistas = await P.evaluate(() => [...document.querySelectorAll('#rsp [data-rs-vista]')].map(b => b.textContent.trim()).join('|'));
+    ok(vistas === 'Toda la semana|Día vs Noche|Solo Día|Solo Noche', `${ancho} px: selector de vista · ${vistas}`);
+    await P.click('#rsp [data-rs-vista="turnos"]'); await P.waitForFunction(() => { const i = document.querySelector('#rsp img.rsp-img'); return i && i.complete && i.naturalWidth > 0 && /POR TURNO|Día vs Noche/.test(document.querySelector('[data-rs-vista="turnos"]').getAttribute('aria-pressed') === 'true' ? 'POR TURNO' : ''); });
+    const tv = await P.evaluate(() => { const m = glacialReporteSemanalPantalla.modelo(), p2 = m.lineas.find(l => l.codigo === 'PET2'), p1 = m.lineas.find(l => l.codigo === 'PET1');
+      return { titulo: m.titulo, archivo: glacialReporteSemanal.nombreArchivo(m), sumas: m.lineas.every(l => l.turnos[0].ef + l.turnos[1].ef === l.ef),
+        p1: p1.turnos.map(t => t.ef).join('/'), pres: p2.pres.map(p => p.etiqueta + ':' + p.turnos.map(t => t.ef).join('/')).join(' '),
+        h: document.querySelector('#rsp img.rsp-img').naturalHeight };
+    });
+    ok(tv.titulo === 'PRODUCCIÓN SEMANAL · LÍNEAS · POR TURNO' && tv.sumas && tv.p1 === '11000/15000', `${ancho} px: Día vs Noche · Día + Noche = total de cada línea (PET1 ${tv.p1})`);
+    ok(tv.pres === '625 ml × 15:21392/0 1 L Sport Cap × 12:10392/0', `${ancho} px: Día vs Noche también por presentación · ${tv.pres}`);
+    ok(tv.archivo === 'Reporte_semanal_lineas_2026-11-29_al_2026-12-05_por_turno.png' && tv.h > 2000, `${ancho} px: imagen por turno y su nombre de archivo`);
+    if (process.env.GLX_CAPTURAS && ancho === 1280) {
+      const b64 = await P.evaluate(() => document.querySelector('#rsp img.rsp-img').src.split(',')[1]);
+      require('fs').writeFileSync(process.env.GLX_CAPTURAS + '/reporte-semanal-turnos.png', Buffer.from(b64, 'base64'));
+    }
+    await P.click('#rsp [data-rs-vista="NOCHE"]'); await P.waitForTimeout(150);
+    const sn = await P.evaluate(() => { const m = glacialReporteSemanalPantalla.modelo(); return m.titulo + '|' + m.lineas.map(l => l.codigo + ':' + l.ef).join(','); });
+    ok(sn === 'PRODUCCIÓN SEMANAL · LÍNEAS · TURNO NOCHE|PET1:15000,C20L:500', `${ancho} px: Solo Noche cuenta solo los reportes de noche · ${sn}`);
+    await P.click('#rsp [data-rs-vista="semana"]'); await P.waitForTimeout(150);
     // semana anterior: sin datos; siguiente: vuelve
     await P.click('#rsp button[onclick="rsSemana(-1)"]'); await P.waitForTimeout(150);
     ok(/No hay producción registrada en esta semana/.test(await P.evaluate(() => document.getElementById('rsp').innerText)) && /domingo 22\/11 al sábado 28\/11/.test(await P.evaluate(() => document.getElementById('rsp').innerText)), `${ancho} px: ‹ Semana anterior (22/11 al 28/11) sin datos lo dice claro`);

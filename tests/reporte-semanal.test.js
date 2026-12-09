@@ -69,4 +69,17 @@ ok(m2.conDomingo&&m2.diasVisibles.length===7&&RS.etiquetaDia(m2.diasVisibles[0])
 ok(RS.moverSemana('2026-12-02',-1)==='2026-11-25'&&RS.semanaDomingo(RS.moverSemana('2026-12-02',1))[0]==='2026-12-06','semana anterior y siguiente');
 const v=RS.modelo({fecha:'2026-10-07',records:R0});
 ok(!v.hayDatos&&v.lineas.length===0&&!v.avisos.length,'semana sin datos: sin líneas ni avisos');
+// vistas por turno
+const mt=RS.modelo({fecha:'2026-12-02',records:R0,vista:'turnos'});
+const T=(l,b)=>l.turnos.find(x=>x.turno===b);
+ok(mt.vista==='turnos'&&/· POR TURNO$/.test(mt.titulo)&&RS.nombreArchivo(mt).endsWith('_por_turno.png'),'vista Día vs Noche: título y archivo con sufijo');
+ok(mt.lineas.every(l=>l.turnos.reduce((a,x)=>a+x.ef,0)===l.ef),'en cada línea Día + Noche = total de la semana');
+const pt=mt.lineas.find(l=>l.codigo==='PET1');
+ok(T(pt,'DÍA').ef===11000&&T(pt,'NOCHE').ef===15000,'PET1: Día 11,000 · Noche 15,000');
+ok(mt.lineas.every(l=>l.pres.every(p=>p.turnos.reduce((a,x)=>a+x.ef,0)===p.ef)),'cada presentación también suma Día + Noche');
+ok(/\*PET1\*/.test(RS.resumenTexto(mt))&&/Noche/.test(RS.resumenTexto(mt)),'texto para WhatsApp por turno');
+const mn=RS.modelo({fecha:'2026-12-02',records:R0,vista:'NOCHE'});
+ok(mn.lineas.map(l=>l.codigo+':'+l.ef).join(',')==='PET1:15000'&&RS.nombreArchivo(mn).endsWith('_turno_noche.png'),'Solo Noche: solo lo producido de noche ('+mn.lineas.map(l=>l.codigo+':'+l.ef).join(',')+')');
+const md=RS.modelo({fecha:'2026-12-02',records:R0,vista:'DÍA'});
+ok(md.total+mn.total===m.total,'Solo Día + Solo Noche = toda la semana');
 console.log(fallas?'\n'+fallas+' falla(s)':'\nTodo correcto');process.exit(fallas?1:0);
