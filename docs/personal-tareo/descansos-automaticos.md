@@ -13,7 +13,7 @@ Depende de la convocatoria semanal (`docs/personal-tareo/convocatoria-semanal.md
 ## Dónde está
 
 - Producción › Inicio de Producción › **Descansos**.
-- Recursos Humanos › Descansos.
+- ~~Recursos Humanos › Descansos~~: quitado el 09/12/2026; se abre solo desde el Inicio de Producción.
 - Pestaña `descansos`, función `goDescansos`.
 
 ## Archivos

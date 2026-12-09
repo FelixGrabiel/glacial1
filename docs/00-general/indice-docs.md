@@ -5,7 +5,7 @@
 | `00-general/` | Procesos, el día del cambio a Supabase, el puente, fecha operativa, fotos, auditorías, ventana de trabajo del supervisor, **Panel de Administración**, **contratos de los scripts globales** (`contratos-js.md`: qué expone cada archivo, dependencias y sobrescrituras) |
 | `produccion/` | Semáforo, ratio, proyección de cierre, paradas, reportes, horarios, pausas |
 | `planificacion/` | Planificación, etapas 1 a 5, diseño visual, auditoría |
-| `personal-tareo/` | Tareo (guardado concurrente, edición continua, horas extras, feriados, línea de cada maquinista) y distribución de personal |
+| `personal-tareo/` | Tareo (guardado concurrente, edición continua, horas extras, feriados, línea de cada maquinista, auditoría solo Administrador) y distribución de personal |
 | `mantenimiento/` | Intervenciones, preventivos, equipos |
 | `economico/` | Impacto económico, valores, permisos, pruebas |
 | `asistente/` | Asistente de Producción e Inventario de insumos |

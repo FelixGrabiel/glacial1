@@ -23,7 +23,7 @@ const MANT = ['produccionActual', 'horasExtras', 'gestionar_rotacion_mantenimien
   const sup = await grupos('Supervisor', ['inicioOperativo', 'verLineasProduccion', 'nuevo', 'historial', 'paletas', 'avanceProduccion', 'tareoProduccion']);
   ok(!!sup.produccion && !sup.mantenimiento && !sup.rrhh, 'Supervisor de Producción: ve Producción, no Mantenimiento ni el grupo de RRHH · ' + Object.keys(sup).join(', '));
   const rh = await grupos('RRHH', ['moduloRRHH', 'tareoGeneral']);
-  ok(!rh.produccion && !rh.mantenimiento && (rh.rrhh || []).includes('convocatoria-rrhh') && rh.rrhh.includes('descansos-rrhh'), 'RRHH: ve su grupo con Convocatoria y Descansos, no Producción ni Mantenimiento · ' + Object.keys(rh).join(', '));
+  ok(!rh.produccion && !rh.mantenimiento && (rh.rrhh || []).includes('rrhh') && !rh.rrhh.some(x => /convocatoria|descansos/.test(x)), 'RRHH: ve su grupo (Panel de RRHH) sin Convocatoria ni Descansos (09/12/2026: solo desde el Inicio de Producción), no Producción ni Mantenimiento · ' + JSON.stringify(rh));
   const ve = await grupos('Ventas', null);
   ok(!ve.produccion && !ve.mantenimiento, 'Ventas: sin Producción ni Mantenimiento');
   const sm = await grupos('Supervisor', ['inicioOperativo', 'avanceProduccion', 'moduloMantenimiento']);

@@ -194,8 +194,17 @@ function renderControlDescansos(primeraVez = true) {
         </div></div>`;
 }
 
+/* 09/12/2026 (pedido del dueño): la Auditoría de tareos la ve SOLO el Administrador (antes, también RRHH).
+   El servidor lo exige igual: glacial_79 (glacial_fs.puede_leer → auditoriaTareos solo con la marca 'admin'). */
+function tareoAuditoriaPuedeVer() {
+    try {
+        return !!(typeof state !== 'undefined' && state.user && String(state.user.rol || '').trim() === 'Administrador');
+    } catch (_) { return false; }
+}
+window.tareoAuditoriaPuedeVer = tareoAuditoriaPuedeVer;
+
 function tareoIniciarAuditoria() {
-    if (tareoAuditoriaLista || typeof db === 'undefined') return;
+    if (tareoAuditoriaLista || typeof db === 'undefined' || !tareoAuditoriaPuedeVer()) return;
     tareoAuditoriaLista = db.collection('auditoriaTareos')
         .orderBy('timestamp', 'desc').limit(500)
         .onSnapshot(snap => {
@@ -237,7 +246,7 @@ function tareoAuditoriaFecha(e) {
 }
 
 function renderAuditoriaTareos() {
-    if (!tienePermiso('moduloRRHH')) return;
+    if (!tareoAuditoriaPuedeVer()) return;
     tareoIniciarAuditoria();
     const main = document.getElementById('main');
     if (!main) return;
@@ -284,8 +293,7 @@ window.tareoAlertaDescansos = tareoAlertaDescansos;
 // Cubre también el cambio de fecha si la pestaña queda abierta toda la noche.
 setInterval(tareoAlertaDescansos, 60 * 1000);
 
-/* Pestaña "Auditoría" en la barra del tareo: RRHH y Administrador (permiso moduloRRHH, salvo los
-   roles de solo consulta). Misma condición que la pestaña Bloqueos de 41-tareo-bloqueo.js. */
+/* Pestaña "Auditoría" en la barra del tareo: solo el Administrador (09/12/2026; antes también RRHH). */
 (function(){
     if (typeof tareoRenderTabs !== 'function') return;
     const tabsAnterior = tareoRenderTabs;
@@ -293,8 +301,7 @@ setInterval(tareoAlertaDescansos, 60 * 1000);
         const html = tabsAnterior.apply(this, arguments);
         let puede = false;
         try {
-            puede = !!(state.user && tienePermiso('moduloRRHH') &&
-                !(typeof esUsuarioSoloConsulta === 'function' && esUsuarioSoloConsulta(state.user)));
+            puede = tareoAuditoriaPuedeVer();
         } catch (_) { puede = false; }
         if (!puede || !tareoPestanaEnModulo('auditoria') || html.indexOf('tareo-tab-auditoria') >= 0) return html;
         const boton = '<button class="tareo-tab tareo-tab-auditoria ' + (activa === 'auditoria' ? 'active' : '') +
