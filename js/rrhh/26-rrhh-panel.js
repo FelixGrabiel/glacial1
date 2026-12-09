@@ -177,7 +177,7 @@
           <button type="button" class="btn btn-ghost btn-sm" data-rh-vista="descansos">Control de descansos</button>
           <button type="button" class="btn btn-ghost btn-sm" data-rh-vista="historial">Historial</button>
           <button type="button" class="btn btn-ghost btn-sm" data-rh-vista="resumen">Resumen mensual</button>
-          <button type="button" class="btn btn-ghost btn-sm" data-rh-vista="auditoria">Auditoría</button>
+          ${typeof tareoAuditoriaPuedeVer === 'function' && tareoAuditoriaPuedeVer() ? '<button type="button" class="btn btn-ghost btn-sm" data-rh-vista="auditoria">Auditoría</button>' : ''}
         </div></section></div>`;
   };
   window.renderRRHHModulo=renderRRHHModulo;

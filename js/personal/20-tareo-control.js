@@ -1,9 +1,5 @@
 /* Control quincenal y consulta de auditoría de Tareo.
    Requiere 02-estado.js y 13-tareo.js; se carga después de ambos. */
-let tareoAuditoria = [];
-let tareoAuditoriaLista = null;
-let tareoAuditoriaError = '';
-let tareoAuditoriaSoloCorrecciones = false;
 let tareoControlFiltros = null;
 
 function tareoPeriodo(año, mes, quincena) {
@@ -194,98 +190,24 @@ function renderControlDescansos(primeraVez = true) {
         </div></div>`;
 }
 
-function tareoIniciarAuditoria() {
-    if (tareoAuditoriaLista || typeof db === 'undefined') return;
-    tareoAuditoriaLista = db.collection('auditoriaTareos')
-        .orderBy('timestamp', 'desc').limit(500)
-        .onSnapshot(snap => {
-            // serverTimestamps:'estimate' evita fecha vacía mientras el servidor confirma el evento.
-            tareoAuditoria = snap.docs.map(d => ({...d.data({ serverTimestamps: 'estimate' }), id: d.id}));
-            tareoAuditoriaError = '';
-            if (document.getElementById('tareo-auditoria-view')) renderAuditoriaTareos();
-        }, error => {
-            tareoAuditoriaError = error.message;
-            if (document.getElementById('tareo-auditoria-view')) renderAuditoriaTareos();
-        });
+/* 09/12/2026 (pedido del dueño): la Auditoría de tareos la ve SOLO el Administrador (antes, también RRHH).
+   El servidor lo exige igual: glacial_79 (glacial_fs.puede_leer → auditoriaTareos solo con la marca 'admin'). */
+function tareoAuditoriaPuedeVer() {
+    try {
+        return !!(typeof state !== 'undefined' && state.user && String(state.user.rol || '').trim() === 'Administrador');
+    } catch (_) { return false; }
 }
+window.tareoAuditoriaPuedeVer = tareoAuditoriaPuedeVer;
 
-// Al cerrar sesión se cierra la escucha de la auditoría (500 eventos) y se vacía la copia.
-if (window.glacialCierresSesion) window.glacialCierresSesion.push(() => {
-    if (typeof tareoAuditoriaLista === 'function') {
-        try { tareoAuditoriaLista(); } catch (_) { /* ya cerrada */ }
-    }
-    tareoAuditoriaLista = null;
-    tareoAuditoria = [];
-    tareoAuditoriaError = '';
-});
-
-/* Correcciones = cambios de un valor que ya existía (EDITAR_, QUITAR_, ELIMINAR_). */
-function tareoEventoEsCorreccion(e) {
-    return e.esCorreccion === true || /^(EDITAR_|QUITAR_|ELIMINAR_)/.test(String(e.accion || ''));
-}
-
-function tareoAuditoriaFiltrar(valor) {
-    tareoAuditoriaSoloCorrecciones = valor === 'correcciones';
-    renderAuditoriaTareos();
-}
-
-/* La fecha del evento es la del servidor (Timestamp de Firestore). */
-function tareoAuditoriaFecha(e) {
-    const t = e.timestamp;
-    const ms = t && typeof t.toMillis === 'function' ? t.toMillis() : Number(t);
-    return ms ? new Date(ms).toLocaleString('es-PE') : '—';
-}
-
-function renderAuditoriaTareos() {
-    if (!tienePermiso('moduloRRHH')) return;
-    tareoIniciarAuditoria();
-    const main = document.getElementById('main');
-    if (!main) return;
-    const eventos = tareoAuditoriaSoloCorrecciones
-        ? tareoAuditoria.filter(tareoEventoEsCorreccion)
-        : tareoAuditoria;
-    const resumen = valor => {
-        if (valor == null) return '—';
-        if (typeof valor === 'object') return JSON.stringify(valor).slice(0, 350);
-        return String(valor);
-    };
-    main.innerHTML = `
-      <div class="main-head" id="tareo-auditoria-view"><div><h2>Auditoría de tareos</h2>
-      <div class="sub">Últimos 500 eventos, sincronizados en tiempo real · fecha y hora del servidor</div></div></div>
-      ${tareoRenderTabs('auditoria')}
-      <div class="panel"><div class="panel-body">
-      <div class="tar2-toolbar" style="margin-bottom:10px;"><div class="field-sm"><label>Mostrar</label>
-        <select onchange="tareoAuditoriaFiltrar(this.value)">
-          <option value="todos" ${tareoAuditoriaSoloCorrecciones ? '' : 'selected'}>Todos los eventos</option>
-          <option value="correcciones" ${tareoAuditoriaSoloCorrecciones ? 'selected' : ''}>Solo correcciones (EDITAR / QUITAR / ELIMINAR)</option>
-        </select></div></div>
-      ${tareoAuditoriaError ? `<p class="tareo-control-error">No se pudo cargar la auditoría: ${escaparHTML(tareoAuditoriaError)}</p>` : ''}
-      <div class="tareo-table-scroll"><table class="tareo-table"><thead><tr>
-        <th>Fecha y hora</th><th>Usuario / rol</th><th>Área / tareo</th>
-        <th>Trabajador</th><th>Acción / campo</th><th>Anterior</th><th>Nuevo</th>
-      </tr></thead><tbody>
-        ${eventos.map(e => `<tr>
-          <td>${tareoAuditoriaFecha(e)}</td>
-          <td>${escaparHTML(e.usuario)}<br>${escaparHTML(e.rol)}</td>
-          <td>${escaparHTML(e.area)} · ${formatearFecha(e.fechaTareo)} · ${escaparHTML(e.turno)}</td>
-          <td>${escaparHTML(e.trabajador || '—')}</td>
-          <td>${escaparHTML(e.accion)} · ${escaparHTML(e.campo)}${(e.motivoCorreccion || e.motivo) ? `<br><span class="small-muted">Motivo: ${escaparHTML(e.motivoCorreccion || e.motivo)}</span>` : ''}</td>
-          <td title="${escaparHTML(resumen(e.estadoAnterior))}">${escaparHTML(resumen(e.estadoAnterior))}</td>
-          <td title="${escaparHTML(resumen(e.estadoNuevo))}">${escaparHTML(resumen(e.estadoNuevo))}</td>
-        </tr>`).join('') || '<tr><td colspan="7">Sin eventos registrados todavía.</td></tr>'}
-      </tbody></table></div></div></div>`;
-}
+/* La pantalla de la Auditoría de tareos (filtros, totales, grupos por tareo, Excel) está en 40b-tareo-auditoria-vista.js. */
 
 window.tareoEvaluarDescansos = tareoEvaluarDescansos;
 window.renderControlDescansos = renderControlDescansos;
-window.renderAuditoriaTareos = renderAuditoriaTareos;
-window.tareoAuditoriaFiltrar = tareoAuditoriaFiltrar;
 window.tareoAlertaDescansos = tareoAlertaDescansos;
 // Cubre también el cambio de fecha si la pestaña queda abierta toda la noche.
 setInterval(tareoAlertaDescansos, 60 * 1000);
 
-/* Pestaña "Auditoría" en la barra del tareo: RRHH y Administrador (permiso moduloRRHH, salvo los
-   roles de solo consulta). Misma condición que la pestaña Bloqueos de 41-tareo-bloqueo.js. */
+/* Pestaña "Auditoría" en la barra del tareo: solo el Administrador (09/12/2026; antes también RRHH). */
 (function(){
     if (typeof tareoRenderTabs !== 'function') return;
     const tabsAnterior = tareoRenderTabs;
@@ -293,8 +215,7 @@ setInterval(tareoAlertaDescansos, 60 * 1000);
         const html = tabsAnterior.apply(this, arguments);
         let puede = false;
         try {
-            puede = !!(state.user && tienePermiso('moduloRRHH') &&
-                !(typeof esUsuarioSoloConsulta === 'function' && esUsuarioSoloConsulta(state.user)));
+            puede = tareoAuditoriaPuedeVer();
         } catch (_) { puede = false; }
         if (!puede || !tareoPestanaEnModulo('auditoria') || html.indexOf('tareo-tab-auditoria') >= 0) return html;
         const boton = '<button class="tareo-tab tareo-tab-auditoria ' + (activa === 'auditoria' ? 'active' : '') +

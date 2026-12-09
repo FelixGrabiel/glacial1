@@ -2,7 +2,7 @@
 
 **27/11/2026.** Antes el supervisor armaba la convocatoria en Excel, la mandaba como imagen por WhatsApp y después se volvía a digitar en GLACIAL (importación de la rotación del Tareo). Ahora:
 
-1. La convocatoria se **arma dentro de GLACIAL** (Producción › Convocatoria semanal, también en Recursos Humanos).
+1. La convocatoria se **arma dentro de GLACIAL** (solo desde el **Inicio de Producción** › Convocatoria semanal; desde el 09/12/2026 ya no está en el menú de Recursos Humanos).
 2. La **imagen de WhatsApp sale sola** al publicar (mismo formato que la del Excel).
 3. El **Tareo diario se prellena** con ella: cada persona en su equipo y con el horario del equipo.
 
