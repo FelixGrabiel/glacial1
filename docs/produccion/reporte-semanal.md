@@ -22,6 +22,14 @@ La semana va de domingo a sábado; el número de semana es el ISO del lunes.
 - **Paradas no programadas**: suma de minutos.
 - **Producción por día**: tabla de calor; el domingo aparece solo si tuvo producción.
 
+## Vistas (09/12/2026)
+Selector **«Vista»** arriba de la imagen (vuelve a «Toda la semana» al cambiar de pantalla):
+- **Toda la semana**: la imagen de siempre.
+- **Día vs Noche**: por línea, una tabla con filas ☀ Día y ☾ Noche (Und, Paletas, Cumplim., Eficiencia, Paradas no prog., Mejor día) **por cada presentación**, con barra de participación; si la línea tiene varias presentaciones, al final «Total de la línea». Día + Noche = total de la semana. Tabla de calor «Producción por día y turno» con 2 filas por línea. Archivo `..._por_turno.png`.
+- **Solo Día** / **Solo Noche**: la imagen normal pero contando solo ese bloque (`bloqueDe`). Archivos `..._turno_dia.png` / `..._turno_noche.png`.
+
+El texto de WhatsApp en «Día vs Noche» lista und y cumplimiento de cada turno por línea.
+
 ## Avisos al pie («Por revisar con el supervisor»)
 - **Doble conteo**: la misma producción a la misma hora en dos reportes (p. ej. en dos presentaciones).
 - **Otro reporte dice mucho más**: un reporte del turno que no cuenta tiene ≥ 1.5 veces lo contado.

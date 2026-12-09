@@ -28,6 +28,10 @@
   const PRES={'Pack_Regular_2.5Lx6und':'2.5 L × 6','Pack_Regular_625mlx15und/ln':'625 ml × 15','Pack_Regular_SC_1Lx12und/ln':'1 L Sport Cap × 12',
     'Pack_Regular_380mlx24und/la':'380 ml × 24','7 Litros':'Bidón 7 L','Caja 20 Litros':'Caja 20 L','Bidón 20 Litros':'Bidón 20 L'};
   const DIAS=['Dom','Lun','Mar','Mié','Jue','Vie','Sáb'];
+  const TURNOS=['DÍA','NOCHE'];
+  /* Vistas del reporte (09/12/2026): título y sufijo del archivo. */
+  const VISTAS={semana:{nombre:'Toda la semana',titulo:'',archivo:''},turnos:{nombre:'Día vs Noche',titulo:' · POR TURNO',archivo:'_por_turno'},
+    'DÍA':{nombre:'Solo Día',titulo:' · TURNO DÍA',archivo:'_turno_dia'},NOCHE:{nombre:'Solo Noche',titulo:' · TURNO NOCHE',archivo:'_turno_noche'}};
 
   /* ---------- fechas ---------- */
   const fechaLocal=s=>{const m=String(s||'').match(/^(\d{4})-(\d{2})-(\d{2})$/);return m?new Date(+m[1],+m[2]-1,+m[3]):null;};
@@ -56,18 +60,21 @@
 
   /**
    * Modelo de la semana.
-   * @param {{fecha:string, records:Array, lineas?:Array<{codigo,nombre}>}} o
+   * @param {{fecha:string, records:Array, lineas?:Array<{codigo,nombre}>, vista?:'semana'|'turnos'|'DÍA'|'NOCHE'}} o
+   *   vista (09/12/2026): «turnos» = Día vs Noche por línea y presentación; «DÍA» / «NOCHE» = solo los reportes de ese turno.
    */
   function modelo(o){
+    const vista=VISTAS[o&&o.vista]?o.vista:'semana',soloTurno=vista==='DÍA'||vista==='NOCHE'?vista:null;
     const dias=semanaDomingo(o&&o.fecha);if(!dias.length)throw new Error('fecha inválida');
     const desde=dias[0],hasta=dias[6];
     const defs=(o.lineas&&o.lineas.length?o.lineas.map(l=>[l.codigo,l.nombre||l.codigo]):LINEAS_DEF);
     const regs=(o.records||[]).filter(r=>r&&!r.eliminado&&!r.eliminadoEn&&r.fecha>=desde&&r.fecha<=hasta&&r.linea);
     const grupos=new Map();
-    regs.forEach(r=>{const k=r.linea+'|'+r.fecha+'|'+bloqueDe(r);if(!grupos.has(k))grupos.set(k,[]);grupos.get(k).push(r);});
+    regs.forEach(r=>{if(soloTurno&&bloqueDe(r)!==soloTurno)return;const k=r.linea+'|'+r.fecha+'|'+bloqueDe(r);if(!grupos.has(k))grupos.set(k,[]);grupos.get(k).push(r);});
     const L=new Map(),avisos=[],abiertos={};
     const lin=cod=>{if(!L.has(cod)){const d=defs.find(x=>x[0]===cod)||[cod,cod];
-      L.set(cod,{codigo:cod,nombre:d[1],color:COLOR[cod]||COLORES_EXTRA[L.size%COLORES_EXTRA.length],ef:0,pr:0,pal:0,nom:0,par:0,dias:dias.map(()=>0),pres:new Map()});}return L.get(cod);};
+      L.set(cod,{codigo:cod,nombre:d[1],color:COLOR[cod]||COLORES_EXTRA[L.size%COLORES_EXTRA.length],ef:0,pr:0,pal:0,nom:0,par:0,dias:dias.map(()=>0),pres:new Map(),
+        turnos:Object.fromEntries(TURNOS.map(t=>[t,{ef:0,pr:0,pal:0,nom:0,par:0,dias:dias.map(()=>0),pres:new Map()}]))});}return L.get(cod);};
     const turnoTxt=(f,b)=>ddmm(f)+' '+(b==='NOCHE'?'noche':'día');
     [...grupos.keys()].sort().forEach(k=>{
       const lista=grupos.get(k),[cod,f,b]=k.split('|'),vig=RD().vigentes(lista),ids=new Set(vig.map(r=>r.id));
@@ -81,8 +88,9 @@
         const q=x.pres.get(kp),km=claveMarca(c.marca);
         if(!q.marcas.has(km))q.marcas.set(km,{marca:marcaTxt(km),ef:0,pal:0});
         const mm=q.marcas.get(km);
-        [x,q].forEach(t=>{t.ef+=ef;t.pr+=pr;t.pal+=pal;t.nom+=nom;t.par+=par;});mm.ef+=ef;mm.pal+=pal;
-        if(di>=0)x.dias[di]+=ef;
+        const xt=x.turnos[b];if(!xt.pres.has(kp))xt.pres.set(kp,{presentacion:kp,etiqueta:presTxt(kp),ef:0,pr:0,pal:0,nom:0,par:0});
+        [x,q,xt,xt.pres.get(kp)].forEach(t=>{t.ef+=ef;t.pr+=pr;t.pal+=pal;t.nom+=nom;t.par+=par;});mm.ef+=ef;mm.pal+=pal;
+        if(di>=0){x.dias[di]+=ef;xt.dias[di]+=ef;}
       });
       // turno sin «Finalizar reporte»
       if(!vig.every(r=>esFinal(r)||r.__marcasFinalizadas)){(abiertos[cod]=abiertos[cod]||[]).push(turnoTxt(f,b));}
@@ -109,14 +117,19 @@
       const pres=[...x.pres.values()].sort((a,b)=>b.ef-a.ef).map(q=>({presentacion:q.presentacion,etiqueta:q.etiqueta,ef:q.ef,pr:q.pr,pal:q.pal,nom:q.nom,par:q.par,
         cumplimiento:pct(q.ef,q.pr),eficiencia:pct(q.ef,q.nom),marcas:[...q.marcas.values()].sort((a,b)=>b.ef-a.ef)}));
       const max=Math.max(...x.dias),mejor=max>0?x.dias.indexOf(max):-1;
+      const ind=t=>({ef:t.ef,pr:t.pr,pal:t.pal,nom:t.nom,par:t.par,cumplimiento:pct(t.ef,t.pr),eficiencia:pct(t.ef,t.nom)});
+      // Día y Noche de la línea, y de cada presentación (en el orden de las presentaciones de la línea).
+      const turnos=TURNOS.map(t=>{const xt=x.turnos[t],mxt=Math.max(...xt.dias),mj=mxt>0?xt.dias.indexOf(mxt):-1;
+        return Object.assign({turno:t,dias:xt.dias,mejorDia:mj<0?null:dias[mj]},ind(xt));});
+      pres.forEach(q=>{q.turnos=TURNOS.map(t=>Object.assign({turno:t},ind(x.turnos[t].pres.get(q.presentacion)||{ef:0,pr:0,pal:0,nom:0,par:0})));});
       return {codigo:x.codigo,nombre:x.nombre,color:x.color,ef:x.ef,pr:x.pr,pal:x.pal,nom:x.nom,par:x.par,cumplimiento:pct(x.ef,x.pr),eficiencia:pct(x.ef,x.nom),
-        dias:x.dias,mejorDia:mejor<0?null:dias[mejor],pres};
+        dias:x.dias,mejorDia:mejor<0?null:dias[mejor],pres,turnos};
     });
     const lunes=dias[1],sem=RD()&&RD().semanaISO?RD().semanaISO(lunes).semana:null;
     const conDomingo=lineas.some(l=>l.dias[0]>0);
     const ab=orden.filter(k=>abiertos[k]&&abiertos[k].length).concat(Object.keys(abiertos).filter(k=>!orden.includes(k)));
-    return {desde,hasta,dias,diasVisibles:conDomingo?dias:dias.slice(1),conDomingo,numeroSemana:sem,
-      titulo:'PRODUCCIÓN SEMANAL · LÍNEAS',
+    return {desde,hasta,dias,diasVisibles:conDomingo?dias:dias.slice(1),conDomingo,numeroSemana:sem,vista,
+      titulo:'PRODUCCIÓN SEMANAL · LÍNEAS'+VISTAS[vista].titulo,
       subtitulo:`${sem?'Semana '+sem+' · ':''}domingo ${ddmm(desde)} al sábado ${ddmm(hasta)}/${hasta.slice(0,4)}`,
       lineas,total:lineas.reduce((t,l)=>t+l.ef,0),abiertos,avisos,
       avisoAbiertos:ab.length?`Turnos sin «Finalizar reporte» (cuentan, pero pueden cambiar): ${ab.map(k=>k+' ×'+abiertos[k].length).join(', ')}.`:'',
@@ -128,10 +141,12 @@
   /** Texto corto para WhatsApp. */
   function resumenTexto(m){
     const pc=v=>v===null?'—':Math.round(v)+' %';
-    return [`*${m.titulo}*`,m.subtitulo,'',...m.lineas.map(l=>`*${l.codigo}*: ${fmt(l.ef)} und · cumpl. ${pc(l.cumplimiento)} · efic. ${pc(l.eficiencia)}`),
+    const filas=m.vista==='turnos'?m.lineas.map(l=>`*${l.codigo}*: ☀ Día ${fmt(l.turnos[0].ef)} und (cumpl. ${pc(l.turnos[0].cumplimiento)}) · ☾ Noche ${fmt(l.turnos[1].ef)} und (cumpl. ${pc(l.turnos[1].cumplimiento)})`)
+      :m.lineas.map(l=>`*${l.codigo}*: ${fmt(l.ef)} und · cumpl. ${pc(l.cumplimiento)} · efic. ${pc(l.eficiencia)}`);
+    return [`*${m.titulo}*`,m.subtitulo,'',...filas,
       '',m.avisos.length||m.avisoAbiertos?'⚠ Ver avisos al pie de la imagen.':'','GLACIAL · Control de Producción'].filter((x,i,a)=>x!==''||a[i-1]!=='').join('\n');
   }
-  const nombreArchivo=(m,ext)=>`Reporte_semanal_lineas_${m.desde}_al_${m.hasta}.${ext||'png'}`;
+  const nombreArchivo=(m,ext)=>`Reporte_semanal_lineas_${m.desde}_al_${m.hasta}${(VISTAS[m.vista]||VISTAS.semana).archivo}.${ext||'png'}`;
 
   /* =================== dibujo (navegador) =================== */
   const W=1080,E=2,PAD=20;
@@ -152,7 +167,104 @@
   function avisosLineas(x,m){const t=m.avisos.map(a=>'• '+a.texto).concat(m.avisoAbiertos?['• '+m.avisoAbiertos]:[]);
     return t.length?[{t:'⚠ Por revisar con el supervisor:',b:true}].concat(t.flatMap(s=>envolver(x,s,W-2*PAD-36,{tam:13.5}).map(z=>({t:z})))):[];}
 
+  /* ---------- vista «Día vs Noche» (09/12/2026): por línea, presentación y turno ---------- */
+  const TC={'DÍA':{txt:'#B45309',bar:'#F59E0B',fondo:'#FEF3C7',et:'☀ Día'},NOCHE:{txt:'#4338CA',bar:'#4F46E5',fondo:'#E0E7FF',et:'☾ Noche'}};
+  const RT=34,RS=30;   // alto de fila de turno y de fila de sección
+  /** Secciones de la tabla de una línea: cada presentación con Día y Noche; con varias presentaciones, además el total de la línea. */
+  function seccionesTurno(l){
+    const una=l.pres.length===1;
+    const sec=l.pres.map(p=>({titulo:p.etiqueta,sub:fmt(p.ef)+' und',filas:(una?l.turnos:p.turnos).map(t=>Object.assign({base:p.ef},t)),total:una?Object.assign({base:l.ef,mejorDia:l.mejorDia},l):null,linea:una}));
+    if(!una)sec.push({titulo:'Total de la línea',sub:'',filas:l.turnos.map(t=>Object.assign({base:l.ef},t)),total:Object.assign({base:l.ef},l),linea:true});
+    return sec;
+  }
+  const altoTablaTurno=l=>32+seccionesTurno(l).reduce((t,s)=>t+RS+s.filas.length*RT+(s.total?RT:0),0)+10;
+  function dibujarTurnos(m){
+    const cv=document.createElement('canvas'),med=cv.getContext('2d');
+    const nL=m.lineas.length,dv=m.diasVisibles;
+    const altTabla=48+34*(2*nL+1),altAv=alturaAvisos(med,m);
+    const H=96+34+(nL?100:0)+m.lineas.reduce((t,l)=>t+56+altoTablaTurno(l)+14,0)+(nL?altTabla:80)+altAv+24;
+    cv.width=W*E;cv.height=Math.ceil(H)*E;const x=cv.getContext('2d');x.scale(E,E);
+    x.fillStyle=C.fondo;x.fillRect(0,0,W,H);
+    const cortes=[];
+    x.fillStyle=C.navy;x.fillRect(0,0,W,96);
+    txt(x,m.titulo,PAD+8,46,{tam:30,peso:'800',color:'#FFFFFF',max:W-2*PAD});
+    txt(x,m.subtitulo+' · reportes que cuentan en el Reporte diario',PAD+8,76,{tam:16,color:C.sub,max:W-2*PAD});
+    let y=96;
+    // leyenda
+    let lx=PAD+8;['DÍA','NOCHE'].forEach(t=>{caja(x,lx,y+12,14,14,3,TC[t].bar);lx+=20+txt(x,t==='DÍA'?'Día':'Noche',lx+20,y+24,{tam:14,color:C.gris})+18;});
+    txt(x,'Día + Noche = total de la semana',W-PAD-8,y+24,{tam:13,color:C.gris,align:'right'});
+    y+=34;
+    if(!nL){txt(x,'Sin producción registrada en esta semana.',PAD,y+50,{tam:18,color:C.gris});cv.cortes=[];cv.altoCss=H;return cv;}
+    // resumen por línea: Día y Noche
+    const gap=12,cw=(W-2*PAD-gap*(nL-1))/nL;
+    m.lineas.forEach((l,i)=>{const px=PAD+i*(cw+gap);x.fillStyle=C.suave;x.fillRect(px,y,cw,88);x.fillStyle=l.color;x.fillRect(px,y,6,88);
+      txt(x,l.codigo,px+18,y+20,{tam:13,peso:'800',color:C.texto});
+      l.turnos.forEach((t,k)=>{const yy=y+48+k*28;txt(x,(k?'☾ ':'☀ ')+(t.ef>0?fmt(t.ef):'—'),px+18,yy,{tam:17,peso:'800',color:TC[t.turno].txt,max:cw*0.62});
+        if(t.ef>0)txt(x,textoPct(t.cumplimiento),px+cw-12,yy,{tam:13,color:C.gris,align:'right'});});});
+    y+=100;cortes.push(y);
+    // columnas de la tabla
+    const X0=PAD+18,XU=PAD+430,XP=PAD+530,XC=PAD+660,XE=PAD+780,XPa=PAD+900,XM=W-PAD-18,BW=150;
+    const encab=yy=>{x.fillStyle=C.pista;x.fillRect(PAD+1,yy,W-2*PAD-2,32);
+      [['Turno',X0,'left'],['Und',XU,'right'],['Paletas',XP,'right'],['Cumplim.',XC,'right'],['Eficiencia',XE,'right'],['Paradas no prog.',XPa,'right'],['Mejor día',XM,'right']]
+        .forEach(([t,px,al])=>txt(x,t,px,yy+21,{tam:12.5,peso:'700',color:C.gris,align:al}));};
+    const pastillaDer=(v,der,py)=>pastilla(x,v,der-anchoPastilla(x,v),py);
+    const fila=(yy,t,et,color,o)=>{
+      const py=yy+22;
+      if(o.total){x.fillStyle='#F7F9FB';x.fillRect(PAD+1,yy,W-2*PAD-2,RT);}
+      txt(x,et,X0,py,{tam:14.5,peso:'700',color});
+      if(o.barra){caja(x,X0+90,py-10,BW,8,4,C.pista);if(t.ef>0)caja(x,X0+90,py-10,Math.max(8,BW*t.ef/Math.max(t.base,1)),8,4,TC[t.turno].bar);
+        if(t.ef>0&&t.base>0)txt(x,Math.round(t.ef/t.base*100)+' %',X0+90+BW+8,py,{tam:12,color:C.gris});}
+      const sinDatos=!(t.ef>0);
+      txt(x,sinDatos?'—':fmt(t.ef),XU,py,{tam:14.5,peso:o.total?'800':'400',align:'right'});
+      txt(x,sinDatos?'—':fmt1(t.pal),XP,py,{tam:14.5,peso:o.total?'800':'400',align:'right'});
+      if(!sinDatos){pastillaDer(t.cumplimiento,XC,py);pastillaDer(t.eficiencia,XE,py);}
+      txt(x,sinDatos?'—':fmt(t.par)+' min',XPa,py,{tam:14.5,peso:o.total?'800':'400',align:'right'});
+      if(o.linea)txt(x,t.mejorDia?etiquetaDia(t.mejorDia):'—',XM,py,{tam:14.5,peso:o.total?'800':'400',align:'right'});
+      x.fillStyle=C.linea;x.fillRect(PAD+1,yy+RT-1,W-2*PAD-2,1);
+    };
+    m.lineas.forEach(l=>{
+      const hb=altoTablaTurno(l),top=y;
+      caja(x,PAD,top,W-2*PAD,56+hb,12,C.linea);caja(x,PAD+1,top+1,W-2*PAD-2,54+hb,11,'#FFFFFF');
+      x.save();x.beginPath();x.rect(PAD,top,W-2*PAD,56);x.clip();caja(x,PAD,top,W-2*PAD,70,12,l.color);x.restore();
+      txt(x,l.codigo,PAD+18,top+37,{tam:24,peso:'800',color:'#FFFFFF'});
+      txt(x,`${fmt(l.ef)} und · ${fmt1(l.pal)} paletas`,W-PAD-18,top+35,{tam:15,color:'#FFFFFF',align:'right'});
+      let yy=top+56;encab(yy);yy+=32;
+      seccionesTurno(l).forEach(sc=>{
+        const w1=txt(x,sc.titulo,X0,yy+21,{tam:15,peso:'800',color:sc.linea&&!sc.sub?l.color:C.texto});
+        if(sc.sub)txt(x,'· '+sc.sub,X0+w1+8,yy+21,{tam:13,peso:'700',color:C.gris});
+        yy+=RS;
+        sc.filas.forEach(t=>{fila(yy,t,TC[t.turno].et,TC[t.turno].txt,{barra:true,linea:sc.linea});yy+=RT;});
+        if(sc.total){fila(yy,sc.total,'Total',C.texto,{total:true,linea:true});yy+=RT;}
+      });
+      y=top+56+hb+14;cortes.push(y);
+    });
+    // producción por día y turno
+    txt(x,'Producción por día y turno (und)',PAD,y+22,{tam:17,peso:'800'});y+=34;
+    const c0=80,c1=90,cT=110,cd=(W-2*PAD-c0-c1-cT)/dv.length;
+    x.fillStyle=C.pista;x.fillRect(PAD,y,W-2*PAD,32);
+    txt(x,'Línea',PAD+12,y+21,{tam:12.5,peso:'700',color:C.gris});txt(x,'Turno',PAD+c0+4,y+21,{tam:12.5,peso:'700',color:C.gris});
+    dv.forEach((d,i)=>txt(x,etiquetaDia(d),PAD+c0+c1+cd*(i+1)-10,y+21,{tam:12.5,peso:'700',color:C.gris,align:'right'}));
+    txt(x,'Total',W-PAD-10,y+21,{tam:12.5,peso:'700',color:C.gris,align:'right'});y+=32;
+    m.lineas.forEach(l=>{
+      const mx=Math.max(...l.turnos.flatMap(t=>dv.map(d=>t.dias[m.dias.indexOf(d)])),1);
+      l.turnos.forEach((t,k)=>{const vals=dv.map(d=>t.dias[m.dias.indexOf(d)]);
+        if(!k)txt(x,l.codigo,PAD+12,y+22,{tam:14.5,peso:'800',color:l.color});
+        txt(x,TC[t.turno].et,PAD+c0+4,y+22,{tam:13,peso:'700',color:TC[t.turno].txt});
+        vals.forEach((v,i)=>{const px=PAD+c0+c1+cd*i;if(v>0){x.globalAlpha=0.12+0.55*v/mx;x.fillStyle=TC[t.turno].bar;x.fillRect(px,y,cd,34);x.globalAlpha=1;}
+          txt(x,v>0?fmt(v):'—',px+cd-10,y+22,{tam:14,peso:v/mx>0.6?'700':'400',align:'right'});});
+        txt(x,t.ef>0?fmt(t.ef):'—',W-PAD-10,y+22,{tam:14.5,peso:'800',align:'right'});
+        x.fillStyle=k?C.linea:C.pista;x.fillRect(PAD,y+33,W-2*PAD,1);y+=34;});
+    });
+    y+=14;cortes.push(y);
+    const ls=avisosLineas(x,m);
+    if(ls.length){x.fillStyle=C.nota;x.fillRect(PAD,y,W-2*PAD,altAv-8);x.fillStyle=C.notaB;x.fillRect(PAD,y,5,altAv-8);
+      let yy=y+22;ls.forEach(z=>{txt(x,z.t,PAD+20,yy,{tam:13.5,peso:z.b?'800':'400'});yy+=19;});}
+    cv.cortes=cortes;cv.altoCss=H;
+    return cv;
+  }
+
   function dibujar(m){
+    if(m&&m.vista==='turnos')return dibujarTurnos(m);
     const cv=document.createElement('canvas'),med=cv.getContext('2d');
     const nL=m.lineas.length,dv=m.diasVisibles;
     const altTabla=48+34*(nL+1),altAv=alturaAvisos(med,m);
@@ -250,7 +362,7 @@
     return w===null?`Se descargó ${nombre}. Abre WhatsApp y adjúntala en el chat.`:`Se descargó ${nombre} y se abrió WhatsApp con el resumen: adjunta la imagen en el chat.`;
   }
 
-  const API={semanaDomingo,moverSemana,modelo,resumenTexto,nombreArchivo,etiquetaDia,presTxt,dibujar,partes,blobImagen,compartir};
+  const API={VISTAS,semanaDomingo,moverSemana,modelo,resumenTexto,nombreArchivo,etiquetaDia,presTxt,dibujar,partes,blobImagen,compartir};
   raiz.glacialReporteSemanal=API;
   if(typeof module!=='undefined'&&module.exports)module.exports=API;
 })(typeof window!=='undefined'?window:globalThis);
