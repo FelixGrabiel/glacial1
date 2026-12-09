@@ -64,3 +64,7 @@ El servidor (`glacial_fs.autorizar`) no distingue el área del tareo, así que n
   - fecha anterior al corte;
   - lista única de RRHH.
 - `tests/maquinistas-mantenimiento.e2e.js` sigue probando el comportamiento anterior. Para eso fija `window.TAREO_MAQ_DESDE` en el futuro.
+
+## Línea de cada maquinista (09/12/2026)
+
+En «Personal de maquinistas», quien no tiene línea la elige de una lista (PET1 · PET2 · B7L · C20L · B20L · HIELO). Quien ya la tiene puede «cambiar». Ver [maquinistas-linea.md](maquinistas-linea.md).

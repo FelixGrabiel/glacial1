@@ -205,6 +205,7 @@ function openWorkersModal(){
 
                   ).join('')
                 }
+                <option value="HIELO">HIELO</option>
 
               </select>
 
@@ -573,7 +574,12 @@ function startEditWorker(id){
   document.getElementById('tw-dni').value = worker.dni || '';
   document.getElementById('tw-area').value = rrhhAreaTrabajador(worker);
   rrhhActualizarPuestos(worker.cargo || '');
-  document.getElementById('tw-linea').value = worker.linea || '';
+  { // 09/12/2026: «PET 2» (con espacio, registros antiguos) se lee como PET2; antes la lista quedaba vacía y al guardar se perdía la línea
+    const selLinea = document.getElementById('tw-linea'), lv = String(worker.linea || '');
+    selLinea.value = lv;
+    if(selLinea.value !== lv) selLinea.value = lv.replace(/[\s\-_]+/g, '').toUpperCase();
+    if(lv && !selLinea.value){ const o = document.createElement('option'); o.value = lv; o.textContent = lv; selLinea.appendChild(o); selLinea.value = lv; }
+  }
   if(document.getElementById('tw-puesto-maquina'))document.getElementById('tw-puesto-maquina').value = worker.puestoMaquina || '';
   document.getElementById('tw-estado').value = worker.estado || 'Activo';
   if(document.getElementById('tw-ingreso'))document.getElementById('tw-ingreso').value = worker.fechaIngreso || '';
