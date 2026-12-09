@@ -46,7 +46,7 @@
     return `${S.msg?`<div class="adm-msg ${S.msg.t}" role="status">${esc(S.msg.x)}</div>`:''}
       <div class="adm-card"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><h2 style="margin:0">Feriados ${S.anio} · ${activos} nacionales${ad.length?' + '+ad.length+' agregado'+(ad.length===1?'':'s'):''}</h2>
         <div style="display:flex;gap:6px"><button type="button" class="adm-b" onclick="admFerAnio(-1)">← ${S.anio-1}</button><button type="button" class="adm-b" onclick="admFerAnio(1)">${S.anio+1} →</button></div></div>
-        <p class="adm-mut">En estos días el Tareo guarda «Feriado trabajado» en vez de «Asistió» (Producción, Maquinistas y Mantenimiento) y sus horas se cuentan aparte de las horas extras. Los nacionales vienen en el sistema; Semana Santa se calcula sola cada año.</p>
+        <p class="adm-mut">En estos días el Tareo guarda «Feriado trabajado» en vez de «Asistió» (Producción, Maquinistas y Mantenimiento); sus horas extras se calculan igual que un día normal y las horas del feriado se muestran aparte como dato. Los nacionales vienen en el sistema; Semana Santa se calcula sola cada año.</p>
         <div class="adm-caja"><table class="adm-t"><thead><tr><th>Fecha</th><th>Feriado</th><th>Origen</th><th></th></tr></thead><tbody>${filas||'<tr><td colspan="4">Sin feriados.</td></tr>'}</tbody></table></div></div>
       <div class="adm-card"><h2>Agregar día no laborable o regional</h2>
         <div class="adm-grid"><label>Fecha<input type="date" value="${esc(n.fecha)}" onchange="admFerNuevo('fecha',this.value)"></label>

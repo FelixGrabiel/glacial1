@@ -129,7 +129,7 @@
     const estado=porDia
       ? (p.horaIngreso?'Asistió':'')
       : tareoEstadoCanonico(p.asistencia);
-    const atendio=estado==='Asistió'||estado==='Feriado trabajado';      // los dos registran horas (feriado: 09/12/2026, sin saldo de horas extras)
+    const atendio=estado==='Asistió'||estado==='Feriado trabajado';      // los dos registran horas y horas extras (feriado: igual que un día normal, 09/12/2026)
     const saldoBruto=(atendio||porDia)?tareoSaldoHoras(p,tareo.jornadaNormal):null;
     const saldoMin=(saldoBruto===null||saldoBruto===undefined||Number.isNaN(saldoBruto))
       ? null : Math.round(saldoBruto*60);
@@ -155,7 +155,7 @@
       salida:(atendio||porDia)?(p.horaSalida||''):'',
       horas:(atendio||porDia)&&horas>0?horas:null,
       saldoMin,
-      minFeriado:estado==='Feriado trabajado'&&horas>0?Math.round(horas*60):0,      // horas en feriado: aparte de las horas extras
+      minFeriado:estado==='Feriado trabajado'&&horas>0?Math.round(horas*60):0,      // horas trabajadas en feriado (informativo; sus horas extras ya están en el saldo)
       tardanza:Number(p.tardanzaMinutos||0),
       registradoPor:nombreUsuario(ctx.usuarios,p.registradoPor||tareo.creadoPor),
       observacion:textoObservacion(p,porDia),
@@ -502,7 +502,7 @@
   function hojaTotales(wb,filas){
     const ws=wb.addWorksheet('Totales por persona');
     const cols=[['Apellidos y nombres',38],['DNI',12],['Cargo',28],['Grupo',28],['Días programados',12],['Asistió',10],['Feriado trabajado',12],['Comisión externa',12],['Días trabajados',12],
-      ['Faltas',9],['Tardanzas',11],['Min. a favor',13],['Min. en contra',13],['Saldo neto (min)',13],['Min. en feriado (aparte)',14]];
+      ['Faltas',9],['Tardanzas',11],['Min. a favor',13],['Min. en contra',13],['Saldo neto (min)',13],['Min. en feriado',14]];
     cols.forEach((c,i)=>{ws.getColumn(i+1).width=c[1];});
     const hdr=ws.addRow(cols.map(c=>c[0]));
     hdr.height=30;
