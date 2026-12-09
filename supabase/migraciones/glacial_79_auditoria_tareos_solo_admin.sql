@@ -1,4 +1,4 @@
--- GLACIAL · glacial_79 · La Auditoría de tareos (colección auditoriaTareos) solo la lee el Administrador      *** PRUEBAS: aplicada (09/12/2026, 5 casos ok) · PRODUCCIÓN: pendiente ***
+-- GLACIAL · glacial_79 · La Auditoría de tareos (colección auditoriaTareos) solo la lee el Administrador      *** PRUEBAS: aplicada (09/12/2026, 5 casos ok) · PRODUCCIÓN: aplicada (09/12/2026, con OK del dueño; verificada) ***
 --
 -- Pedido del dueño (09/12/2026): «la auditoría en RRHH … no lo pueden ver ellos, solo el admin».
 -- Antes: glacial_fs.puede_leer dejaba leer auditoriaTareos a cualquier cuenta con sesión (aut and not mant), así que ocultar el botón no bastaba.
