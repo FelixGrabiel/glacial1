@@ -32,13 +32,13 @@ const CAP = process.argv[2] || process.env.GLX_CAPTURAS || '';
   ok(f.horasHabilitadas, '«Feriado trabajado» deja registrar horas');
   if (CAP) await P.screenshot({ path: CAP + '/feriados-tareo.png', clip: { x: 0, y: 0, width: 1400, height: 700 } });
 
-  // Resumen del mes: horas en feriado aparte
+  // Resumen del mes: horas extras del feriado incluidas y «Horas en feriado» como dato
   await P.evaluate(() => renderResumenMensualTareoUI());
   await P.waitForTimeout(600);
   const r = await P.evaluate(() => ({ ind: (document.querySelector('.he-ind') || {}).innerText || '', tarjeta: (document.querySelector('#tareo-he-tarjeta') || {}).innerText || '', feriado: [...document.querySelectorAll('.tareo-kpi')].map(k => k.innerText.replace(/\s+/g, ' ')).find(t => /FERIADO TRABAJADO/i.test(t)) || '' }));
   ok(/Horas en feriado\s*11 h/.test(r.ind), 'Resumen: «🎌 Horas en feriado 11 h» → ' + r.ind.replace(/\s+/g, ' ').slice(0, 140));
-  ok(/Horas extras a favor\s*2 h/.test(r.ind), 'las horas extras son solo de días normales (2 h)');
-  ok(/en feriado: 11 h/.test(r.tarjeta), 'la tarjeta HORAS EXTRAS avisa «Aparte, en feriado: 11 h»');
+  ok(/Horas extras a favor\s*5 h/.test(r.ind), 'las horas extras incluyen el feriado (2 h normales + 3 h feriado = 5 h)');
+  ok(/en feriado: 11 h/.test(r.tarjeta), 'la tarjeta HORAS EXTRAS muestra «Trabajadas en feriado: 11 h»');
   ok(/FERIADO TRABAJADO\s*1/i.test(r.feriado), 'la tarjeta «Feriado trabajado» cuenta 1 → ' + r.feriado);
   if (CAP) { await P.evaluate(() => document.querySelector('.he-ind').scrollIntoView({ block: 'center' })); await P.screenshot({ path: CAP + '/feriados-resumen.png' }); }
 

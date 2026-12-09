@@ -1,5 +1,5 @@
 /* Feriados (09/12/2026): calendario (02c-feriados.js), Tareo de todas las áreas («Asistió» en feriado → «Feriado trabajado», con horas)
-   y horas en feriado aparte de las horas extras (46). Funciones reales de 13-tareo.js + 45 con la nube simulada. Nombres ficticios. */
+   y horas extras en feriado igual que un día normal, más «Horas en feriado» como dato (46). Funciones reales de 13-tareo.js + 45 con la nube simulada. Nombres ficticios. */
 'use strict';
 const vm=require('vm');
 const {cargarCliente,crearNube,crearTareo,clonar,espera,leerDisco}=require('./tareo-harness.js');
@@ -45,8 +45,8 @@ const enNube=(nube,clave,sb)=>nube.items[0].personal.find(p=>sb.tareoClavePerson
    await espera(300);
    const p=enNube(nube,'T0',s);
    ok(p.asistencia==='Feriado trabajado'&&p.horaIngreso==='07:00'&&p.horaSalida==='19:00','3. «Feriado trabajado» registra ingreso, refrigerio y salida (antes no dejaba)');
-   ok(Math.abs(Number(p.horasTrabajadas)-11)<0.01&&Number(p.horasExtras)===0,'3. 11 h trabajadas y 0 horas extras (las del feriado van aparte)');
-   ok(s.tareoSaldoHoras(p,8)===null,'3. el saldo de horas extras no se calcula en feriado');
+   ok(Math.abs(Number(p.horasTrabajadas)-11)<0.01&&Math.abs(Number(p.horasExtras)-3)<0.01,'3. 11 h trabajadas y 3 horas extras (en feriado, igual que un día normal)');
+   ok(Math.abs(s.tareoSaldoHoras(p,8)-3)<0.01,'3. el saldo de horas extras se calcula también en feriado (+3 h)');
    s.tareoMarcarAsistio('T0');await espera(150);
    ok(enNube(nube,'T0',s).horaIngreso==='07:00','3. volver a marcar ASISTIÓ en feriado no reinicia las horas');
    const tareo=s._tareosCache[0];
@@ -55,7 +55,7 @@ const enNube=(nube,clave,sb)=>nube.items[0].personal.find(p=>sb.tareoClavePerson
    a.sb.tareoMarcarAsistio('T0');await espera(150);
    ok(enNube(nube,'T0',a.sb).asistencia==='Asistió','4. día normal (10/12): sigue «Asistió»');}
 
-  /* ---------- 5. horas en feriado aparte (46) ---------- */
+  /* ---------- 5. horas extras en feriado (46) ---------- */
   {const nube=crearNube({});const c=cargarCliente(nube,{});const sb=c.sb;
    vm.runInContext(leerDisco('js/nucleo/02c-feriados.js'),sb,{filename:'02c.js'});
    sb.GlacialIndicadores={diaOperativo:()=>'2026-12-10'};sb.tareoAreasVisibles=()=>['Producción','Mantenimiento','Maquinistas'];
@@ -66,12 +66,13 @@ const enNube=(nube,clave,sb)=>nube.items[0].personal.find(p=>sb.tareoClavePerson
    sb._tareosCache=[T('a','2026-12-07',[P('1','Ana Prueba'),P('2','Beto Prueba')]),T('b','2026-12-08',[P('1','Ana Prueba',{asistencia:'Feriado trabajado',horaSalida:'19:00'}),P('2','Beto Prueba',{asistencia:'Feriado trabajado',horaSalida:''})])];
    HE.estado.grupo='Producción';HE.estado.periodo='mes';HE.estado.anio=2026;HE.estado.mes=12;
    const d=HE.datos();
-   ok(d.favor===120&&d.contra===0,'5. horas extras solo de días normales (2 × 1 h = 2 h)');
-   ok(d.feriados.length===1&&d.enFeriado===660,'5. «Horas en feriado» aparte: 11 h ('+d.enFeriado+' min)');
+   ok(d.favor===300&&d.contra===0,'5. horas extras de días normales (2 × 1 h) + del feriado (3 h) = 5 h ('+d.favor+' min)');
+   ok(d.feriados.length===1&&d.enFeriado===660,'5. «Horas en feriado» como dato: 11 h ('+d.enFeriado+' min)');
    ok(d.pendientes.length===1&&d.pendientes[0].nombre==='Beto Prueba','5. un feriado sin salida queda pendiente, no suma');
    const dia=d.porDia.find(x=>x.fecha==='2026-12-08');
-   ok(dia.feriado===660&&dia.favor===0&&dia.pendientes===1,'5. el día feriado no suma horas extras');
-   ok(d.porTrab.find(x=>x.nombre==='Ana Prueba').feriado===660,'5. por trabajador: horas en feriado aparte');}
+   ok(dia.feriado===660&&dia.favor===180&&dia.pendientes===1,'5. el día feriado suma sus horas extras (3 h)');
+   {const ana=d.porTrab.find(x=>x.nombre==='Ana Prueba');ok(ana.feriado===660&&ana.favor===240,'5. por trabajador: Ana 4 h extras (1 h normal + 3 h feriado) y 11 h en feriado');}
+   ok(d.lista.find(x=>x.fecha==='2026-12-08'&&x.nombre==='Ana Prueba').saldo===180,'5. la jornada del feriado tiene su saldo (+3 h)');}
 
   console.log(fallas?`\n${fallas} falla(s)`:'\nTodo bien');
   process.exit(fallas?1:0);

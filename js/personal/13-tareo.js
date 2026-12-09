@@ -706,8 +706,8 @@ function tareoEstadoCanonico(valor) {
 const TAREO_ESTADOS_PRESENTE = ['Asistió', 'Feriado trabajado', 'Comisión / trabajo externo'];
 
 /* FERIADOS (09/12/2026, js/nucleo/02c-feriados.js): en un día feriado, «Asistió» se guarda como «Feriado trabajado» en TODAS las áreas
-   (Producción, Maquinistas y Mantenimiento). Los dos estados registran horas (ingreso, refrigerio y salida); las horas de un feriado
-   no se suman a las horas extras: se cuentan aparte («Horas en feriado», 46-tareo-horas-extras.js). */
+   (Producción, Maquinistas y Mantenimiento). Los dos estados registran horas (ingreso, refrigerio y salida) y sus horas extras se calculan
+   igual (09/12/2026, pedido del dueño); el panel de horas extras además muestra «Horas en feriado» (46-tareo-horas-extras.js). */
 function tareoEstadoConHoras(estado) {
     const e = tareoEstadoCanonico(estado);
     return e === 'Asistió' || e === 'Feriado trabajado';
@@ -724,7 +724,7 @@ function tareoEstadoParaFecha(estado, fecha) {
 function tareoAvisoFeriado(tareo) {
     const f = tareo && tareoFeriadoDe(tareo.fecha);
     if (!f) return '';
-    return `<div class="tareo-aviso-feriado" role="status" style="background:#fff4e5;border:1px solid #f3c98b;color:#7a4a00;border-radius:12px;padding:10px 14px;margin:0 0 12px;font-size:14px">🎌 <b>${escaparHTML(f.origen === 'nacional' ? 'Feriado nacional' : 'Feriado / día no laborable')}: ${escaparHTML(f.nombre)}.</b> Quien trabaje este día queda como <b>«Feriado trabajado»</b> (en vez de «Asistió»); sus horas se cuentan aparte de las horas extras.</div>`;
+    return `<div class="tareo-aviso-feriado" role="status" style="background:#fff4e5;border:1px solid #f3c98b;color:#7a4a00;border-radius:12px;padding:10px 14px;margin:0 0 12px;font-size:14px">🎌 <b>${escaparHTML(f.origen === 'nacional' ? 'Feriado nacional' : 'Feriado / día no laborable')}: ${escaparHTML(f.nombre)}.</b> Quien trabaje este día queda como <b>«Feriado trabajado»</b> (en vez de «Asistió»); sus horas extras se cuentan igual que un día normal.</div>`;
 }
 const TAREO_ESTADO_COMISION = 'Comisión / trabajo externo';
 const TAREO_ESTADOS_FALTA = ['Falta por justificar', 'Falta justificada'];
@@ -997,7 +997,7 @@ function tareoSaldoHoras(persona, jornada) {
     }
 
     if (
-        tareoEstadoCanonico(persona.asistencia) !== 'Asistió' ||
+        !tareoEstadoConHoras(persona.asistencia) ||      // Asistió o Feriado trabajado (en feriado, horas extras igual que un día normal)
         !persona.horaIngreso ||
         !persona.horaSalida ||
         tareoMotivoRevisionHoras(persona)
@@ -6586,8 +6586,7 @@ function recalcularPersonaTareo(
             tareo.jornadaNormal
         );
 
-    // Feriado trabajado: sus horas se cuentan aparte («Horas en feriado»), no como horas extras.
-    if (tareoEstadoCanonico(persona.asistencia) === 'Feriado trabajado') persona.horasExtras = 0;
+    // Feriado trabajado: las horas extras se calculan igual que un día normal (pedido del dueño 09/12/2026).
 
     persona.tardanzaMinutos =
         calcularTardanza(
