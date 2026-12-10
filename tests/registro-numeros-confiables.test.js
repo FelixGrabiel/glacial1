@@ -28,6 +28,12 @@ ok(G.registrosOficiales([cuatro,gas]).map(r=>r.id).sort().join()==='a,b','dos fi
 ok(G.registrosOficiales([cuatro,fin('c',2,[q('Glacial','12:40','16:20')])]).map(r=>r.id).join()==='c','dos finalizados que repiten marca: cuenta solo el último (es otra versión)');
 ok(G.registrosOficiales([cuatro,fin('d',2,[q('Scala_Gas','11:00','14:00')])]).map(r=>r.id).join()==='d','otra marca pero en el mismo horario: cuenta solo el último');
 ok(G.registrosOficiales([fin('s',1,[q('Scala','07:00','17:00')]),fin('ar',2,[q('Aro','14:00','14:50')])]).length===2,'un cambio corto de otra marca dentro del horario de la otra (caso real PET1 02/12: Aro 14:00–14:50 en Scala 07:00–17:00): cuentan los dos');
+{ /* 10/12/2026 · caso real PET2 07/12 DÍA: Scala 1 L (10:00–15:00) y Scala 625 ml (16:00–19:00) en dos reportes: misma marca, OTRA presentación */
+  const qp=(marca,pres,hi,hf)=>({marca,presentacion:pres,horaInicio:hi,horaFin:hf});
+  const l1=fin('1l',3,[qp('Scala','Pack_Regular_SC_1Lx12und/ln','10:00','15:00')]),p625=fin('625',2,[qp('Scala','Pack_Regular_625mlx15und/ln','16:00','19:00')]);
+  ok(G.registrosOficiales([l1,p625]).map(r=>r.id).sort().join()==='1l,625','misma marca con otra presentación y otro horario (PET2 07/12: Scala 1 L y Scala 625 ml): cuentan los dos');
+  ok(G.registrosOficiales([l1,fin('1l-b',4,[qp('Scala','Pack_Regular_SC_1Lx12und/ln','10:00','15:00')])]).map(r=>r.id).join()==='1l-b','misma marca y misma presentación: sigue contando solo el último (otra versión)');
+}
 ok(G.registrosOficiales([fin('s',1,[q('Scala','07:00','17:00')]),fin('sg',2,[q('Scala_Gas','07:30','16:30')])]).length===1,'otra marca con casi el mismo horario sigue siendo otra versión: cuenta solo el último');
 ok(G.registrosOficiales([cuatro,fin('e',2,[q('Scala_Gas','','')])]).map(r=>r.id).join()==='e','sin horario no se puede comprobar: cuenta solo el último');
 ok(G.registrosOficiales([cuatro,gas,Object.assign(fin('f',3,[q('Aro','16:00','17:00')]),{estadoRegistro:'EN_REGISTRO'})]).map(r=>r.id).sort().join()==='a,b','un abierto del mismo turno no se suma a los finalizados');
