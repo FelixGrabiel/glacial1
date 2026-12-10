@@ -110,7 +110,12 @@
       // «debe mostrar la misma cantidad de personas»). El Tareo (Producción y Maquinistas) solo completa sus datos (código, asistencia,
       // horas); quien figura solo en el Tareo ya NO se suma (caso PET1 08/12: un maquinista de Mantenimiento daba 8 en el General y 7 en el diario).
       // Antes del 07/12, si el Tareo tenía a alguien en la línea, se ignoraba el reporte del supervisor y salían 2 en vez de 7.
-      const personal=personalDeLinea(f,L,BLQ,enBloque);
+      const {personal,soloTareo}=personalDeLinea(f,L,BLQ,enBloque);
+      // 10/12/2026 (pedido de la Asistente): validar quién vino sin comparar reportes. Cada persona del reporte del supervisor se cruza
+      // con el Tareo: «Confirmado» (presente en el Tareo) o «revisar» (no está en el Tareo, o el Tareo dice falta/descanso/sin marcar).
+      const porRevisar=personal.filter(p=>p.validacion!=='Confirmado');
+      if(porRevisar.length)observaciones.push({nivel:'atencion',texto:`${L.nombre}: ${porRevisar.length} persona(s) del reporte del supervisor sin confirmar en el Tareo — `+
+        porRevisar.map(p=>`${p.nombre} (${p.validacion.charAt(0).toLowerCase()+p.validacion.slice(1)}, ${p.bloque})`).join('; ')+'.'});
       // 03/12/2026: stretch film en rollos (2 kg y 17 kg) que anota el supervisor en su reporte (antes no salía en ningún Excel).
       const stretch={rollos2kg:0,rollos17kg:0};
       if(N.registrosVigentes){const grupoS=r=>N.bloqueDe(r.grupoTurno==='NOCHE'?'NOCHE':r.turno);
@@ -129,7 +134,7 @@
       const bloques=[...new Set(cs.map(c=>c.bloque))];
       // Etiqueta del bloque: la del horario configurado de la línea (p. ej. «Intermedio 14:00–22:00»), o la general del bloque.
       const etq=b=>{let t='';try{t=typeof f.etiquetaBloque==='function'?f.etiquetaBloque(L.codigo,f.fecha,b):'';}catch(_){t='';}return t||BLOQUE_TXT[b];};
-      return {...L,hoja:HOJA[L.codigo],cuadros,paradas,mermas,insumos,personal,stretch,obsSup,motivo,bloques:bloques.length?bloques.map(etq).join(' / '):'—',
+      return {...L,hoja:HOJA[L.codigo],cuadros,paradas,mermas,insumos,personal,soloTareo,stretch,obsSup,motivo,bloques:bloques.length?bloques.map(etq).join(' / '):'—',
         supervisor:[...new Set(cuadros.map(c=>c.supervisor).filter(Boolean))].join(', ')};
     });
     const apoyo=[];
@@ -137,23 +142,26 @@
       (t.personal||[]).forEach(p=>{if(!N.codigoLinea(p.linea))apoyo.push({...filaPersonal(p,N.bloqueDe(t.turno)),asignacion:String(p.linea||'').trim()?'Apoyo compartido':'Sin asignar'});});
     });
     // Una persona en varias filas (por ejemplo Día e Intermedio) se lista una vez por línea (no se duplica).
-    lineas.forEach(l=>{l.personal=dedup(l.personal);});
+    lineas.forEach(l=>{l.personal=dedup(l.personal);l.soloTareo=dedup(l.soloTareo);});
     if(f.simulado)observaciones.push({nivel:'info',texto:'Factores, identidades y cantidades de este archivo son simulados.'});
     lineas.forEach(l=>l.insumos.filter(i=>i.conTransferencias).slice(0,1).forEach(()=>observaciones.push({nivel:'info',texto:`${l.nombre}: «Entregado» incluye transferencias netas entre líneas.`})));
     return {fecha:f.fecha,bloque:f.bloque?N.bloqueDe(f.bloque):'',turnoTexto:f.bloque?BLOQUE_TXT[N.bloqueDe(f.bloque)]:'',simulado:!!f.simulado,lineas,apoyo:dedup(apoyo),observaciones,conversionesEtiquetas:f.conversionesEtiquetas||[]};
   }
   /* Personal de un bloque = el del reporte del supervisor (como el Reporte diario). Si la persona también está en el Tareo (mismo nombre,
-     sin importar el orden de las palabras ni tildes), se toman del Tareo el código, las horas y la asistencia. Quien solo está en el Tareo no entra. */
+     sin importar el orden de las palabras ni tildes), se toman del Tareo el código, las horas y la asistencia. Quien solo está en el Tareo no entra
+     al personal: va aparte en «soloTareo» (se muestra, no cuenta). Cada persona lleva «tareo» (asistencia en el Tareo, '' si no está) y
+     «validacion»: «Confirmado» (Asistió o Feriado trabajado en el Tareo), «No está en el Tareo» o «Tareo: Falta» / «Tareo: sin marcar», etc. */
   const claveNombre=n=>String(n||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().replace(/[^A-Z0-9 ]/g,' ').split(/\s+/).filter(Boolean).sort().join(' ');
+  const PRESENTE=a=>a==='Asistió'||a==='Feriado trabajado';
   function personalDeLinea(f,L,BLQ,enBloque){
-    const salida=[];
+    const salida=[],soloTareo=[];
     const grupoDe=r=>N.bloqueDe(r.grupoTurno==='NOCHE'?'NOCHE':r.turno);
     BLQ.forEach(b=>{
       const filas=new Map();
       const sup=N.registrosVigentes?N.registrosVigentes((f.records||[]).filter(r=>r&&r.fecha===f.fecha&&r.linea===L.codigo&&grupoDe(r)===b)):[];
       sup.forEach(r=>(r.personal||[]).filter(p=>p&&String(p.nombre||'').trim()).forEach(p=>{
         const k=claveNombre(p.nombre);if(filas.has(k))return;
-        filas.set(k,Object.assign(filaPersonal({nombre:p.nombre,cargo:p.cargo||p.posicion||'',asistencia:'ASISTIÓ',trabajadorId:p.trabajadorId||p.dni||''},b),{fuente:'Reporte del supervisor'}));
+        filas.set(k,Object.assign(filaPersonal({nombre:p.nombre,cargo:p.cargo||p.posicion||'',asistencia:'ASISTIÓ',trabajadorId:p.trabajadorId||p.dni||''},b),{fuente:'Reporte del supervisor',tareo:'',validacion:'No está en el Tareo'}));
       }));
       (f.tareos||[]).filter(t=>t&&t.fecha===f.fecha&&String(t.area||'Producción')!=='Mantenimiento'&&enBloque(t.turno)&&N.bloqueDe(t.turno)===b).forEach(t=>{
         (t.personal||[]).forEach(p=>{
@@ -161,13 +169,15 @@
           const k=claveNombre(p.nombre||p.trabajador),fila=filaPersonal(p,b),ya=filas.get(k);
           if(ya){
             // Está en los dos: datos del Tareo (código, horas); si el Tareo no marcó asistencia, vale la del reporte del supervisor.
-            filas.set(k,Object.assign({},fila,{asistencia:fila.asistencia==='Sin registro'?ya.asistencia:fila.asistencia,puesto:fila.puesto||ya.puesto,fuente:'Reporte y Tareo'}));
-          }
+            const enT=fila.asistencia;
+            filas.set(k,Object.assign({},fila,{asistencia:enT==='Sin registro'?ya.asistencia:enT,puesto:fila.puesto||ya.puesto,fuente:'Reporte y Tareo',
+              tareo:enT,validacion:PRESENTE(enT)?'Confirmado':(enT==='Sin registro'?'Tareo: sin marcar':'Tareo: '+enT)}));
+          }else if(!soloTareo.some(x=>claveNombre(x.nombre)===k&&x.bloque===fila.bloque))soloTareo.push(Object.assign(fila,{fuente:'Solo Tareo',area:String(t.area||'Producción')}));
         });
       });
       salida.push(...filas.values());
     });
-    return salida;
+    return {personal:salida,soloTareo};
   }
   function filaPersonal(p,bloque){
     return {codigo:String(p.trabajadorId||p.dni||p.codigo||'').trim()||'—',nombre:String(p.nombre||p.trabajador||'').trim(),puesto:String(p.cargo||p.puesto||'').trim(),
@@ -457,9 +467,11 @@
     celda(ws,P.perTot,3,{f:`COUNTA(A${pe1}:A${pe2})-COUNTIFS(A${pe1}:A${pe2},"Sin registros")&" registrados"`},{bold:true,fill:C.franja});
     celda(ws,P.perTot,6,{f:`"Presentes: "&(COUNTIFS(G${pe1}:G${pe2},"Asistió")+COUNTIFS(G${pe1}:G${pe2},"Feriado trabajado"))`},{bold:true,fill:C.franja});
     // De dónde sale el personal (las mismas personas que el Reporte diario).
-    if(l.personal.length){const cn=ws.getCell(P.perTot+1,2);
-      cn.value='Personal del reporte del supervisor (las mismas personas que el Reporte diario); código, horas y asistencia del Tareo cuando figura ahí.';
-      cn.font=font({size:9,italic:true,color:C.marino});}
+    if(l.personal.length){const cn=ws.getCell(P.perTot+1,2),rev=l.personal.filter(p=>p.validacion!=='Confirmado'),conf=l.personal.length-rev.length;
+      cn.value='Personal del reporte del supervisor (las mismas personas que el Reporte diario) · '+conf+' confirmado'+(conf===1?'':'s')+' con el Tareo'+
+        (rev.length?' · '+rev.length+' sin confirmar: '+rev.map(p=>p.nombre+' ('+p.validacion.charAt(0).toLowerCase()+p.validacion.slice(1)+')').join(', '):'')+
+        ((l.soloTareo||[]).length?' · Solo en el Tareo (no cuenta): '+l.soloTareo.map(p=>p.nombre).join(', '):'');
+      cn.font=font({size:9,italic:true,color:rev.length?C.ambarTx:C.marino});}
     celda(ws,P.perTot,9,{f:`SUM(J${pe1}:J${pe2})`},{bold:true,fmt:FMT.horas,fill:C.franja});
     cf(ws,`G${pe1}:G${pe2}`,[regla(`OR(G${pe1}="Asistió",G${pe1}="Feriado trabajado")`,C.verde,C.verdeTx,12),regla(`AND(G${pe1}<>"",G${pe1}<>"Asistió",G${pe1}<>"Feriado trabajado",G${pe1}<>"Sin registros")`,C.rojo,C.rojoTx,13)]);
 

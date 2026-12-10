@@ -165,8 +165,25 @@
       <h4>Paradas <small class="ap-mut">(se corrigen en Avance / Cierre)</small></h4>${paradas}
       <h4>${u.ico('lista')} Insumos y consumo ✎</h4>${consumo(l,ed)}
       <h4>${u.ico('alerta')} Mermas ✎</h4>${mermas(l,ed)}
-      <h4>Personal <small class="ap-mut">(del reporte del supervisor, como el Reporte diario)</small></h4>${l.personal.length?u.tabla(['Código','Nombre','Puesto','Bloque','Asistencia'],l.personal.map(p=>`<tr><td data-label="Código">${u.esc(p.codigo)}</td><td data-label="Nombre">${u.esc(p.nombre)}</td><td data-label="Puesto">${u.esc(p.puesto||'—')}</td><td data-label="Bloque">${u.esc(p.bloque)}</td><td data-label="Asistencia">${u.esc(p.asistencia)}</td></tr>`).join('')):u.vacio('Sin personal asignado a esta línea.')}
+      <h4>Personal del turno <small class="ap-mut">(del reporte del supervisor, como el Reporte diario, confirmado con el Tareo)</small></h4>${personalValidado(l)}
     </section>`;
+  }
+
+  /* ---------- personal validado con el Tareo (10/12/2026) ----------
+     Para no comparar reportes: cada persona del reporte del supervisor dice si el Tareo la confirma. Solo hay que revisar las ámbar. */
+  function personalValidado(l){
+    const u=U(),per=l.personal||[],solo=l.soloTareo||[];
+    if(!per.length&&!solo.length)return u.vacio('Sin personal en el reporte del supervisor de esta línea.');
+    const rev=per.filter(p=>p.validacion!=='Confirmado'),conf=per.length-rev.length;
+    const aviso=!per.length?`<div class="ap-msg ap-msg-error" role="status">${u.ico('alerta')}<span>El reporte del supervisor no tiene personal: el reporte sale sin personas.</span></div>`
+      :rev.length?`<div class="ap-msg" style="background:#fef3c7;color:#92400e" role="status">${u.ico('alerta')}<span><b>${rev.length} para revisar</b> antes de ingresar: ${conf} de ${per.length} confirmados con el Tareo. Consulta solo las marcadas en ámbar.</span></div>`
+      :`<div class="ap-msg ap-msg-ok" role="status">${u.ico('check')}<span><b>Personal cuadrado:</b> ${conf} de ${per.length} confirmados con el Tareo. No hay nada que revisar.</span></div>`;
+    const est=p=>p.validacion==='Confirmado'?u.pill('Confirmado','verde','check'):u.pill(p.validacion,'ambar','alerta');
+    const fila=(p,reporte,estado)=>`<tr><td data-label="Nombre">${u.esc(p.nombre)}</td><td data-label="Puesto">${u.esc(p.puesto||'—')}</td><td data-label="Bloque">${u.esc(p.bloque)}</td>
+      <td data-label="Reporte">${reporte?'✓':'—'}</td><td data-label="Tareo">${u.esc(p.fuente==='Solo Tareo'?p.asistencia:(p.tareo||'—'))}</td><td data-label="Estado">${estado}</td></tr>`;
+    const filas=per.map(p=>fila(p,true,est(p))).join('')+solo.map(p=>fila(p,false,u.pill('Solo en el Tareo'+(p.area==='Maquinistas'?' de Maquinistas':'')+': no cuenta','gris'))).join('');
+    return `<p class="ap-sub"><b>${per.length}</b> en el reporte · <b>${per.filter(p=>p.asistencia==='Asistió'||p.asistencia==='Feriado trabajado').length}</b> presentes</p>${aviso}
+      ${u.tabla(['Nombre','Puesto','Bloque','Reporte','Tareo','Estado'],filas)}`;
   }
 
   /* ---------- consumo (saldos editables) ---------- */
