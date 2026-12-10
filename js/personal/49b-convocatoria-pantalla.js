@@ -23,7 +23,11 @@
   const usr = () => (typeof state !== 'undefined' && state.user) || null;
   const perm = k => { try{ return typeof tienePermiso === 'function' && tienePermiso(k); }catch(_){ return false; } };
   const ROLES_VER = ['Administrador', 'Supervisor', 'Supervisor de Producción', 'Jefe de Producción', 'Jefe de Operaciones', 'Jefatura', 'Gerente General', 'Gerente'];
-  function puedeVer(){ const u = usr(); return !!u && (ROLES_VER.includes(u.rol) || perm('convocatoria') || perm('tareoGeneral') || perm('moduloRRHH') || perm('tareoProduccion')); }
+  const enModoVista = () => { try{ return !!(W.glacialVista && W.glacialVista.activo && W.glacialVista.activo()); }catch(_){ return false; } };
+  // En modo visualización, la regla de siempre (la Convocatoria no es un módulo de ese modo); si no, «VER Convocatoria» (09/12/2026).
+  function puedeVer(){ const u = usr(); if(!u) return false;
+    if(enModoVista()) return ROLES_VER.includes(u.rol) || perm('convocatoria') || perm('tareoGeneral') || perm('moduloRRHH') || perm('tareoProduccion');
+    return perm('convocatoria') || perm('ver_convocatoria'); }   // «VER Convocatoria» (09/12/2026); por defecto los ROLES_VER y quien gestiona el Tareo o RRHH (02d-permisos-vista.js)
   const cap = () => (S.datos && S.datos.permisos) || { ver: false, editar: false, jefe: false };
   /** Columna que edita el supervisor: la de su turno en la rotación (Día / Noche). Sin rotación: las dos (se avisa). Jefatura/Admin: las dos. */
   function columnaSupervisor(){

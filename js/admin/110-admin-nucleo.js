@@ -127,7 +127,8 @@
     const n=permisosDe(u,claves).length;return n+(n===1?' permiso':' permisos');
   }
   /* Permisos de Hielo (js/nucleo/02b-permisos-hielo.js): en la ficha se muestra lo que la persona PUEDE hacer (lo de su rol, lo dado y sin lo quitado) y al guardar se vuelve a convertir en «permiso» / «-permiso». */
-  const HP=(typeof window!=='undefined'&&window.glacialPermisosHielo)||(typeof require==='function'?require('../nucleo/02b-permisos-hielo.js'):null);
+  /* 09/12/2026: lo mismo para los permisos de «ver» pantallas (02d-permisos-vista.js): HP = Hielo + Ver pantallas juntos. */
+  const HP=(typeof window!=='undefined'&&window.glacialPermisosFinos)||(typeof require==='function'?require('../nucleo/02d-permisos-vista.js').finos:null);
   /** Permisos de un usuario para mostrar: los positivos del catálogo, con los de Hielo en su valor efectivo. */
   function permisosConHielo(u,claves){
     if(!u)return [];
@@ -138,7 +139,7 @@
   /** Una plantilla de rol (permisos positivos) con los de Hielo en su valor efectivo para ese rol. */
   function plantillaConHielo(rol,plantilla){
     if(plantilla===TODOS||!HP)return plantilla;
-    return [...plantilla.filter(k=>!HP.CLAVES.includes(k)),...HP.efectivas({rol:txt(rol).trim(),permisos:plantilla.filter(k=>HP.CLAVES.includes(k))})];
+    return [...plantilla.filter(k=>!HP.CLAVES.includes(k)),...HP.efectivas({rol:txt(rol).trim(),permisos:plantilla.slice()})];   // los de «ver» dependen de los demás permisos de la plantilla
   }
   /** Borrador de una ficha: {nombre, rol, linea, permisos:[...] | 'todos'}. */
   function borradorDe(u,claves){

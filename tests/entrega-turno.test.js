@@ -51,6 +51,9 @@ function dispositivo(usuario,uid,opciones){
     pendientes:{paradasSinMotivo:[{linea:'PET1',nombre:'PET 1'},{linea:'PET1',nombre:'PET 1'}]}})};
   sb.rotSupBuscarSemanaPorFecha=f=>({detalles:[{username:'ana',nombre:'Ana'},{username:'luis',nombre:'Luis'},{username:'rosa',nombre:'Rosa'}]});
   sb.rotSupAsignacionFecha=(rot,u,f)=>({ana:{turno:'DÍA'},luis:{turno:'INTERMEDIO'},rosa:{turno:'NOCHE'}}[u]);
+  // Como tienePermiso de la página (02-estado.js): los permisos de «ver» pantallas pasan por 02d-permisos-vista.js (09/12/2026).
+  vm.runInContext(leer('js/nucleo/02d-permisos-vista.js'),sb);
+  {const tp=sb.tienePermiso,PV=sb.glacialPermisosVista;sb.tienePermiso=p=>PV.CLAVES.includes(p)?PV.permitido(sb.state.user,p):tp(p);}
   vm.runInContext(leer('js/produccion/66-entrega-turno.js'),sb);
   return sb.window.glacialEntregaTurno;
 }

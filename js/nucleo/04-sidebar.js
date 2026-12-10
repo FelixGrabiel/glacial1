@@ -297,11 +297,13 @@ const AREA_OTRAS_PRODUCCION=['Mantenimiento','mantenimiento_compartido','RRHH','
 const AREA_MENU={
   produccion:{
     roles:['Supervisor','Supervisor de Producción','Jefe de Producción','Asistente de Producción','Planificación','Ventas y Planificación'],
-    permisos:['avanceProduccion','verLineasProduccion','todasLasLineas','tareoProduccion','ver_tareo_produccion','convocatoria','programarPaletas','planificacion','corregir_paradas','reabrirProduccion','reabrirReporteProduccion','gestionar_rotacion_supervisores','distribuirPersonal']
+    permisos:['avanceProduccion','verLineasProduccion','todasLasLineas','tareoProduccion','ver_tareo_produccion','convocatoria','programarPaletas','planificacion','corregir_paradas','reabrirProduccion','reabrirReporteProduccion','gestionar_rotacion_supervisores','distribuirPersonal',
+      'ver_entrega_turno','ver_resumenes_turno','ver_convocatoria','ver_catalogo_planificacion']
   },
   mantenimiento:{
     roles:['Mantenimiento','mantenimiento_compartido'],
-    permisos:['moduloMantenimiento','ver_bitacora_mantenimiento','ver_banco_paradas','gestionar_rotacion_mantenimiento','gestionar_tareo_mantenimiento','ver_tareo_mantenimiento','gestionar_tareo_maquinistas','control_operativo_lineas','completar_motivo_parada','editar_salida_maquinistas']
+    permisos:['moduloMantenimiento','ver_bitacora_mantenimiento','ver_banco_paradas','gestionar_rotacion_mantenimiento','gestionar_tareo_mantenimiento','ver_tareo_mantenimiento','gestionar_tareo_maquinistas','control_operativo_lineas','completar_motivo_parada','editar_salida_maquinistas',
+      'ver_intervenciones','ver_plan_mtto','ver_analisis_paradas','ver_catalogo_planificacion']
   }
 };
 function grupoDelArea(nombre,u){
@@ -311,7 +313,9 @@ function grupoDelArea(nombre,u){
   if(!u)return false;
   const rol=String(u.rol||'').trim();
   if(AREA_TODAS_ROLES.includes(rol)||regla.roles.includes(rol))return true;
-  const tiene=p=>{try{return typeof tienePermiso==='function'&&!!tienePermiso(p);}catch(_){return false;}};
+  const PV=window.glacialPermisosVista;
+  // Los permisos de «ver» pantallas (02d) cuentan solo si el Administrador los DIO: su valor por defecto no hace a nadie de un área.
+  const tiene=p=>{try{if(PV&&PV.CLAVES.includes(p))return Array.isArray(u.permisos)&&u.permisos.includes(p);return typeof tienePermiso==='function'&&!!tienePermiso(p);}catch(_){return false;}};
   if(regla.permisos.some(tiene))return true;
   if(nombre==='produccion'){
     if(rol==='Personalizado')return ['nuevo','paletas'].some(tiene);       // perfil a medida: por sus permisos de registro

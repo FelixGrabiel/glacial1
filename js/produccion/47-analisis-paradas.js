@@ -66,7 +66,7 @@
   function nombreLinea(k){
     try{const l=(typeof LINES!=='undefined'?LINES:[]).find(x=>x.key===k);return l?l.name:k;}catch(_){return k;}
   }
-  const puede=()=>window.glacialVista&&window.glacialVista.activo()?window.glacialVista.puedeModulo('analisis_paradas'):(typeof window.puedeVerBitacoraMtto==='function'&&window.puedeVerBitacoraMtto());
+  const puede=()=>window.glacialVista&&window.glacialVista.activo()?window.glacialVista.puedeModulo('analisis_paradas'):(typeof tienePermiso==='function'&&!!tienePermiso('ver_analisis_paradas'));   // permiso propio (09/12/2026); por defecto, quien ve la Bitácora
   function puedeConfigurar(){
     const u=typeof state!=='undefined'?state.user:null;
     if(!u)return false;

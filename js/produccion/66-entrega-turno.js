@@ -76,7 +76,7 @@
     const u=usuario();
     if(!u||!noCompartida(u))return false;
     if(window.glacialVista&&window.glacialVista.activo())return window.glacialVista.puedeModulo('entrega_turno');
-    return true;                                          // leen todos los usuarios con sesión, salvo la cuenta compartida de Mantenimiento
+    return typeof tienePermiso==='function'&&!!tienePermiso('ver_entrega_turno');   // permiso «VER Entrega de turno» (09/12/2026); por defecto todos con sesión, salvo la cuenta compartida de Mantenimiento
   }
   const esMia=doc=>!!doc&&!!doc.entregaUid&&doc.entregaUid===quien().uid;
 

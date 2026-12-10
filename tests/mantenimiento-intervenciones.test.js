@@ -149,6 +149,10 @@ function dispositivo(N,o){
   sb.tienePermiso=p=>(o.permisos||[]).includes(p);
   sb.esUsuarioSoloConsulta=u=>['Gerente General','Jefatura'].includes(String(u&&u.rol));
   sb.glacialCierresSesion=[];
+  sb.normalizarPermisosUsuario=()=>o.permisos||[];
+  // Como tienePermiso de la página (02-estado.js): los permisos de «ver» pantallas pasan por 02d-permisos-vista.js (09/12/2026).
+  vm.runInContext(leer('js/nucleo/02d-permisos-vista.js'),sb);
+  {const tp=sb.tienePermiso,PV=sb.glacialPermisosVista;sb.tienePermiso=p=>PV.CLAVES.includes(p)?PV.permitido(sb.state.user,p):tp(p);}
   vm.runInContext(leer('js/mantenimiento/67-intervenciones-motor.js'),sb);
   vm.runInContext(leer('js/mantenimiento/67b-intervenciones-datos.js'),sb);
   return sb.glacialIntervenciones;

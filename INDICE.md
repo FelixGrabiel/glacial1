@@ -222,6 +222,7 @@ Diagnóstico, modelo de datos y permisos: `docs/asistente/asistente-produccion.m
 Panel de Administración («Centro de control», solo Administrador). Diseño, reglas y etapas: `docs/00-general/panel-administracion.md`.
 Hielo Premium, Hielo en vasos y Resumen de planta: `docs/hielo/productos.md`.
 Permisos de Hielo (7 permisos finos, el Administrador los gestiona): `docs/hielo/permisos.md`.
+Permisos para VER pantallas sin permiso propio (Reporte semanal, Entrega de turno, Resúmenes, Análisis de paradas, Convocatoria, Intervenciones, Plan de mantenimiento, Velocidades/Productos/Horario): `docs/00-general/permisos-ver-pantallas.md`.
 Búsqueda de texto común a todos los buscadores (sin tildes, en cualquier orden, «3 kg» = «3kg»): `docs/00-general/busqueda.md`.
 Auditoría de seguridad 18/11/2026 (hallazgos, medidas y orden para producción): `docs/00-general/auditoria-seguridad-20261118.md`.
 Reporte Hielo y Reporte diario de producción (kg reales por bolsa, eficiencia, gráficas, Excel e imagen): `docs/hielo/reporte-hielo.md` y `docs/hielo/reporte-diario.md`.

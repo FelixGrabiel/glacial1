@@ -1341,7 +1341,7 @@ function editarPermisosUsuario(username){
     permisos==='todos';
 
 
-  const HP=window.glacialPermisosHielo;
+  const HP=window.glacialPermisosFinos||window.glacialPermisosHielo;   // Hielo + «ver» pantallas (02d)
   const seleccionados=
     todos
       ? PERMISOS_APP.map(
@@ -1712,8 +1712,8 @@ function guardarPermisosUsuario(username){
     ROLES_PLANIFICACION.includes(String(users[index].rol||'').trim());
   // Hielo: lo marcado se guarda como permiso dado; lo desmarcado que su rol traía por defecto se guarda como «-permiso» (quitado a propósito).
   const conHielo=
-    (!todos&&window.glacialPermisosHielo)
-      ? window.glacialPermisosHielo.aplicar(String(users[index].rol||'').trim(),seleccionados)
+    (!todos&&(window.glacialPermisosFinos||window.glacialPermisosHielo))
+      ? (window.glacialPermisosFinos||window.glacialPermisosHielo).aplicar(String(users[index].rol||'').trim(),seleccionados)
       : seleccionados;
   users[index].permisos=
     todos ? 'todos' : (sinPlanificacion ? [...conHielo,'-planificacion'] : conHielo);
