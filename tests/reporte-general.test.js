@@ -16,8 +16,8 @@ const P=(id,l,t,m,p,q,upp)=>({id,linea:l,fecha:F,turno:t,marca:m,presentacion:p,
 const progs=[P('a','PET1','DÍA','Scala','2.5 L',16000,324),P('c','B7L','DÍA','Aro','7 L',1200,126),P('d','B7L','DÍA','Cuisine','7 L',1600,126),P('n','PET2','NOCHE','Fontlife','1 L',8000,720)];
 const cu=(m,p,lote,hi,hf,ef,pp,pnp)=>({marca:m,presentacion:p,lote,horaInicio:hi,horaFin:hf,estadoCuadro:'FINALIZADO',produccion:{efectiva:ef},
   paradasProgramadas:pp.map(([d,t])=>({descripcion:d,tiempoMin:t})),paradasNoProgramadas:pnp.map(([d,t,e])=>({descripcion:d,tiempoMin:t,equipo:e}))});
-const records=[{id:'r1',linea:'PET1',fecha:F,grupoTurno:'DIA_INTERMEDIO',estadoRegistro:'FINALIZADO',finalizadoPor:'Luis',cuadros:[cu('Scala','2.5 L','L1','07:20','19:00',15552,[['Preparación',12]],[['Etiquetado',8,'Etiquetadora']])]},
-  {id:'r2',linea:'B7L',fecha:F,grupoTurno:'DIA_INTERMEDIO',estadoRegistro:'FINALIZADO',cuadros:[cu('Aro','7 L','L2','07:15','10:30',1180,[],[]),cu('Cuisine','7 L','L3','10:40','15:00',1300,[],[['Falla',12,'Tapadora']])]}];
+const records=[{id:'r1',linea:'PET1',fecha:F,grupoTurno:'DIA_INTERMEDIO',estadoRegistro:'FINALIZADO',finalizadoPor:'Luis',cuadros:[cu('Scala','2.5 L','L1','07:20','19:00',15552,[['Preparación',12]],[['Etiquetado',8,'Etiquetadora']])],personal:[{nombre:'Persona 01',cargo:'Operario'}]},
+  {id:'r2',linea:'B7L',fecha:F,grupoTurno:'DIA_INTERMEDIO',estadoRegistro:'FINALIZADO',cuadros:[cu('Aro','7 L','L2','07:15','10:30',1180,[],[]),cu('Cuisine','7 L','L3','10:40','15:00',1300,[],[['Falla',12,'Tapadora']])],personal:[{nombre:'Persona 02',cargo:'Operario'},{nombre:'Persona 03',cargo:'Operario'}]}];
 const k=(l,m,p,b)=>N.claveCuadro(F,b||'DIA',l,m,p);
 const insumos=[{codigo:'POLIETILENO',nombre:'Polietileno',unidad:'kg'},{codigo:'PREFORMA',nombre:'Preforma',unidad:'UND'}];
 const factores=[{insumo:'POLIETILENO',linea:'PET1',marca:'*',presentacion:'*',base:'PALETA',cantidadBase:1,factor:1.89,vigenteDesde:'2020-01-01'},
@@ -66,12 +66,13 @@ else{
 /* 01/12/2026: el Excel trae solo el turno elegido en el Asistente (Mañana + Intermedio o Noche), no los dos juntos. */
 {
   const tN=tareos.concat([{fecha:F,turno:'NOCHE',area:'Producción',personal:[per('77','PET2')]}]);
-  const base={fecha:F,programaciones:progs,records,produccionAlCorte:()=>({encontrada:false}),mermas,conciliaciones,movimientos,factores,insumos,tareos:tN};
+  const recN=records.concat([{id:'rN',linea:'PET2',fecha:F,grupoTurno:'NOCHE',turno:'NOCHE',estadoRegistro:'FINALIZADO',cuadros:[],personal:[{nombre:'Persona 77',cargo:'Operario'}]}]);
+  const base={fecha:F,programaciones:progs,records:recN,produccionAlCorte:()=>({encontrada:false}),mermas,conciliaciones,movimientos,factores,insumos,tareos:tN};
   const dia=G.modelo(Object.assign({bloque:'DIA'},base)),noche=G.modelo(Object.assign({bloque:'NOCHE'},base)),todo=G.modelo(base);
   const cod=(mm,c)=>mm.lineas.find(x=>x.codigo===c);
   ok(cod(todo,'PET2').cuadros.length===1&&cod(dia,'PET2').cuadros.length===0&&cod(noche,'PET2').cuadros.length===1,'turno Día: no trae la producción de Noche de PET2; turno Noche sí (sin turno, como antes: los dos)');
   ok(cod(dia,'PET1').cuadros.length===1&&cod(noche,'PET1').cuadros.length===0&&cod(noche,'B7L').cuadros.length===0,'turno Noche: no trae PET1 ni B7L de Día');
-  ok(!cod(dia,'PET2').personal.length&&cod(noche,'PET2').personal.length===1&&!cod(noche,'PET1').personal.length&&cod(dia,'PET1').personal.length===1,'personal: cada turno solo con su Tareo');
+  ok(!cod(dia,'PET2').personal.length&&cod(noche,'PET2').personal.length===1&&!cod(noche,'PET1').personal.length&&cod(dia,'PET1').personal.length===1,'personal: cada turno solo con el de su reporte (y su Tareo)');
   ok(cod(noche,'PET1').mermas.length===0&&cod(dia,'PET1').mermas.length===cod(todo,'PET1').mermas.length,'mermas: las de Día no salen en el de Noche');
   ok(dia.turnoTexto==='Mañana + Intermedio'&&noche.turnoTexto==='Noche'&&todo.turnoTexto==='','el modelo dice de qué turno es');
   ok(G.nombreArchivo(F,null,'DIA')==='GLACIAL_Reporte_General_'+F+'_Dia.xlsx'&&G.nombreArchivo(F,['PET2'],'NOCHE')==='GLACIAL_Resumen_PET2_'+F+'_Noche.xlsx','el nombre del archivo lleva el turno');
@@ -95,7 +96,8 @@ else{
   ok(!m2.observaciones.some(o=>/no corresponde a un cuadro/.test(o.texto)),'las mermas del supervisor quedan en su cuadro');
 }
 /* 07/12/2026 (caso PET2 05/12): el Tareo de Maquinistas trae 2 personas de PET2 sin asistencia marcada y el reporte del supervisor 7.
-   Antes el General mostraba solo los 2 del Tareo («2 registrados») y el Reporte diario 7. Ahora se juntan, sin repetir. */
+   Antes el General mostraba solo los 2 del Tareo («2 registrados») y el Reporte diario 7.
+   10/12/2026 (caso PET1 08/12, pedido del dueño): el General muestra las MISMAS personas que el Reporte diario; quien solo está en el Tareo no se suma. */
 {
   const cuM=(m,p,ef)=>cu(m,p,'L9','07:00','15:00',ef,[],[]);
   const sup=['Samame Uno','Samame Dos','Guerrero Tres','Quispe Cuatro','Rojas Cinco','Pacheco Seis','Díaz Siete'].map(n=>({nombre:n.toUpperCase(),cargo:'Operario'}));
@@ -104,12 +106,13 @@ else{
     {trabajadorId:'w3',nombre:'Siete Díaz',cargo:'MAQUINISTA',linea:'PET 2',asistencia:''}]};
   const m3=G.modelo({fecha:F,bloque:'DIA',programaciones:progs.concat([P('p3','PET2','DÍA','Scala','1 L',2000,720)]),records:records.concat([rec]),produccionAlCorte:()=>({encontrada:false}),mermas:[],conciliaciones:[],movimientos:[],factores,insumos,tareos:[maq]});
   const p3=m3.lineas.find(x=>x.codigo==='PET2');
-  ok(p3.personal.length===9,'PET2: 7 del reporte del supervisor + 2 que solo están en el Tareo = 9 (antes 2): '+p3.personal.length);
+  ok(p3.personal.length===7,'PET2: las 7 del reporte del supervisor, igual que el Reporte diario (los 2 que solo están en el Tareo no se suman): '+p3.personal.length);
   ok(p3.personal.slice(0,7).every(x=>x.asistencia==='Asistió'),'los 7 del supervisor van primero y como «Asistió» (igual que el Reporte diario)');
   const d7=p3.personal.find(x=>/DIAZ|DÍAZ/.test(x.nombre.toUpperCase()));
   ok(d7&&d7.fuente==='Reporte y Tareo'&&d7.codigo==='w3'&&d7.asistencia==='Asistió','misma persona con el nombre al revés y sin tilde se cuenta una vez, con el código del Tareo');
-  ok(p3.personal.filter(x=>x.fuente==='Solo Tareo').map(x=>x.asistencia).join()==='Sin registro,Sin registro','quien solo está en el Tareo conserva «Sin registro»');
+  ok(!p3.personal.some(x=>/PACHECO MIERES|RODRIGUEZ ALEMNIS/.test(x.nombre)),'quien solo está en el Tareo de Maquinistas no aparece en la línea');
   if(ExcelJS){const ws=G.escribir(ExcelJS,m3,{}).worksheets.find(w=>/PET2/.test(w.name));const tx=[];ws.eachRow(r=>tx.push(r.values.join('|')));
-    ok(tx.some(t=>/7 en el reporte del supervisor \(como el Reporte diario\) · 2 solo en el Tareo \(PACHECO MIERES LUIS, RODRIGUEZ ALEMNIS\)/.test(t)),'Excel: debajo de TOTAL PERSONAL dice cuántos vienen del reporte del supervisor y quiénes solo del Tareo');}
+    ok(['SAMAME UNO','SAMAME DOS','GUERRERO TRES','QUISPE CUATRO','ROJAS CINCO','PACHECO SEIS'].every(n=>tx.some(t=>t.includes(n)))&&!tx.some(t=>/PACHECO MIERES|RODRIGUEZ ALEMNIS|solo en el Tareo/.test(t)),'Excel: la tabla de personal tiene a los del supervisor y no a los que solo están en el Tareo');
+    ok(tx.some(t=>/las mismas personas que el Reporte diario/.test(t)),'Excel: la nota bajo TOTAL PERSONAL dice que son las mismas personas que el Reporte diario');}
 }
 console.log(fallas?fallas+' fallas':'todo correcto');process.exit(fallas?1:0);
