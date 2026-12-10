@@ -47,6 +47,10 @@ ok(N.red(pol.factorPorUnd,8)===N.red(1.89/324,8)&&pol.saldoInicial===2&&pol.sald
 ok(L('PET1').insumos.find(x=>x.insumo==='Preforma').saldoInicial===null,'saldo no registrado queda vacío (el Excel muestra «Pendiente de conciliación»), no 0');
 ok(L('B7L').personal.length===2&&L('PET1').personal.length===1&&m.apoyo.length===1&&m.apoyo[0].asignacion==='Sin asignar','personal por línea sin duplicar (Día + Intermedio una vez), sin Mantenimiento; sin línea → Resumen');
 ok(L('B7L').personal.find(p=>p.codigo==='03').asistencia==='Falta','asistencia distinta de «Asistió» se conserva (el Excel la marca en rojo)');
+/* 10/12/2026: validar quién vino sin comparar reportes (cruce reporte del supervisor ↔ Tareo) */
+ok(L('B7L').personal.find(p=>p.codigo==='02').validacion==='Confirmado'&&L('B7L').personal.find(p=>p.codigo==='03').validacion==='Tareo: Falta','cruce con el Tareo: presente → «Confirmado»; falta en el Tareo → «Tareo: Falta»');
+ok(m.observaciones.some(o=>o.nivel==='atencion'&&/: 1 persona\(s\) del reporte del supervisor sin confirmar en el Tareo — Persona 03 \(tareo: Falta/.test(o.texto)),'observación con quién revisar (solo los no confirmados)');
+ok(m.observaciones.filter(o=>/sin confirmar en el Tareo/.test(o.texto)).length===1,'línea con todo confirmado: sin observación');
 
 let ExcelJS=null;try{ExcelJS=require('exceljs');}catch(_){ExcelJS=null;}
 if(!ExcelJS){console.log('• ExcelJS no está instalado aquí: se omite la comprobación del libro (ver docs/asistente/asistente-produccion.md).');}
@@ -111,8 +115,12 @@ else{
   const d7=p3.personal.find(x=>/DIAZ|DÍAZ/.test(x.nombre.toUpperCase()));
   ok(d7&&d7.fuente==='Reporte y Tareo'&&d7.codigo==='w3'&&d7.asistencia==='Asistió','misma persona con el nombre al revés y sin tilde se cuenta una vez, con el código del Tareo');
   ok(!p3.personal.some(x=>/PACHECO MIERES|RODRIGUEZ ALEMNIS/.test(x.nombre)),'quien solo está en el Tareo de Maquinistas no aparece en la línea');
+  ok(d7.validacion==='Tareo: sin marcar'&&p3.personal.filter(x=>x.validacion==='No está en el Tareo').length===6,'en el Tareo sin asistencia marcada → «Tareo: sin marcar»; los que no están → «No está en el Tareo»');
+  ok(p3.soloTareo.length===2&&p3.soloTareo.every(x=>x.area==='Maquinistas'&&x.fuente==='Solo Tareo'),'los 2 que solo están en el Tareo de Maquinistas van aparte (se muestran, no cuentan)');
   if(ExcelJS){const ws=G.escribir(ExcelJS,m3,{}).worksheets.find(w=>/PET2/.test(w.name));const tx=[];ws.eachRow(r=>tx.push(r.values.join('|')));
-    ok(['SAMAME UNO','SAMAME DOS','GUERRERO TRES','QUISPE CUATRO','ROJAS CINCO','PACHECO SEIS'].every(n=>tx.some(t=>t.includes(n)))&&!tx.some(t=>/PACHECO MIERES|RODRIGUEZ ALEMNIS|solo en el Tareo/.test(t)),'Excel: la tabla de personal tiene a los del supervisor y no a los que solo están en el Tareo');
-    ok(tx.some(t=>/las mismas personas que el Reporte diario/.test(t)),'Excel: la nota bajo TOTAL PERSONAL dice que son las mismas personas que el Reporte diario');}
+    ok(['SAMAME UNO','SAMAME DOS','GUERRERO TRES','QUISPE CUATRO','ROJAS CINCO','PACHECO SEIS'].every(n=>tx.some(t=>t.includes(n)))&&!tx.some(t=>/PACHECO MIERES|RODRIGUEZ ALEMNIS/.test(t)&&!/Solo en el Tareo \(no cuenta\)/.test(t)),'Excel: la tabla de personal tiene a los del supervisor y no a los que solo están en el Tareo');
+    ok(tx.some(t=>/las mismas personas que el Reporte diario\) · 0 confirmados con el Tareo · 7 sin confirmar: .*Solo en el Tareo \(no cuenta\): PACHECO MIERES LUIS, RODRIGUEZ ALEMNIS/.test(t)),'Excel: la nota dice cuántos confirma el Tareo, quiénes no y quiénes solo están en el Tareo');}
+  const pan=fs.readFileSync(R+'/js/asistente/83-asistente-reportes-pantalla.js','utf8');
+  ok(/function personalValidado\(l\)/.test(pan)&&/Personal cuadrado:/.test(pan)&&/para revisar<\/b> antes de ingresar/.test(pan)&&/Solo en el Tareo/.test(pan),'Asistente › Ver y corregir: personal con su estado (Confirmado / revisar / solo en el Tareo) y resumen «Personal cuadrado»');
 }
 console.log(fallas?fallas+' fallas':'todo correcto');process.exit(fallas?1:0);
