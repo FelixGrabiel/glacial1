@@ -37,3 +37,9 @@ Cambio del 09/12/2026 (pedido del dueño: «las horas extras en los feriados se 
 
 ## Pruebas
 `tests/feriados.test.js` (calendario, Semana Santa, ajustes del Administrador, Asistió → Feriado trabajado en las tres áreas, horas, horas en feriado aparte) · `tests/feriados.e2e.js` (navegador: aviso y botón, Resumen 11 h en feriado vs 2 h extras, Panel › Feriados guarda con versión y motivo) · `supabase/pruebas/feriados_admin_config.sql` (8 casos del servidor).
+
+## Estados «Descanso por feriado» y «Falta injustificada» (10/12/2026)
+Pedido de Mantenimiento. Dos opciones nuevas en la asistencia del tareo (todas las áreas):
+- **Descanso por feriado**: no trabajó porque era feriado, o lo toma a cambio de un feriado trabajado. Se puede elegir **cualquier día** (no solo los del calendario). Cuenta en **Descansos**, no lleva horas; en el Excel/imagen de RRHH sale «DESC. FERIADO».
+- **Falta injustificada**: la falta ya se revisó y **no** se justificó («Falta por justificar» sigue siendo la pendiente). Cuenta en **Faltas**, no lleva horas; en RRHH sale «FALTA INJUST.» en rojo.
+Ambas tienen columna propia en el Resumen mensual (pantalla y Excel), en la ficha de la persona y en los indicadores del Excel del día. Los tareos ya guardados no cambian. Prueba: `tests/tareo-estados-nuevos.test.js`.

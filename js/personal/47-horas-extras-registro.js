@@ -143,6 +143,45 @@
     }));
     return [...vistos.values()].sort((a, b) => String(a.trabajadorNombre).localeCompare(String(b.trabajadorNombre), 'es', { sensitivity: 'base' }));
   }
+  /* 10/12/2026: el horario de ESE día sale del tareo (ingreso y salida que marcó el supervisor), para no escribirlo otra vez.
+     Devuelve null si la persona no está en el tareo de esa fecha; si está pero falta ingreso o salida, { incompleto: true }.
+     «extraIni» = desde qué hora pasa la jornada normal del tareo (jornada laborada − jornadaNormal, contado hacia atrás desde la salida). */
+  function horarioTareo(area, fecha, dato) {
+    if (!dato || !dato.trabajadorNombre) return null;
+    const nombreArea = NOMBRE_AREA[area], k = N.claveTrabajador(dato);
+    const tareos = (typeof obtenerTareos === 'function' ? obtenerTareos() : []).filter(t => t && t.fecha === fecha && typeof tareoAreaDe === 'function' && tareoAreaDe(t) === nombreArea);
+    for (const t of tareos) {
+      const p = (t.personal || []).concat(t.personalPorDia || []).find(x => x && !x.eliminada && N.claveTrabajador({ trabajadorId: String(x.trabajadorId || x.id || ''), trabajadorNombre: x.nombre, dni: x.dni || '' }) === k);
+      if (!p) continue;
+      const turno = N.TURNOS.includes(t.turno) ? t.turno : '';
+      if (!p.horaIngreso || !p.horaSalida) return { incompleto: true, turno };
+      const ref = typeof calcularMinutosRefrigerio === 'function' && p.salidaRefrigerio && p.retornoRefrigerio ? calcularMinutosRefrigerio(p.salidaRefrigerio, p.retornoRefrigerio) : 0;
+      const total = N.totalHoras(p.horaIngreso, p.horaSalida) || 0;
+      const laborada = Math.round(total * 60) - (ref || 0), prog = Math.round((Number(t.jornadaNormal) || 8) * 60), sobra = laborada - prog;
+      let extraIni = '';
+      if (sobra > 0) { const fin = N.hmAMin(p.horaSalida), m = ((fin - sobra) % 1440 + 1440) % 1440; extraIni = pad(Math.floor(m / 60)) + ':' + pad(m % 60); }
+      return { turno, ingreso: p.horaIngreso, salida: p.horaSalida, total, laborada, prog, sobra, extraIni };
+    }
+    return null;
+  }
+  function aplicarHorarioTareo(F, modo) {
+    const h = horarioTareo(E.area, F.fecha, F);
+    if (!h || h.incompleto) { if (h && h.turno) F.turno = h.turno; F.modoTareo = ''; return; }
+    if (h.turno) F.turno = h.turno;
+    if (modo === 'extra' && h.extraIni) { F.horaInicio = h.extraIni; F.horaFin = h.salida; F.modoTareo = 'extra'; }
+    else { F.horaInicio = h.ingreso; F.horaFin = h.salida; F.modoTareo = 'todo'; }
+  }
+  function htmlHorarioTareo(F) {
+    if (F.id || !F.trabajadorNombre) return '';
+    const h = horarioTareo(E.area, F.fecha, F);
+    if (!h) return '<small class="he-nota" id="he-tareo">Esta persona no está en el tareo de ese día: escribe las horas a mano.</small>';
+    if (h.incompleto) return '<div class="he-tareo" id="he-tareo">El tareo de ese día aún no tiene ingreso/salida de esta persona: escribe las horas a mano.</div>';
+    const chip = (modo, txt, ok) => `<button type="button" class="he-chip ${F.modoTareo === modo ? 'on' : ''}" ${ok ? '' : 'disabled'} onclick="glacialHorasExtras.usarTareo('${modo}')">${txt}</button>`;
+    return `<div class="he-tareo" id="he-tareo"><b>Del tareo ${fechaCorta(F.fecha)}${h.turno ? ' · ' + esc(h.turno) : ''}</b>
+      <div>Ingreso ${esc(h.ingreso)} · Salida ${esc(h.salida)} · ${N.textoHoras(h.laborada / 60)}${h.sobra > 0 ? ` · jornada ${N.textoHoras(h.prog / 60)} → ${N.textoHoras(h.sobra / 60)} por encima` : ` · no pasa la jornada de ${N.textoHoras(h.prog / 60)}`}</div>
+      <div class="he-chips">${chip('todo', 'Todo el horario ' + esc(h.ingreso) + '–' + esc(h.salida), true)}${chip('extra', h.extraIni ? 'Solo lo que pasa la jornada ' + esc(h.extraIni) + '–' + esc(h.salida) : 'Solo lo que pasa la jornada', !!h.extraIni)}</div></div>`;
+  }
+
   function autorizadores(area) {
     const roles = (typeof HORAS_EXTRAS_AUTORIZADORES !== 'undefined' && HORAS_EXTRAS_AUTORIZADORES[area]) || [];
     const lista = typeof loadUsers === 'function' ? loadUsers() : [];
@@ -272,6 +311,7 @@
         ${F.id && F.trabajadorNombre && !cands.some(c => N.claveTrabajador(c) === claveSel) ? `<option value="${esc(claveSel)}" selected>${esc(F.trabajadorNombre)}</option>` : ''}
       </select>
       ${cands.length ? '' : '<small class="he-nota">No hay personal en el tareo de esa fecha. Abre el tareo del día para que aparezca.</small>'}
+      ${htmlHorarioTareo(F)}
       <div class="he-fila"><div><label>Inicio ${req}</label><input type="time" id="he-ini" value="${esc(F.horaInicio)}" oninput="glacialHorasExtras.campo('horaInicio',this.value)"></div>
         <div><label>Fin ${req}</label><input type="time" id="he-fin" value="${esc(F.horaFin)}" oninput="glacialHorasExtras.campo('horaFin',this.value)"></div>
         <div><label>Total</label><input type="text" id="he-total" readonly value="${total ? N.textoHoras(total) : '—'}"></div></div>
@@ -326,6 +366,9 @@
     .he-card{background:#fff;border:1px solid #dce5ec;border-radius:12px;padding:14px;margin-bottom:12px}
     .he-card label{display:block;font-weight:600;font-size:12px;margin:9px 0 3px;color:#41525e}.he-card select,.he-card input,.he-card textarea{width:100%;box-sizing:border-box;border:1px solid #cfdbe3;border-radius:8px;padding:7px 9px;font:inherit;background:#fff}
     .he-card input[readonly]{background:#f2f6f9}.he-req{color:#c4472b}.he-nota{color:#5a6b78;font-weight:400}
+    .he-tareo{background:#eef6fb;border:1px solid #cfe0f2;border-radius:10px;padding:8px 10px;margin:8px 0;font-size:14px;color:#033350}
+    .he-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.he-chip{border:1px solid #9cc3dd;background:#fff;color:#033350;border-radius:999px;padding:4px 10px;font-size:13px;cursor:pointer}
+    .he-chip.on{background:#0b6e99;border-color:#0b6e99;color:#fff}.he-chip:disabled{opacity:.45;cursor:default}
     .he-fila{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.he-acciones{display:flex;gap:8px;justify-content:flex-end;margin-top:12px}
     .he-falta{color:#8a5a1e;font-size:12px;margin-top:6px;min-height:14px}.he-error{color:#a32020;font-size:13px;margin-top:6px}.he-aviso{background:#e6f6ec;border:1px solid #b6e0c4;color:#1d6b3a;border-radius:8px;padding:8px 12px;margin-bottom:10px}
     .he-kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:12px}.he-kpis div{background:#fff;border:1px solid #dce5ec;border-left:5px solid var(--c,#9aa9b8);border-radius:12px;padding:10px 14px}
@@ -495,14 +538,19 @@
     guardar, anular,
     vista(v) { E.vista = v; E.error = ''; E.aviso = ''; pintar(); },
     area(a) { E.area = a; E.form = acceso().escribir.includes(a) ? formVacio(a, E.fecha) : null; E.error = ''; E.aviso = ''; pintar(); },
-    fecha(f) { if (!N.fechaOk(f)) return; E.fecha = f; if (E.form && !E.form.id) E.form.fecha = f; E.error = ''; E.aviso = ''; pintar(); },
+    fecha(f) { if (!N.fechaOk(f)) return; E.fecha = f; if (E.form && !E.form.id) { E.form.fecha = f; if (E.form.trabajadorNombre && E.form.modoTareo) aplicarHorarioTareo(E.form, E.form.modoTareo); } E.error = ''; E.aviso = ''; pintar(); },
     elegirTrabajador(clave) {
       if (!E.form) return;
       const c = candidatos(E.area, E.form.fecha).find(x => N.claveTrabajador(x) === clave);
       Object.assign(E.form, c ? { trabajadorId: c.trabajadorId, trabajadorNombre: c.trabajadorNombre, dni: c.dni, cargo: c.cargo } : { trabajadorId: '', trabajadorNombre: '', dni: '', cargo: '' });
-      actualizarEstadoForm();
+      if (c && !E.form.id) aplicarHorarioTareo(E.form, 'todo');   // horario del tareo de ese día (se puede cambiar a mano)
+      repintarForm(); actualizarEstadoForm();
     },
-    campo(nombre, valor) { if (!E.form) return; E.form[nombre] = valor; E.error = ''; const er = document.getElementById('he-error'); if (er) er.textContent = ''; actualizarEstadoForm(); },
+    usarTareo(modo) {
+      if (!E.form || E.form.id) return;
+      aplicarHorarioTareo(E.form, modo); repintarForm(); actualizarEstadoForm();
+    },
+    campo(nombre, valor) { if (!E.form) return; E.form[nombre] = valor; if (nombre === 'horaInicio' || nombre === 'horaFin') { E.form.modoTareo = ''; document.querySelectorAll('#he-tareo .he-chip.on').forEach(b => b.classList.remove('on')); } E.error = ''; const er = document.getElementById('he-error'); if (er) er.textContent = ''; actualizarEstadoForm(); },
     editar(id) { const r = todos().find(x => x.id === id); if (!r || !puedeEscribir(r.area)) return; E.area = r.area; E.fecha = r.fecha; E.form = formDe(r); E.error = ''; E.aviso = ''; E.vista = 'registro'; pintar(); const f = document.getElementById('he-form'); if (f && f.scrollIntoView) f.scrollIntoView({ block: 'center' }); },
     cancelarEdicion() { E.form = formVacio(E.area, E.fecha); E.error = ''; pintar(); },
     pedirAnular(id) { const r = todos().find(x => x.id === id); if (r) modal(htmlPedirAnular(r)); },

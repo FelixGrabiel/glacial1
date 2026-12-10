@@ -39,8 +39,10 @@ const TAREO_ESTADOS_ASISTENCIA = [
     'Asistió',
     'Falta por justificar',
     'Falta justificada',
+    'Falta injustificada',
     'Descanso',
     'Descanso médico',
+    'Descanso por feriado',
     'Vacaciones',
     'Suspensión',
     'Licencia sin goce',
@@ -671,6 +673,10 @@ function tareoEstadoCanonico(valor) {
 
     if (texto === 'descanso') return 'Descanso';
     if (texto === 'descanso medico') return 'Descanso médico';
+    /* 10/12/2026 (pedido de Mantenimiento): «Falta injustificada» = ya revisada y NO justificada (la «por justificar» sigue
+       siendo la pendiente); «Descanso por feriado» = no trabajó por el feriado o lo toma a cambio de uno. Ninguna lleva horas. */
+    if (texto === 'falta injustificada') return 'Falta injustificada';
+    if (texto === 'descanso por feriado') return 'Descanso por feriado';
     if (texto === 'vacaciones') return 'Vacaciones';
     if (texto === 'suspension') return 'Suspensión';
     if (texto === 'licencia sin goce' || texto === 'licencia sin goce') return 'Licencia sin goce';
@@ -694,8 +700,8 @@ function tareoEstadoCanonico(valor) {
    Grupos (siempre suman el total de personas):
      Presentes      = Asistió + Feriado trabajado + Comisión / trabajo externo
                       («en comisión» = los de Comisión / trabajo externo)
-     Faltas         = Falta por justificar + Falta justificada
-     Descansos      = Descanso + Descanso médico
+     Faltas         = Falta por justificar + Falta justificada + Falta injustificada
+     Descansos      = Descanso + Descanso médico + Descanso por feriado
      Otros ausentes = Vacaciones, Suspensión, licencias y fallecimiento
                       de familiar directo
      Sin registrar  = sin estado
@@ -727,8 +733,8 @@ function tareoAvisoFeriado(tareo) {
     return `<div class="tareo-aviso-feriado" role="status" style="background:#fff4e5;border:1px solid #f3c98b;color:#7a4a00;border-radius:12px;padding:10px 14px;margin:0 0 12px;font-size:14px">🎌 <b>${escaparHTML(f.origen === 'nacional' ? 'Feriado nacional' : 'Feriado / día no laborable')}: ${escaparHTML(f.nombre)}.</b> Quien trabaje este día queda como <b>«Feriado trabajado»</b> (en vez de «Asistió»); sus horas extras se cuentan igual que un día normal.</div>`;
 }
 const TAREO_ESTADO_COMISION = 'Comisión / trabajo externo';
-const TAREO_ESTADOS_FALTA = ['Falta por justificar', 'Falta justificada'];
-const TAREO_ESTADOS_DESCANSO = ['Descanso', 'Descanso médico'];
+const TAREO_ESTADOS_FALTA = ['Falta por justificar', 'Falta justificada', 'Falta injustificada'];
+const TAREO_ESTADOS_DESCANSO = ['Descanso', 'Descanso médico', 'Descanso por feriado'];
 
 /* Devuelve: 'presentes' | 'faltas' | 'descansos' | 'otros' | 'sinRegistrar' */
 function tareoGrupoAsistencia(estado) {
@@ -2449,11 +2455,11 @@ function obtenerPrioridadAsistencia(
 
     if (!estado) return 0;
     if (estado === 'asistio') return 1;
-    if (estado === 'descanso') return 2;
+    if (estado === 'descanso' || estado === 'descanso por feriado') return 2;
     if (estado === 'vacaciones') return 3;
     if (estado === 'descanso medico') return 4;
     if (estado === 'falta justificada') return 5;
-    if (estado === 'falta por justificar') return 6;
+    if (estado === 'falta por justificar' || estado === 'falta injustificada') return 6;
 
     return 7;
 }
@@ -7950,6 +7956,8 @@ function tareoResumenDeRegistros(registros, año, mes) {
         diasTrabajados: 0,       // Asistió + Feriado trabajado + Comisión externa
         faltasPorJustificar: 0,
         faltasJustificadas: 0,
+        faltasInjustificadas: 0,
+        descansosFeriado: 0,
         descansos: 0,
         descansosMedicos: 0,
         vacaciones: 0,
@@ -7986,6 +7994,8 @@ function tareoResumenDeRegistros(registros, año, mes) {
         else if (estado === 'Falta justificada') r.faltasJustificadas++;
         else if (estado === 'Descanso') r.descansos++;
         else if (estado === 'Descanso médico') r.descansosMedicos++;
+        else if (estado === 'Falta injustificada') r.faltasInjustificadas++;
+        else if (estado === 'Descanso por feriado') r.descansosFeriado++;
         else if (estado === 'Vacaciones') r.vacaciones++;
 
         r.horas += tareoHorasValidas(persona);
@@ -8152,8 +8162,10 @@ function tareoAbrirFicha(clave, tareoId) {
                         ${dato('Días trabajados', resumen.diasTrabajados)}
                         ${dato('Faltas por justificar', resumen.faltasPorJustificar)}
                         ${dato('Faltas justificadas', resumen.faltasJustificadas)}
+                        ${dato('Faltas injustificadas', resumen.faltasInjustificadas)}
                         ${dato('Descansos', resumen.descansos)}
                         ${dato('Descanso médico', resumen.descansosMedicos)}
+                        ${dato('Descanso por feriado', resumen.descansosFeriado)}
                         ${dato('Vacaciones', resumen.vacaciones)}
                         ${dato('Tardanzas', resumen.tardanzas ? `${resumen.tardanzas} (${formatearMinutos(resumen.minutosTardanza)})` : '0')}
                         ${dato('Horas trabajadas', `${formatearHoras(resumen.horas)} h`)}
@@ -8875,7 +8887,7 @@ function tareoClaseEstado(
 
     if (!texto) return 'pendiente';
     if (texto === 'asistio') return 'asistio';
-    if (texto === 'falta por justificar') return 'falta';
+    if (texto === 'falta por justificar' || texto === 'falta injustificada') return 'falta';
 
     if (
         texto === 'falta justificada' ||
@@ -10406,6 +10418,8 @@ function obtenerResumenMensualTareo(
         descansos: 0,
         vacaciones: 0,
         descansosMedicos: 0,
+        injustificadas: 0,       // Falta injustificada (10/12/2026)
+        descansosFeriado: 0,     // Descanso por feriado (10/12/2026)
         tardanzas: 0,
         minutosTardanza: 0,
         horasTrabajadas: 0,
@@ -10506,6 +10520,14 @@ function obtenerResumenMensualTareo(
 
                     case 'Descanso médico':
                         resumen.descansosMedicos++;
+                        break;
+
+                    case 'Falta injustificada':
+                        resumen.injustificadas++;
+                        break;
+
+                    case 'Descanso por feriado':
+                        resumen.descansosFeriado++;
                         break;
                 }
 
@@ -10878,7 +10900,9 @@ function actualizarResumenMensualTareo() {
                                 <th>Días trabajados</th>
                                 <th>F. por justif.</th>
                                 <th>F. justif.</th>
+                                <th>F. injustif.</th>
                                 <th>Descansos</th>
+                                <th>Desc. feriado</th>
                                 <th>Vacaciones</th>
                                 <th>Médico</th>
                                 <th>Tardanzas</th>
@@ -10912,7 +10936,11 @@ function actualizarResumenMensualTareo() {
 
                                     <td>${item.permisos}</td>
 
+                                    <td>${item.injustificadas}</td>
+
                                     <td>${item.descansos}</td>
+
+                                    <td>${item.descansosFeriado}</td>
 
                                     <td>${item.vacaciones}</td>
 
@@ -11205,6 +11233,18 @@ function exportarTareoExcel(id) {
                 tareoEstadoCanonico(persona.asistencia) === 'Descanso médico'
         ).length;
 
+    const injustificadas =
+        personal.filter(
+            persona =>
+                tareoEstadoCanonico(persona.asistencia) === 'Falta injustificada'
+        ).length;
+
+    const descansosFeriado =
+        personal.filter(
+            persona =>
+                tareoEstadoCanonico(persona.asistencia) === 'Descanso por feriado'
+        ).length;
+
     const tardanzas = gAsis.tardanzas;
 
     const horasTrabajadas =
@@ -11339,14 +11379,28 @@ function exportarTareoExcel(id) {
 
         {
             'Indicador':
-                'Total faltas (por justificar + justificadas)',
+                'Faltas injustificadas',
+            'Valor':
+                injustificadas
+        },
+
+        {
+            'Indicador':
+                'Descanso por feriado',
+            'Valor':
+                descansosFeriado
+        },
+
+        {
+            'Indicador':
+                'Total faltas (por justificar + justificadas + injustificadas)',
             'Valor':
                 gAsis.faltas
         },
 
         {
             'Indicador':
-                'Total descansos (descanso + descanso médico)',
+                'Total descansos (descanso + descanso médico + por feriado)',
             'Valor':
                 gAsis.descansos
         },
@@ -12003,7 +12057,9 @@ function exportarResumenMensualTareo() {
                 'Días trabajados': item.diasTrabajados,
                 'Faltas por justificar': item.faltas,
                 'Faltas justificadas': item.permisos,
+                'Faltas injustificadas': item.injustificadas,
                 'Descansos': item.descansos,
+                'Descansos por feriado': item.descansosFeriado,
                 'Vacaciones': item.vacaciones,
                 'Descanso médico': item.descansosMedicos,
                 'Tardanzas': item.tardanzas,

@@ -40,7 +40,7 @@ const FAKE = `(() => {
     state.user = { rol: 'Supervisor', nombre: 'M. Díaz', username: 'mdiaz', permisos: ['tareoProduccion', 'horasExtras', 'tareoGeneral'] }; state.showWelcome = false; window._recordsReady = true;
     _usersCache = [{ username: 'rtorres', nombre: 'R. Torres', rol: 'Jefe de Operaciones' }, { username: 'jprod', nombre: 'J. Prod', rol: 'Jefe de Producción' }, { username: 'otro', nombre: 'Operario X', rol: 'Operario' }];
     const P = (id, nombre, dni, cargo) => ({ id, trabajadorId: id, nombre, dni, cargo, asistencia: 'Asistió', horaIngreso: '07:00' });
-    _tareosCache = [{ id: 'tp1', fecha: hoy, turno: 'Día', area: 'Producción', estado: 'Abierto', jornadaNormal: 8, creadoPor: 'mdiaz', personal: [P('t1', 'Pérez Ramos, Luis', '12345678', 'Operario'), P('t2', 'Quispe, Ana', '87654321', 'Operaria'), P('t3', 'Mamani, José', '11112222', 'Operario')], personalPorDia: [] }];
+    _tareosCache = [{ id: 'tp1', fecha: hoy, turno: 'Día', area: 'Producción', estado: 'Abierto', jornadaNormal: 8, creadoPor: 'mdiaz', personal: [P('t1', 'Pérez Ramos, Luis', '12345678', 'Operario'), Object.assign(P('t2', 'Quispe, Ana', '87654321', 'Operaria'), { horaSalida: '19:00', salidaRefrigerio: '12:00', retornoRefrigerio: '13:00' }), P('t3', 'Mamani, José', '11112222', 'Operario')], personalPorDia: [] }];
     Object.defineProperty(auth, 'currentUser', { value: { uid: 'uid-mdiaz' }, configurable: true });
     window.tareoAuditoriaRegistrar = ev => { (window.__aud = window.__aud || []).push(ev); };
     window.tareoAuditoriaEvento = (t, accion, campo, extra) => Object.assign({ accion, campo, area: t.area }, extra);
@@ -77,6 +77,14 @@ const FAKE = `(() => {
   await llenar(2, '22:00', '23:00', 'Otro', 'Otro tramo que se solapa con el anterior', 'R. Torres · Jefe de Operaciones');
   await D.page.click('#he-guardar'); await D.page.waitForFunction(() => /Choca con otro registro/.test(document.getElementById('he-error').textContent));
   ok(await D.page.evaluate(() => window.__col.horasExtras.size === 1), 'un tramo solapado de la misma persona se rechaza con aviso y no se guarda');
+  /* 10/12/2026: al elegir al trabajador, el horario sale del tareo de ese día */
+  await D.page.selectOption('#he-trab', { index: 3 });
+  const ht = await D.page.evaluate(() => ({ ini: document.getElementById('he-ini').value, fin: document.getElementById('he-fin').value, tot: document.getElementById('he-total').value, turno: document.getElementById('he-turno').value, caja: (document.getElementById('he-tareo') || {}).innerText || '' }));
+  ok(ht.ini === '07:00' && ht.fin === '19:00' && ht.turno === 'Día' && /Ingreso 07:00 · Salida 19:00 · 11 h/.test(ht.caja) && /3 h por encima/.test(ht.caja), 'al elegir al trabajador se llena con el horario del tareo (07:00–19:00, Día; 11 h con refrigerio, 3 h por encima): ' + JSON.stringify(ht));
+  await D.page.click('#he-tareo .he-chip >> text=Solo lo que pasa la jornada');
+  ok(await D.page.evaluate(() => document.getElementById('he-ini').value === '16:00' && document.getElementById('he-fin').value === '19:00' && document.getElementById('he-total').value === '3 h'), '«Solo lo que pasa la jornada» pone 16:00–19:00 (3 h)');
+  await D.page.selectOption('#he-trab', { index: 1 });
+  ok(await D.page.evaluate(() => /aún no tiene ingreso\/salida/.test(document.getElementById('he-tareo').innerText)), 'si el tareo no tiene la salida, lo dice y se escribe a mano');
   /* cruce de medianoche */
   await llenar(3, '22:00', '02:00', 'Parada o avería', 'Recuperar volumen tras falla de llenadora', 'J. Prod · Jefe de Producción');
   ok(await D.page.evaluate(() => document.getElementById('he-total').value === '4 h'), '22:00 → 02:00 cuenta 4 h (cruza medianoche)');
