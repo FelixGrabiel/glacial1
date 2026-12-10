@@ -757,12 +757,15 @@
   function tramosReporte(r,noche){
     const cuadros=Array.isArray(r&&r.cuadros)&&r.cuadros.length?r.cuadros:[r||{}];
     const min=h=>{const m=/^(\d{1,2}):(\d{2})/.exec(String(h||'').trim());return m?(+m[1])*60+(+m[2]):null;};
+    /* 10/12/2026 (PET2 07/12 DÍA: Scala 1 L 10:00–15:00 y Scala 625 ml 16:00–19:00 en dos reportes): el producto es marca + PRESENTACIÓN.
+       Antes se comparaba solo la marca: los dos «Scala» se tomaban como versiones del mismo reporte y contaba solo el último finalizado. */
+    const clave=q=>String(q.marca).trim().toLowerCase()+'|'+String(q.presentacion||'').trim().toLowerCase();
     return cuadros.filter(q=>q&&String(q.marca||'').trim()).map(q=>{
       let i=min(q.horaInicio),f=min(q.horaFin);
-      if(i===null||f===null)return {marca:String(q.marca).trim().toLowerCase(),i:null,f:null};
+      if(i===null||f===null)return {marca:clave(q),i:null,f:null};
       if(noche&&i<720){i+=1440;f+=1440;}
       if(f<=i)f+=1440;
-      return {marca:String(q.marca).trim().toLowerCase(),i,f};
+      return {marca:clave(q),i,f};
     });
   }
   function reportesComplementarios(a,b,noche){
@@ -770,7 +773,7 @@
     if(!ta.length||!tb.length)return false;
     if(ta.concat(tb).some(t=>t.i===null))return false;                 // sin horario no se puede comprobar: no se suma
     const marcas=new Set(ta.map(t=>t.marca));
-    if(tb.some(t=>marcas.has(t.marca)))return false;                    // repite marca: es otra versión del mismo reporte
+    if(tb.some(t=>marcas.has(t.marca)))return false;                    // repite marca y presentación: es otra versión del mismo reporte
     return ta.every(x=>tb.every(y=>Math.min(x.f,y.f)-Math.max(x.i,y.i)<=TOLERANCIA_CRUCE_MIN||cambioCortoDentro(x,y)));
   }
   /* 04/12/2026 (PET1 02/12 DÍA): un cambio corto de otra marca DENTRO del horario de la otra (Aro 14:00–14:50 en medio de
