@@ -662,8 +662,8 @@ Qué se ve:
 | Grupo | Estados | Ejemplo |
 |---|---|---|
 | **Asistieron (presentes)** | Asistió, Feriado trabajado, Comisión / trabajo externo | 6 |
-| **Faltas** | Falta por justificar, Falta justificada (incluye las antiguas «Falta» y «Permiso») | 4 |
-| **Descansos** | Descanso, Descanso médico | 2 |
+| **Faltas** | Falta por justificar, Falta justificada, Falta injustificada (10/12/2026) (incluye las antiguas «Falta» y «Permiso») | 4 |
+| **Descansos** | Descanso, Descanso médico, Descanso por feriado (10/12/2026) | 2 |
 | **Otros ausentes** | Vacaciones, Suspensión, Licencias, Fallecimiento de familiar directo | 3 |
 | **Sin registrar** | estado vacío | 1 |
 | **Tardanzas** | persona con minutos de tardanza > 0 **entre los presentes**; se cuenta aparte y no cambia el grupo | 2 |

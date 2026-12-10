@@ -237,7 +237,7 @@
   window.tareoListaUnica=tareoListaUnica;
 
   /* ---------- resumen y utilidades de cálculo ---------- */
-  const FALTAS=['Falta por justificar','Falta justificada'];
+  const FALTAS=['Falta por justificar','Falta justificada','Falta injustificada'];
   function resumir(filas){
     // Criterio único de asistencia (13-tareo.js: tareoResumenAsistencia).
     const g=tareoResumenAsistencia(filas,{estado:f=>f.estado,tardanza:f=>f.tardanza});
@@ -291,7 +291,9 @@
     'Asistió':['FFC6EFCE','FF1E6B33'],
     'Falta por justificar':['FFFFC7CE','FF9C0006'],
     'Falta justificada':['FFFFEB9C','FF9C5700'],
+    'Falta injustificada':['FFFFC7CE','FF9C0006'],
     'Descanso':['FFE7E9EC','FF555F69'],
+    'Descanso por feriado':['FFE7E9EC','FF555F69'],
     '':['FFDDEBF7','FF1F4E79']
   };
   const borde={style:'thin',color:{argb:'FFD0D7DE'}};
@@ -608,7 +610,7 @@
     'Maquinistas':[{clave:'maquinistas',titulo:'Maquinistas',grupos:['MAQ','OPE','SIN','DIA'],maxFilas:60}]
   };
   const ESTADO_CORTO={
-    'Falta por justificar':'FALTA','Falta justificada':'FALTA JUSTIF.','Descanso':'DESCANSO',
+    'Falta por justificar':'FALTA','Falta justificada':'FALTA JUSTIF.','Falta injustificada':'FALTA INJUST.','Descanso':'DESCANSO','Descanso por feriado':'DESC. FERIADO',
     'Descanso médico':'DESC. MÉDICO','Vacaciones':'VACACIONES','Suspensión':'SUSPENSIÓN',
     'Licencia sin goce':'LICENCIA','Licencia por maternidad':'LICENCIA','Licencia por paternidad':'LICENCIA',
     'Fallecimiento de familiar directo':'DUELO','Comisión / trabajo externo':'COMISIÓN','Feriado trabajado':'FERIADO'
@@ -785,6 +787,7 @@
           if(!f.estado){txt='Pendiente';color='#A7B0B8';}
           else if(asistio){txt=f.estado;color='#6B7681';}
           else if(f.estado==='Falta por justificar'){txt='Falta';color='#9B1C1C';}
+          else if(f.estado==='Falta injustificada'){txt='Falta injustificada';color='#9B1C1C';}
           else{txt=f.estado;color='#6B7681';}
           ctx.fillStyle=color;ctx.font=fuente(IMG_FUENTE);ctx.fillText(txt,centro,cy);
         }
