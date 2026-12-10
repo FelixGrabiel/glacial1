@@ -106,9 +106,10 @@
             observaciones:doc&&doc.observaciones||'',consumoReal:doc&&doc.consumoReal!==undefined?doc.consumoReal:null});
         });
       });
-      // Personal (07/12/2026): se JUNTAN las dos fuentes, sin repetir a nadie: el personal del reporte del supervisor (el mismo que sale en el
-      // Reporte diario) y el Tareo (Producción y Maquinistas) con la línea del trabajador. Antes, si el Tareo tenía a alguien en la línea
-      // (p. ej. los 2 maquinistas que se cargan solos y nadie marcó), se ignoraba el reporte del supervisor y salían 2 en vez de 7.
+      // Personal: las MISMAS personas que el Reporte diario = el personal del reporte del supervisor (10/12/2026, pedido del dueño:
+      // «debe mostrar la misma cantidad de personas»). El Tareo (Producción y Maquinistas) solo completa sus datos (código, asistencia,
+      // horas); quien figura solo en el Tareo ya NO se suma (caso PET1 08/12: un maquinista de Mantenimiento daba 8 en el General y 7 en el diario).
+      // Antes del 07/12, si el Tareo tenía a alguien en la línea, se ignoraba el reporte del supervisor y salían 2 en vez de 7.
       const personal=personalDeLinea(f,L,BLQ,enBloque);
       // 03/12/2026: stretch film en rollos (2 kg y 17 kg) que anota el supervisor en su reporte (antes no salía en ningún Excel).
       const stretch={rollos2kg:0,rollos17kg:0};
@@ -141,8 +142,8 @@
     lineas.forEach(l=>l.insumos.filter(i=>i.conTransferencias).slice(0,1).forEach(()=>observaciones.push({nivel:'info',texto:`${l.nombre}: «Entregado» incluye transferencias netas entre líneas.`})));
     return {fecha:f.fecha,bloque:f.bloque?N.bloqueDe(f.bloque):'',turnoTexto:f.bloque?BLOQUE_TXT[N.bloqueDe(f.bloque)]:'',simulado:!!f.simulado,lineas,apoyo:dedup(apoyo),observaciones,conversionesEtiquetas:f.conversionesEtiquetas||[]};
   }
-  /* Une el personal del reporte del supervisor y el del Tareo de un bloque. Misma persona = mismo nombre (sin importar el orden de las
-     palabras ni tildes). Orden: primero el reporte del supervisor (como el Reporte diario), luego quien solo figura en el Tareo. */
+  /* Personal de un bloque = el del reporte del supervisor (como el Reporte diario). Si la persona también está en el Tareo (mismo nombre,
+     sin importar el orden de las palabras ni tildes), se toman del Tareo el código, las horas y la asistencia. Quien solo está en el Tareo no entra. */
   const claveNombre=n=>String(n||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().replace(/[^A-Z0-9 ]/g,' ').split(/\s+/).filter(Boolean).sort().join(' ');
   function personalDeLinea(f,L,BLQ,enBloque){
     const salida=[];
@@ -161,7 +162,7 @@
           if(ya){
             // Está en los dos: datos del Tareo (código, horas); si el Tareo no marcó asistencia, vale la del reporte del supervisor.
             filas.set(k,Object.assign({},fila,{asistencia:fila.asistencia==='Sin registro'?ya.asistencia:fila.asistencia,puesto:fila.puesto||ya.puesto,fuente:'Reporte y Tareo'}));
-          }else filas.set(k,Object.assign(fila,{fuente:'Solo Tareo'}));
+          }
         });
       });
       salida.push(...filas.values());
@@ -455,10 +456,9 @@
     celda(ws,P.perTot,0,'TOTAL PERSONAL',{bold:true,fill:C.franja});for(let c=1;c<10;c++)ws.getCell(P.perTot,c+1).fill=fill(C.franja);
     celda(ws,P.perTot,3,{f:`COUNTA(A${pe1}:A${pe2})-COUNTIFS(A${pe1}:A${pe2},"Sin registros")&" registrados"`},{bold:true,fill:C.franja});
     celda(ws,P.perTot,6,{f:`"Presentes: "&(COUNTIFS(G${pe1}:G${pe2},"Asistió")+COUNTIFS(G${pe1}:G${pe2},"Feriado trabajado"))`},{bold:true,fill:C.franja});
-    // De dónde sale cada persona (para cuadrar con el Reporte diario, que solo usa el reporte del supervisor).
-    const nSup=l.personal.filter(p=>p.fuente==='Reporte del supervisor'||p.fuente==='Reporte y Tareo').length,nTar=l.personal.filter(p=>p.fuente==='Solo Tareo').length;
-    if(l.personal.length&&(nSup||nTar)){const cn=ws.getCell(P.perTot+1,2);
-      cn.value=`${nSup} en el reporte del supervisor (como el Reporte diario)`+(nTar?` · ${nTar} solo en el Tareo (${l.personal.filter(p=>p.fuente==='Solo Tareo').map(p=>p.nombre).join(', ')})`:'');
+    // De dónde sale el personal (las mismas personas que el Reporte diario).
+    if(l.personal.length){const cn=ws.getCell(P.perTot+1,2);
+      cn.value='Personal del reporte del supervisor (las mismas personas que el Reporte diario); código, horas y asistencia del Tareo cuando figura ahí.';
       cn.font=font({size:9,italic:true,color:C.marino});}
     celda(ws,P.perTot,9,{f:`SUM(J${pe1}:J${pe2})`},{bold:true,fmt:FMT.horas,fill:C.franja});
     cf(ws,`G${pe1}:G${pe2}`,[regla(`OR(G${pe1}="Asistió",G${pe1}="Feriado trabajado")`,C.verde,C.verdeTx,12),regla(`AND(G${pe1}<>"",G${pe1}<>"Asistió",G${pe1}<>"Feriado trabajado",G${pe1}<>"Sin registros")`,C.rojo,C.rojoTx,13)]);

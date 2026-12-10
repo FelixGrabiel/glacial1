@@ -165,7 +165,7 @@
       <h4>Paradas <small class="ap-mut">(se corrigen en Avance / Cierre)</small></h4>${paradas}
       <h4>${u.ico('lista')} Insumos y consumo ✎</h4>${consumo(l,ed)}
       <h4>${u.ico('alerta')} Mermas ✎</h4>${mermas(l,ed)}
-      <h4>Personal <small class="ap-mut">(viene del Tareo)</small></h4>${l.personal.length?u.tabla(['Código','Nombre','Puesto','Bloque','Asistencia'],l.personal.map(p=>`<tr><td data-label="Código">${u.esc(p.codigo)}</td><td data-label="Nombre">${u.esc(p.nombre)}</td><td data-label="Puesto">${u.esc(p.puesto||'—')}</td><td data-label="Bloque">${u.esc(p.bloque)}</td><td data-label="Asistencia">${u.esc(p.asistencia)}</td></tr>`).join('')):u.vacio('Sin personal asignado a esta línea.')}
+      <h4>Personal <small class="ap-mut">(del reporte del supervisor, como el Reporte diario)</small></h4>${l.personal.length?u.tabla(['Código','Nombre','Puesto','Bloque','Asistencia'],l.personal.map(p=>`<tr><td data-label="Código">${u.esc(p.codigo)}</td><td data-label="Nombre">${u.esc(p.nombre)}</td><td data-label="Puesto">${u.esc(p.puesto||'—')}</td><td data-label="Bloque">${u.esc(p.bloque)}</td><td data-label="Asistencia">${u.esc(p.asistencia)}</td></tr>`).join('')):u.vacio('Sin personal asignado a esta línea.')}
     </section>`;
   }
 
