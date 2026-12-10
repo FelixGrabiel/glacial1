@@ -52,4 +52,8 @@ ok(W.mismoNumero('+51 987 654 321','987654321')&&!W.mismoNumero('987654321','987
  ok(!c2.errores.length&&pasos(c2.programaciones[0].lineas[0])==='Bells_Gas|Pack_Regular_625mlx6und/ln|100 ; Bells_Piña_Kion|Pack_Regular_625mlx6und/ln|200 ; scala_Manzana|Pack_Regular_625mlx6und/ln|300','PET2 625 x6: «Bells gas», «Bells piña kion», «Scala manzana» → sus variantes');
  ok(W.leer(base+'. Scala: 55000',cat).errores.length===0&&W.leer('*Programación 26/11 Turno Dia\n*PET2 625 mL S/G:\n. Scala: 55000',cat).errores.some(e=>/625ml: indica cuál/.test(e)),'PET2 625 sin x6/x15: sigue pidiendo indicar cuál');
  ok(W.leer('*Programación 26/11 Turno Dia\n*Bidones 7L*\n* Scala con gas: 300',cat).errores.some(e=>/no conozco la marca «Scala con gas»/.test(e)),'una marca sin variante con gas en esa línea: error claro (no cambia de marca en silencio)');}
+// 09/12/2026: «Pet2 1lt» (con «lt») se lee como 1 L
+{const t1=l=>W.leer('*Programación 10/12 Turno Dia\n'+l+'\n. Scala: 5000',cat);
+ ok(t1('Pet2 1lt x12 (De 07:00 AM a 06:30 PM)').programaciones[0].lineas[0].filas[0].presentacion==='Pack_Regular_SC_1Lx12und/ln'&&t1('Pet2 1 Lts x6').programaciones[0].lineas[0].filas[0].presentacion==='Pack_Regular_SC_1Lx6und/ln'&&t1('Pet2 1 litro x6').errores.length===0,'PET2 «1lt», «1 Lts» y «1 litro» se leen como 1 L (con x6 o x12)');
+ ok(t1('Pet2 1lt').errores.some(e=>/PET2 1L: indica cuál/.test(e)),'PET2 1lt sin x6/x12: pide indicar cuál (no «falta el tamaño»)');}
 console.log(fallas?fallas+' falla(s)':'todo correcto');process.exit(fallas?1:0);

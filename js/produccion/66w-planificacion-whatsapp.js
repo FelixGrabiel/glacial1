@@ -114,7 +114,7 @@
     const lista=presDe(linea,o),p=norm(pista);
     const tp=/tapa\s*plana|\btp\b/.test(p),sticker=/sticker/.test(p);
     const x=(/\bx\s*(\d+)\b/.exec(p)||[])[1];
-    const tam=/\b2[.,]5\s*l/.test(p)?'2.5L':/\b1[.,]5\s*l/.test(p)?'1.5L':/\b1\s*l\b|\b1\s*litro/.test(p)?'1L':/\b625\b/.test(p)?'625ml':/\b380\b/.test(p)?'380ml':/\b10\s*l/.test(p)?'10L':'';
+    const tam=/\b2[.,]5\s*l/.test(p)?'2.5L':/\b1[.,]5\s*l/.test(p)?'1.5L':/\b1\s*(?:l|lt|lts|litro|litros)\b/.test(p)?'1L':/\b625\b/.test(p)?'625ml':/\b380\b/.test(p)?'380ml':/\b10\s*l/.test(p)?'10L':'';
     const elegir=(cands,que)=>{
       if(x)cands=cands.filter(c=>new RegExp('x'+x+'und','i').test(c));
       if(cands.length===1)return {presentacion:cands[0]};
