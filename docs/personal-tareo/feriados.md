@@ -19,7 +19,7 @@ Pedido (09/12/2026, feriados 08 y 09/12): «el sistema debería saber qué días
 ## Horas extras y horas en feriado
 - `46-tareo-horas-extras.js`: una jornada de feriado completa es **válida como cualquier otra**. Tiene saldo, suma horas extras a favor y saldo en contra, y lleva la marca `feriado`. Si está incompleta queda «Pendiente». `TareoHE.datos()` devuelve `feriados` (las válidas en feriado) y `enFeriado` (minutos trabajados en feriado, como dato informativo).
 - Panel Horas extras: cuarto indicador **«🎌 Horas en feriado»**; tarjeta HORAS EXTRAS: «🎌 Trabajadas en feriado: X»; en las tablas, la jornada del feriado muestra sus horas extras con la marca 🎌.
-- Exportación RRHH (`38`): Feriado trabajado cuenta como atendido; hoja Totales con columna **«Min. en feriado»** (informativa; las horas extras del feriado ya están en el saldo).
+- Exportación RRHH (`38`): Feriado trabajado cuenta como atendido; hoja Totales con columna **«Horas en feriado»** (antes «Min. en feriado») (informativa; las horas extras del feriado ya están en el saldo).
 - Reporte general del Asistente (`73`): Presentes y las fórmulas `COUNTIFS` suman «Feriado trabajado».
 
 ## Panel de Administración › Feriados (`js/admin/117-admin-feriados.js`)

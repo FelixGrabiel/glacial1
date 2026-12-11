@@ -106,9 +106,11 @@
     }
     const revisar=!porDia&&typeof tareoMotivoRevisionHoras==='function'?tareoMotivoRevisionHoras(p):'';
     if(revisar)partes.push('POR REVISAR (horas en 0): '+revisar);
-    const libre=porDia?p.observacion:(p.observacion||p.observaciones);
-    if(libre)partes.push(String(libre));
     return partes.join(' · ');
+  }
+  /* Observación escrita a mano en el tareo para esa persona (permiso para llegar tarde, etc.; 11/12/2026). */
+  function observacionManual(p,porDia){
+    return String((porDia?p.observacion:(p.observacion||p.observaciones))||'').replace(/\s+/g,' ').trim();
   }
 
   const minutosDe=h=>{
@@ -158,7 +160,8 @@
       minFeriado:estado==='Feriado trabajado'&&horas>0?Math.round(horas*60):0,      // horas trabajadas en feriado (informativo; sus horas extras ya están en el saldo)
       tardanza:Number(p.tardanzaMinutos||0),
       registradoPor:nombreUsuario(ctx.usuarios,p.registradoPor||tareo.creadoPor),
-      observacion:textoObservacion(p,porDia),
+      observacion:observacionManual(p,porDia),
+      notasSistema:textoObservacion(p,porDia),
       salidaEditada:!!p.salidaEditada,
       _persona:p
     };
@@ -301,7 +304,11 @@
   const fraccion=min=>min/1440;
   const fechaExcel=iso=>{const [y,m,d]=iso.split('-').map(Number);return new Date(Date.UTC(y,m-1,d));};
   const horaExcel=h=>{const m=minutosDe(h);return m===null?null:m/1440;};
-  const FMT_SALDO='+0;-0;0';   // HORAS EXTRAS: minutos ENTEROS con signo (antes salía como fracción de día, p. ej. 0.011111 = 16 min)
+  /* HORAS EXTRAS en HORAS con 2 decimales y signo (11/12/2026, pedido de RRHH: «3.5 h»). Se calcula desde los minutos enteros
+     (210 min → 3.50 h; 16 min → 0.27 h) y queda como número para que RRHH pueda sumarlo. */
+  const FMT_SALDO='+0.00" h";-0.00" h";0.00" h"';
+  const FMT_HORAS='0.00" h"';
+  const horasDeMin=min=>Math.round(Number(min)/60*100)/100;
 
   function columnasExcel(multi){
     const c=[{k:'n',t:'N°',w:6}];
@@ -311,9 +318,9 @@
       {k:'grupo',t:'Grupo',w:28},{k:'tipo',t:'Tipo',w:11},{k:'linea',t:'Línea',w:12},
       {k:'estado',t:'Estado',w:22},{k:'estadoTareo',t:'Estado del tareo',w:15},{k:'ingreso',t:'Ingreso',w:10},{k:'salidaRef',t:'Salida refrigerio',w:11},
       {k:'retornoRef',t:'Retorno refrigerio',w:11},{k:'salida',t:'Salida',w:10},
-      {k:'horas',t:'Horas trabajadas',w:12},{k:'saldo',t:'HORAS EXTRAS (min)',w:13},
+      {k:'horas',t:'Horas trabajadas',w:12},{k:'saldo',t:'HORAS EXTRAS (h)',w:13},
       {k:'tardanza',t:'Tardanza (min)',w:11},{k:'registradoPor',t:'Registrado por',w:22},
-      {k:'observacion',t:'Observación',w:50}
+      {k:'observacion',t:'Observación',w:40},{k:'notasSistema',t:'Notas del sistema',w:45}
     );
     return c;
   }
@@ -338,10 +345,11 @@
       case 'retornoRef':return horaExcel(f.retornoRef);
       case 'salida':return horaExcel(f.salida);
       case 'horas':return f.horas===null?null:Math.round(f.horas*60)/1440;
-      case 'saldo':return f.saldoMin===null?null:Math.round(f.saldoMin);
+      case 'saldo':return f.saldoMin===null?null:horasDeMin(f.saldoMin);
       case 'tardanza':return f.tardanza>0?f.tardanza:null;
       case 'registradoPor':return f.registradoPor;
       case 'observacion':return f.observacion;
+      case 'notasSistema':return f.notasSistema;
       default:return '';
     }
   }
@@ -369,8 +377,8 @@
 
     // Resumen
     const r=info.resumen;
-    const etiquetas=['Programados','Presentes','Faltas','Descansos','Otros ausentes','Sin registrar','Tardanzas','Min. a favor','Min. en contra'];
-    const valores=[r.programados,r.asistieron+(r.enComision?' ('+r.enComision+' en comisión)':''),r.faltas,r.descansos,r.otros,r.sinRegistrar,r.tardanzas,Math.round(r.favorMin),Math.round(r.contraMin)];
+    const etiquetas=['Programados','Presentes','Faltas','Descansos','Otros ausentes','Sin registrar','Tardanzas','Horas a favor','Horas en contra'];
+    const valores=[r.programados,r.asistieron+(r.enComision?' ('+r.enComision+' en comisión)':''),r.faltas,r.descansos,r.otros,r.sinRegistrar,r.tardanzas,horasDeMin(Math.round(r.favorMin)),horasDeMin(Math.round(r.contraMin))];
     const rEt=ws.addRow([]);const rVal=ws.addRow([]);
     const base=4; // desde la columna D
     etiquetas.forEach((t,i)=>{
@@ -381,7 +389,7 @@
       const cv=rVal.getCell(base+i);cv.value=valores[i];
       cv.font={bold:true,size:13,color:{argb:i===7?'FF1E7B34':(i===8?'FFC00000':'FF1B2A38')}};
       cv.alignment={horizontal:'center'};cv.border=bordes;
-      if(i>=7)cv.numFmt='0';
+      if(i>=7)cv.numFmt=FMT_HORAS;
     });
     ws.addRow([]);
 
@@ -420,7 +428,7 @@
         const row=ws.addRow(cols.map(c=>celdaValor(f,c.k,i+1)));
         row.eachCell({includeEmpty:true},(cel,numCol)=>{
           cel.border=bordes;
-          cel.alignment={vertical:'middle',wrapText:cols[numCol-1].k==='observacion'||cols[numCol-1].k==='nombre'};
+          cel.alignment={vertical:'middle',wrapText:['observacion','notasSistema','nombre'].includes(cols[numCol-1].k)};
         });
         cols.forEach((c,idx)=>{
           const cel=row.getCell(idx+1);
@@ -446,7 +454,8 @@
             cel.alignment={horizontal:'center',vertical:'middle'};
             if(f.estadoTareo==='Bloqueado'){cel.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFE8E8E8'}};cel.font={bold:true,color:{argb:'FF8A1C1C'}};}
           }
-          if(c.k==='observacion'&&f.salidaEditada)cel.font={color:{argb:'FF9C5700'}};
+          if(c.k==='notasSistema'&&f.salidaEditada)cel.font={color:{argb:'FF9C5700'}};
+          if(c.k==='observacion'&&f.observacion){cel.font={bold:true,color:{argb:'FF7A4B00'}};cel.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFFFF6D6'}};}
         });
         if(!f.cargoVerificado||!f.dni){
           const cel=row.getCell(!f.dni?cols.findIndex(c=>c.k==='dni')+1:cols.findIndex(c=>c.k==='cargo')+1);
@@ -491,7 +500,8 @@
     filas.forEach(f=>{
       if(FALTAS.includes(f.estado))add(f,'Falta',f.estado);
       if(f.tardanza>0)add(f,'Tardanza',f.tardanza+' min');
-      if(f.salidaEditada)add(f,'Salida editada',f.observacion);
+      if(f.salidaEditada)add(f,'Salida editada',f.notasSistema);
+      if(f.observacion)add(f,'Observación',f.observacion);
       if(!f.dni)add(f,'Sin DNI','Completar DNI en Trabajadores');
       if(!f.cargoVerificado)add(f,'Sin cargo verificado',f.cargo?'Cargo en tareo: '+f.cargo:'Sin cargo');
     });
@@ -504,7 +514,7 @@
   function hojaTotales(wb,filas){
     const ws=wb.addWorksheet('Totales por persona');
     const cols=[['Apellidos y nombres',38],['DNI',12],['Cargo',28],['Grupo',28],['Días programados',12],['Asistió',10],['Feriado trabajado',12],['Comisión externa',12],['Días trabajados',12],
-      ['Faltas',9],['Tardanzas',11],['Min. a favor',13],['Min. en contra',13],['Saldo neto (min)',13],['Min. en feriado',14]];
+      ['Faltas',9],['Tardanzas',11],['Horas a favor',13],['Horas en contra',13],['Saldo neto (h)',13],['Horas en feriado',14]];
     cols.forEach((c,i)=>{ws.getColumn(i+1).width=c[1];});
     const hdr=ws.addRow(cols.map(c=>c[0]));
     hdr.height=30;
@@ -528,9 +538,9 @@
     [...mapa.values()].sort((a,b)=>GRUPOS[a.f.grupo].orden-GRUPOS[b.f.grupo].orden||a.f.nombre.localeCompare(b.f.nombre,'es'))
       .forEach(t=>{
         const r=ws.addRow([t.f.nombre,t.f.dni,t.f.cargo,GRUPOS[t.f.grupo].etiqueta,t.prog,t.asist,t.fer,t.com,t.trab,t.faltas,t.tard,
-          Math.round(t.fav),Math.round(t.con),Math.round(t.fav-t.con),Math.round(t.minFer)]);
+          horasDeMin(Math.round(t.fav)),horasDeMin(Math.round(t.con)),horasDeMin(Math.round(t.fav)-Math.round(t.con)),horasDeMin(Math.round(t.minFer))]);
         r.getCell(2).numFmt='@';
-        r.getCell(12).numFmt='0';r.getCell(13).numFmt='0';r.getCell(15).numFmt='0';
+        r.getCell(12).numFmt=FMT_HORAS;r.getCell(13).numFmt=FMT_HORAS;r.getCell(15).numFmt=FMT_HORAS;
         r.getCell(14).numFmt=FMT_SALDO;
         r.getCell(14).font={bold:true,color:{argb:t.fav-t.con>0?'FF1E7B34':(t.fav-t.con<0?'FFC00000':'FF7F7F7F')}};
         r.eachCell({includeEmpty:true},(c,i)=>{c.border=bordes;if(i>=5)c.alignment={horizontal:'center'};});

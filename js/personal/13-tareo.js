@@ -1057,7 +1057,14 @@ function tareoSaldoMinutos(saldo) {
         : Math.round(saldo * 60);
 }
 
-/* Saldo en horas decimales con signo (uso interno; los Excel usan tareoSaldoMinutos). */
+/* HORAS EXTRAS para los Excel (11/12/2026, pedido de RRHH): horas con 2 decimales y signo, calculadas desde los minutos enteros
+   (210 min → 3.5; 16 min → 0.27). Sin dato → celda vacía. */
+function tareoSaldoHorasExcel(saldo) {
+    const min = tareoSaldoMinutos(saldo);
+    return min === '' ? '' : Math.round(min / 60 * 100) / 100;
+}
+
+/* Saldo en horas decimales con signo (uso interno). */
 function tareoSaldoNumero(saldo) {
 
     return saldo === null || saldo === undefined || Number.isNaN(saldo)
@@ -5982,6 +5989,8 @@ function renderFilaPersonalTareo(
                         ? `<small>${escaparHTML(persona.cargo)}</small>`
                         : ''}
 
+                    ${tareoObservacionPersonaHTML(persona, tareoId, clave)}
+
                     ${persona.horaProgramadaIngreso
                         ? `<small class="tareo-hora-prog" title="Hora de ingreso programada de esta persona (rotación semanal)">Ingreso ${escaparHTML(persona.horaProgramadaIngreso)}${persona.horarioRotacion ? ' · ' + escaparHTML(persona.horarioRotacion) : ''}</small>`
                         : ''}
@@ -6665,6 +6674,28 @@ function tareoRetornoRefrigerioAhora(clave) {
             return;
         }
         persona.retornoRefrigerio = tareoHoraActual();
+    });
+}
+
+/* Observación por persona (11/12/2026): texto libre escrito a mano (permiso para llegar tarde, salió por cita médica, etc.).
+   Se guarda en persona.observacion; no cambia asistencia, horas ni horas extras. Sale en el Excel de RRHH (columna «Observación»). */
+const TAREO_OBS_MAX = 160;
+function tareoObservacionPersonaHTML(persona, tareoId, clave) {
+    const tareo = tareoObtenerPorId(tareoId) || {};
+    const texto = String(persona.observacion || '');
+    const editable = tareoPuedeEditar(tareo) && !(typeof esUsuarioSoloConsulta === 'function' && esUsuarioSoloConsulta(state.user));
+    if (editable) {
+        return `<label class="tareo-obs-persona"><span>Obs.:</span><input type="text" maxlength="${TAREO_OBS_MAX}"
+            value="${escaparHTML(texto)}" placeholder="Permiso, llegó tarde con aviso, etc."
+            aria-label="Observación de ${escaparHTML(persona.nombre || '')}"
+            onchange="actualizarObservacionTareo(${clave}, this.value)"></label>`;
+    }
+    return texto ? `<small class="tareo-obs-persona-txt">Obs.: ${escaparHTML(texto)}</small>` : '';
+}
+function actualizarObservacionTareo(clave, texto) {
+    const limpio = String(texto || '').replace(/\s+/g, ' ').trim().slice(0, TAREO_OBS_MAX);
+    tareoEditarPersona(clave, persona => {
+        persona.observacion = limpio;
     });
 }
 
@@ -8839,8 +8870,9 @@ function exportarTareoGeneralExcel() {
         'Tardanza (min)': Number(persona.tardanzaMinutos || 0),
         'Hora salida': persona.horaSalida || '',
         'Horas trabajadas': Number(tareoHorasValidas(persona).toFixed(2)),
-        'HORAS EXTRAS (min)': tareoSaldoMinutos(tareoSaldoHoras(persona, tareo.jornadaNormal)),
-        'Registrado por': persona.registradoPor || ''
+        'HORAS EXTRAS (h)': tareoSaldoHorasExcel(tareoSaldoHoras(persona, tareo.jornadaNormal)),
+        'Registrado por': persona.registradoPor || '',
+        'Observación': persona.observacion || ''
     }));
 
     const hoja = XLSX.utils.json_to_sheet(datos);
@@ -12065,9 +12097,9 @@ function exportarResumenMensualTareo() {
                 'Tardanzas': item.tardanzas,
                 'Minutos tardanza': item.minutosTardanza,
                 'Horas trabajadas': Number(item.horasTrabajadas.toFixed(2)),
-                'HORAS EXTRAS a favor (min)': Math.round(item.saldoFavor * 60),
-                'HORAS EXTRAS en contra (min)': Math.round(item.saldoContra * 60),
-                'Total HE en minutos (registradas y autorizadas)': Math.round((item.totalHE || 0) * 60)
+                'HORAS EXTRAS a favor (h)': Math.round(Math.round(item.saldoFavor * 60) / 60 * 100) / 100,
+                'HORAS EXTRAS en contra (h)': Math.round(Math.round(item.saldoContra * 60) / 60 * 100) / 100,
+                'Total HE en horas (registradas y autorizadas)': Math.round(Math.round((item.totalHE || 0) * 60) / 60 * 100) / 100
             })
         );
 
@@ -12227,6 +12259,9 @@ window.actualizarRefrigerioTareo =
 
 window.actualizarHoraSalidaTareo =
     actualizarHoraSalidaTareo;
+
+window.actualizarObservacionTareo =
+    actualizarObservacionTareo;
 
 window.obtenerResumenMensualTareo =
     obtenerResumenMensualTareo;

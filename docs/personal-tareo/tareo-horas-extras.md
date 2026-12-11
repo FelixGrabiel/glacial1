@@ -25,3 +25,12 @@ El problema de marcaciones que se reinician o cambian de trabajador ya se reprod
 
 ## Límites
 El personal «por día» (no planilla) no entra a este análisis. Feriado trabajado y Comisión externa no tienen saldo en la lógica oficial, por eso no suman horas extras.
+
+## Excel de RRHH en horas y observación por persona (11/12/2026)
+
+- **HORAS EXTRAS en horas** en todos los Excel de tareo (RRHH `38`, personal operativo `27`, Excel del tareo y Resumen mensual de `13`): se calculan desde los minutos enteros y salen con 2 decimales y signo. 210 min → **+3.50 h**; 16 min → +0.27 h; 15 min de menos → −0.25 h. Siguen siendo números (RRHH puede sumarlos). En `38` el formato es `+0.00" h"`, verde a favor y rojo en contra.
+  - Resumen de cada hoja: «Horas a favor» / «Horas en contra». Hoja «Totales por persona»: «Horas a favor», «Horas en contra», «Saldo neto (h)», «Horas en feriado».
+  - Función: `tareoSaldoHorasExcel` (13-tareo.js); en `38`, `horasDeMin`.
+- **Observación por persona**: en el Tareo (Producción, Mantenimiento y Maquinistas) cada trabajador tiene una casilla «Obs.:» debajo del nombre para escribir a mano (permiso para llegar tarde, salió por cita médica, etc.). Máximo 160 caracteres; se guarda al salir de la casilla en `persona.observacion` con la edición continua (campo a campo, `45`), y no cambia asistencia, horas ni horas extras. Quien solo consulta la ve como texto.
+  - Excel RRHH (`38`): columna **«Observación»** (solo lo escrito a mano, resaltado) y **«Notas del sistema»** aparte (salida editada, agregado a mano, POR REVISAR). La hoja «Incidencias» también lista cada observación. Excel operativo (`27`) y Excel del tareo (`13`): columna «Observación».
+  - Pruebas: `tests/tareo-extras-horas.test.js` y `tests/tareo-filtros-excel.e2e.js`.
