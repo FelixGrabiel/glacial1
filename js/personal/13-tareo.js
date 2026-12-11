@@ -3045,9 +3045,51 @@ function tareoPersonalMaquinistasTurno(fecha, turno) {
         ? rotacionMaquinistasDia(fecha, turno)
         : null;
 
-    if (r && r.tieneRotacion) return tareoMaquinistasDeRotacion(r.trabajan);
+    if (r && r.tieneRotacion) {
+        // 11/12/2026: el maquinista en INTERMEDIO entra a las 14:00; sin su hora propia se le medía la tardanza contra las 07:00 del tareo.
+        const inter = r.intermedio || [];
+        return tareoMaquinistasDeRotacion(r.trabajan).map((m, i) =>
+            inter.includes(r.trabajan[i])
+                ? Object.assign(m, { horaProgramadaIngreso: TAREO_MAQ_HORA_INTERMEDIO, horario: 'Intermedio' })
+                : m);
+    }
 
     return obtenerPersonalTareo('Maquinistas');
+}
+
+const TAREO_MAQ_HORA_INTERMEDIO = '14:00';
+
+/* Tareo de Maquinistas ya creado: a quien la rotación pone en INTERMEDIO y aún no tiene su hora propia, se le pone 14:00 y se
+   recalcula la tardanza (no toca asistencia ni horas marcadas). Devuelve cuántas personas cambió. */
+function tareoAplicarIntermedioMaquinistas(tareo) {
+
+    if (!tareo || tareoAreaDe(tareo) !== 'Maquinistas' || normalizarTurno(tareo.turno) === 'Noche') return 0;
+
+    const r = typeof rotacionMaquinistasDia === 'function' ? rotacionMaquinistasDia(tareo.fecha, 'Día') : null;
+
+    if (!r || !r.tieneRotacion || !(r.intermedio || []).length) return 0;
+
+    const claves = new Set(r.intermedio.flatMap(tareoIdentidades));
+
+    let n = 0;
+
+    (tareo.personal || []).forEach(persona => {
+
+        if (!tareoIdentidades(persona).some(c => claves.has(c))) return;
+
+        if (persona.horaProgramadaIngreso === TAREO_MAQ_HORA_INTERMEDIO && persona.horarioRotacion === 'Intermedio') return;
+
+        persona.horaProgramadaIngreso = TAREO_MAQ_HORA_INTERMEDIO;
+        persona.horarioRotacion = 'Intermedio';
+
+        recalcularPersonaTareo(persona, tareo);
+
+        persona.actualizadoEn = tareoAhoraMs();
+
+        n++;
+    });
+
+    return n;
 }
 
 /*
@@ -3978,7 +4020,12 @@ function tareoSincronizarPersonalMaquinistas(tareo) {
         )
         .map(trabajador => tareoNuevaPersona(trabajador, 'Maquinistas'));
 
-    if (!nuevos.length) return tareo;
+    const intermedios = tareoPuedeEditar(tareo) ? tareoAplicarIntermedioMaquinistas(tareo) : 0;
+
+    if (!nuevos.length) {
+        if (intermedios) guardarTareoEnMemoria(tareo);
+        return tareo;
+    }
 
     tareo.personal = ordenarPersonalTareo([...actuales, ...nuevos]);
 

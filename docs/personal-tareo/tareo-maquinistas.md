@@ -68,3 +68,10 @@ El servidor (`glacial_fs.autorizar`) no distingue el área del tareo, así que n
 ## Línea de cada maquinista (09/12/2026)
 
 En «Personal de maquinistas», quien no tiene línea la elige de una lista (PET1 · PET2 · B7L · C20L · B20L · HIELO). Quien ya la tiene puede «cambiar». Ver [maquinistas-linea.md](maquinistas-linea.md).
+
+## Maquinistas en Intermedio (11/12/2026)
+
+- Quien está en **INTERMEDIO** en la Rotación maquinista entra en el tareo del turno Día con **hora programada propia 14:00** (`horaProgramadaIngreso: '14:00'`, `horarioRotacion: 'Intermedio'`).
+- La tardanza se mide contra esa hora: entrar a las 14:00 = 0 min. Los de DÍA siguen contra las 07:00 del tareo.
+- Tareos ya creados: al abrirlos con permiso de edición (`tareoSincronizarPersonalMaquinistas` → `tareoAplicarIntermedioMaquinistas`) se pone 14:00 a los Intermedio y se recalcula su tardanza. No cambia asistencia ni horas marcadas. Los tareos bloqueados no se tocan.
+- Prueba: `tests/tareo-maquinistas.e2e.js` (paso 5c).

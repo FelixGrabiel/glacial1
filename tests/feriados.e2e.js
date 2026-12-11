@@ -10,6 +10,9 @@ const CAP = process.argv[2] || process.env.GLX_CAPTURAS || '';
 (async () => {
   const H = await iniciar();
   const D = await H.abrir(1400, 950), P = D.page;
+  // Reloj fijo en el 08/12/2026 10:00 (Lima): el tareo del 08/12 se bloquea el 10/12 a las 7 p. m.; sin esto la prueba falla
+  // según el día en que se corra (el bloqueo deja las horas en solo consulta).
+  await P.clock.setFixedTime(new Date('2026-12-08T10:00:00-05:00'));
   await P.evaluate(() => {
     document.getElementById('login-screen').style.display = 'none'; document.getElementById('app-screen').style.display = 'block';
     state.user = { rol: 'Administrador', nombre: 'Prueba', username: 'admin', permisos: 'todos' }; state.showWelcome = false;

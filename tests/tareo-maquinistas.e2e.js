@@ -75,6 +75,25 @@ const ok = (c, t) => { console.log((c ? '✔ ' : '✘ FALLA ') + t); if (!c) fal
     cabe: (() => { const e = document.querySelector('.tareo-table-scroll'); return e.scrollWidth <= e.clientWidth + 2; })() }));
   ok(vista.grupos.slice(0, 2).join() === 'PET1,B7L' && !vista.cols.some(c => /^(cargo|línea)$/i.test(c)) && vista.cols.some(c => /^refrigerio/i.test(c)), 'agrupado por línea (PET1, B7L…), sin columnas Cargo/Línea, refrigerio en una columna: ' + vista.grupos.join(',') + ' | ' + vista.cols.join(' · '));
   ok(vista.cabe, 'a 1366 px la tabla entra completa, sin deslizar');
+  // 5c. Intermedio (11/12/2026): Beto pasa a INTERMEDIO en la rotación; al reabrir entra a las 14:00 sin tardanza.
+  const inter = await P.evaluate(() => {
+    const base = window.rotacionMaquinistasDia;
+    window.rotacionMaquinistasDia = (f, tu) => { const r = base(f, tu); return tu === 'Día' ? Object.assign({}, r, { intermedio: [r.trabajan[1]] }) : r; };
+    // Antes del arreglo: Beto marcó 14:00 y se le contó tardanza contra las 07:00 del tareo.
+    const t0 = obtenerTareos().find(x => x.area === 'Maquinistas');
+    t0.personal.forEach(p => { if (p.nombre === 'Beto Envase') { p.asistencia = 'Asistió'; p.horaIngreso = '14:00'; p.horaSalida = '22:00'; recalcularPersonaTareo(p, t0); }
+      if (p.nombre === 'Ana Soplado') { p.asistencia = 'Asistió'; p.horaIngreso = '07:20'; p.horaSalida = '15:20'; recalcularPersonaTareo(p, t0); } });
+    const antes = t0.personal.find(p => p.nombre === 'Beto Envase').tardanzaMinutos;
+    tareoAbrir('Maquinistas', window.__hoy, 'Día');
+    const t = obtenerTareos().find(x => x.area === 'Maquinistas');
+    const b = t.personal.find(p => p.nombre === 'Beto Envase'), a = t.personal.find(p => p.nombre === 'Ana Soplado');
+    return { antes, b: [b.horaProgramadaIngreso, b.horarioRotacion, b.tardanzaMinutos, b.asistencia, b.horaIngreso], a: [a.horaProgramadaIngreso, a.tardanzaMinutos],
+      nueva: tareoPersonalMaquinistasTurno(window.__hoy, 'Día').map(m => [m.nombre, m.horaProgramadaIngreso || '', m.horario || '']) };
+  });
+  ok(inter.antes === 420, 'antes: el Intermedio que entra a las 14:00 sumaba 420 min de tardanza (' + inter.antes + ')');
+  ok(JSON.stringify(inter.b) === '["14:00","Intermedio",0,"Asistió","14:00"]', 'al reabrir: Beto (Intermedio) queda con ingreso programado 14:00 y 0 de tardanza, sin tocar su asistencia ' + JSON.stringify(inter.b));
+  ok(inter.a[0] === '' && inter.a[1] === 20, 'Ana (Día) sigue midiéndose contra las 07:00: 20 min ' + JSON.stringify(inter.a));
+  ok(JSON.stringify(inter.nueva) === '[["Ana Soplado","",""],["Beto Envase","14:00","Intermedio"]]', 'un tareo nuevo ya trae al Intermedio con 14:00 ' + JSON.stringify(inter.nueva));
   // 6. Tareo de Producción del mismo día: sin maquinistas, con aviso
   await P.evaluate(() => {
     const hoy = window.__hoy;
