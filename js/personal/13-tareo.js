@@ -8172,6 +8172,12 @@ function tareoAbrirFicha(clave, tareoId) {
         </div>
     `;
 
+    /* 11/12/2026: imagen de la ficha para WhatsApp, solo en Mantenimiento (supervisores y técnicos) y Maquinistas (13x-tareo-ficha-imagen.js). */
+    const conImagen = (area === 'Mantenimiento' || area === 'Maquinistas') && !!window.glacialTareoFichaImagen;
+    if (conImagen) {
+        window.glacialTareoFichaImagen.preparar({ datos, area, seleccionado, resumen, registros: registros.slice(0, 7), año, mes });
+    }
+
     root.innerHTML = `
         <div class="modal-backdrop" onclick="if(event.target===this)closeModal()">
             <div class="modal">
@@ -8197,6 +8203,8 @@ function tareoAbrirFicha(clave, tareoId) {
 
                     </div>
 
+                    ${conImagen ? window.glacialTareoFichaImagen.botonesHtml() : ''}
+
 
                     ${
                         turnoActual
@@ -8208,7 +8216,7 @@ function tareoAbrirFicha(clave, tareoId) {
                             <div class="tar2-ficha-grid">
                                 ${dato('Estado', `<span class="tareo-status ${tareoClaseEstado(turnoActual.asistencia)}">${escaparHTML(tareoEtiquetaEstado(turnoActual.asistencia))}</span>`)}
                                 ${dato('Ingreso', turnoActual.horaIngreso ? escaparHTML(turnoActual.horaIngreso) : '—')}
-                                ${dato('Hora programada', escaparHTML(seleccionado.tareo.horaProgramadaIngreso || '—'))}
+                                ${dato('Hora programada', escaparHTML(turnoActual.horaProgramadaIngreso || seleccionado.tareo.horaProgramadaIngreso || '—'))}
                                 ${dato('Tardanza', Number(turnoActual.tardanzaMinutos || 0) > 0 ? formatearMinutos(turnoActual.tardanzaMinutos) : (turnoActual.horaIngreso ? 'A tiempo' : '—'))}
                                 ${dato('Salida', turnoActual.horaSalida ? escaparHTML(turnoActual.horaSalida) : '—')}
                                 ${dato('Horas / HORAS EXTRAS', `${formatearHoras(tareoHorasValidas(turnoActual))} / ${tareoTextoSaldo(tareoSaldoHoras(turnoActual))}`)}
