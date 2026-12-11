@@ -623,6 +623,11 @@
 .hl-kpi span{display:block;color:#587087;font-size:11.5px;font-weight:700;text-transform:uppercase;letter-spacing:.06em}
 .hl-kpi b{display:block;font-size:30px;line-height:1.15;margin:6px 0 4px;color:#0b2a4a;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
 .hl-kpi i{display:block;font-style:normal;font-size:12px;color:#587087}
+.hl-conteo-ini{border-left:5px solid #e0a34a}.hl-conteo-ini.hl-conteo-ok{border-left-color:#2e9e5b}.hl-conteo-ini.hl-conteo-bad{border-left-color:#d0473a}.hl-conteo-ini h3{margin:0 0 2px;text-transform:uppercase;letter-spacing:.04em}
+.hl-conteo-g{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:0 0 10px}.hl-conteo-g>div{background:#f6f9fc;border:1px solid #e1eaf2;border-radius:10px;padding:6px 10px;min-width:0}
+.hl-conteo-g span{display:block;font-size:10.5px;font-weight:700;color:#587087;text-transform:uppercase;letter-spacing:.05em}.hl-conteo-g b{font-size:18px;color:#0b2a4a;font-variant-numeric:tabular-nums}
+@media(max-width:640px){.hl-conteo-g{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.hl-conteo-cif{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:4px;font-size:13px}
 .hl-kpi.hl-pres{background:linear-gradient(160deg,#fff 55%,#eaf6fd 100%)}.hl-kpi.hl-pres::before{content:"";position:absolute;left:0;top:0;bottom:0;width:5px;background:linear-gradient(180deg,#38bdf8,#0ea5e9)}
 .hl-2{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:14px}.hl-2>.hl-card{margin-bottom:14px}
 .hl-main table{width:100%;border-collapse:collapse}
@@ -740,6 +745,7 @@
     const turnos=['TODOS'].concat(TURNOS).map(x=>`<option value="${x}" ${x===t?'selected':''}>${x==='TODOS'?'Todo el día':x}</option>`).join('');
     return `<h1>Inicio · ${esc(PR().nombre)}</h1><p class="hl-sub">${fechaTxt(f)} · ${t==='TODOS'?'todo el día':'turno '+esc(t)} ${estado}</p>
       <div class="hl-filtros"><label>Fecha<input type="date" value="${esc(f)}" onchange="hlSet('fecha',this.value)"></label><label>Turno<select onchange="hlSet('turno',this.value)">${turnos}</select></label></div>
+      ${tarjetasConteoInicio(f,t)}
       <div class="hl-kpis">${kpisPres}
         <div class="hl-kpi"><span>Kilos producidos</span><b>${fmt(tot.kg,1)} kg</b><i>${fmt(tot.bolsas)} ${PR().unidad} en total</i></div>
         <div class="hl-kpi"><span>Cumplimiento</span><b>${av.cumplimiento===null?'—':fmt(av.cumplimiento*100)+' %'}</b><i>${av.programado?fmt(av.producido)+' de '+fmt(av.programado)+' '+PR().unidad:'sin programación'}</i></div>
@@ -999,14 +1005,35 @@
   }
   window.hlIrConteo=(f,t)=>{S.cFecha=f;S.cTurno=t==='NOCHE'?'NOCHE':'DÍA';window.hlVista('conteo');};
   /** Línea del conteo de máquinas en «Avance y cierre» (Hielo en cubos, turno Día + Intermedio / Día / Intermedio / Noche). */
+  /** Estilos del aviso del conteo según nivel (ok verde, bad rojo, info azul). */
+  const fmtC=n=>Number(n||0).toLocaleString('es-PE',{maximumFractionDigits:0});   // mismo formato que la pantalla del conteo (14,651)
+  const estConteo=n=>n==='ok'?'background:#e6f4ea;border:1px solid #a6d8b5;color:#0f5a32':n==='bad'?'background:#fdecea;border:1px solid #f5b5ae;color:#8a1c14':'background:#f3f8fc;border:1px solid #d6e1ea;color:#264c6b';
+  const icoConteo=n=>n==='ok'?'✅ ':n==='bad'?'⚠️ ':'';
+  /** Mini resumen del conteo de máquinas en «Avance y cierre» (11/12/2026): aviso + bolsas/caída, kg de programado y %. */
   function lineaConteoAv(){
     const C=window.glacialHieloConteo;
     if(S.producto!=='CUBOS'||!C||!C.resumen||S.aTurno==='TODOS')return '';
     const t=S.aTurno==='NOCHE'?'NOCHE':'DÍA',r=C.resumen(S.aFecha,t);
-    const ir=`<button type="button" class="hl-btn o" style="margin-left:8px;padding:4px 10px" onclick="hlIrConteo('${esc(S.aFecha)}','${t}')">${r?'Ver conteo':'Anotar conteo'}</button>`;
-    if(!r)return `<div class="hl-msg" role="status" style="margin:0 0 12px;background:#f3f8fc;border:1px solid #d6e1ea;color:#264c6b">Conteo de máquinas: sin conteo en este turno.${ir}</div>`;
-    const est=r.nivel==='ok'?'background:#e6f4ea;border:1px solid #a6d8b5;color:#0f5a32':r.nivel==='bad'?'background:#fdecea;border:1px solid #f5b5ae;color:#8a1c14':'background:#f3f8fc;border:1px solid #d6e1ea;color:#264c6b';
-    return `<div class="hl-msg" role="status" style="margin:0 0 12px;${est}">${r.nivel==='ok'?'✅ ':r.nivel==='bad'?'⚠️ ':''}Conteo: ${esc(r.titulo)}${ir}</div>`;
+    const ir=`<div style="margin-top:8px"><button type="button" class="hl-btn o" style="padding:4px 12px;background:#fff" onclick="hlIrConteo('${esc(S.aFecha)}','${t}')">${r?'Ver conteo':'Anotar conteo'}</button></div>`;
+    if(!r)return `<div class="hl-msg hl-conteo-mini" role="status" style="margin:0 0 12px;${estConteo('info')}">Conteo de máquinas: sin conteo en este turno.${ir}</div>`;
+    const cifras=r.bolsasPorCaida?`<div class="hl-conteo-cif"><span>${fmtC(r.bolsasPorCaida)} bolsas/caída</span><span><b>${fmtC(r.kg)}</b>${r.kgProgramado>0?' de '+fmtC(r.kgProgramado):''} kg</span>${r.cumplimiento!==null&&r.cumplimiento!==undefined?`<span><b>${fmtC(Math.round(r.cumplimiento*100))} %</b></span>`:''}</div>`:'';
+    return `<div class="hl-msg hl-conteo-mini" role="status" style="margin:0 0 12px;${estConteo(r.nivel)}"><b>${icoConteo(r.nivel)}Conteo: ${esc(r.titulo)}</b>${cifras}${ir}</div>`;
+  }
+  /** Tarjeta(s) del conteo de máquinas en Inicio (Hielo en cubos). «Todo el día»: Día + Intermedio y Noche. */
+  function tarjetasConteoInicio(f,t){
+    const C=window.glacialHieloConteo;
+    if(S.producto!=='CUBOS'||!C||!C.resumen)return '';
+    const bloques=t==='TODOS'?['DÍA','NOCHE']:[t==='NOCHE'?'NOCHE':'DÍA'];
+    return bloques.map(b=>{
+      const r=C.resumen(f,b),nom=b==='NOCHE'?'NOCHE':'DÍA + INTERMEDIO';
+      const ir=`<button type="button" class="hl-btn o" style="padding:5px 14px" onclick="hlIrConteo('${esc(f)}','${b}')">${r?'Ver conteo':'Anotar conteo'}</button>`;
+      if(!r)return `<div class="hl-card hl-conteo-ini"><h3>Conteo de máquinas · ${nom}</h3><div class="hl-vacio" style="margin:6px 0 10px">Sin conteo en este turno.</div>${ir}</div>`;
+      const k=(l,v)=>`<div><span>${l}</span><b>${v}</b></div>`;
+      return `<div class="hl-card hl-conteo-ini hl-conteo-${r.nivel}"><h3>Conteo de máquinas · ${nom}</h3>
+        <small class="hl-sub">${r.por?'Guardado por '+esc(r.por):''}${r.inicio&&r.fin?(r.por?' · ':'')+esc(r.inicio)+' → '+esc(r.fin):''}</small>
+        <div class="hl-msg" role="status" style="margin:8px 0;font-weight:700;${estConteo(r.nivel)}">${icoConteo(r.nivel)}${esc(r.titulo)}</div>
+        <div class="hl-conteo-g">${k('Bolsas por caída',fmtC(r.bolsasPorCaida||0))}${k('Hielo en el turno',fmtC(r.kg)+' kg')}${k('Programado',r.kgProgramado>0?fmtC(r.kgProgramado)+' kg':'—')}${k('Cumplimiento',r.cumplimiento!==null&&r.cumplimiento!==undefined?fmtC(Math.round(r.cumplimiento*100))+' %':'—')}</div>
+        ${ir}</div>`;}).join('');
   }
   window.hlAvCopiar=async()=>{
     if(sinExportar())return;

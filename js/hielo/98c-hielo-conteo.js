@@ -94,7 +94,7 @@
       if(S.ed&&!S.sucio){const g=S.docs.find(d=>d.id===S.clave);if(g&&Number(g.rev||0)!==Number(S.ed.rev||0))S.ed=null;}
       pintar();pintarHist();
       // «Avance y cierre» del módulo de Hielo muestra el aviso del conteo guardado: se repinta cuando llega.
-      try{const U=window.glacialHieloUI,h=document.getElementById('hielo-screen');if(U&&U.S&&U.S.vista==='avance'&&h&&h.style.display!=='none')U.pintar();}catch(_){/* sin módulo */}},e=>{S.msg='No se pudo leer el conteo: '+((e&&e.message)||e);pintar();});}catch(_){/* sin base */}
+      try{const U=window.glacialHieloUI,h=document.getElementById('hielo-screen');if(U&&U.S&&(U.S.vista==='avance'||U.S.vista==='inicio')&&h&&h.style.display!=='none')U.pintar();}catch(_){/* sin módulo */}},e=>{S.msg='No se pudo leer el conteo: '+((e&&e.message)||e);pintar();});}catch(_){/* sin base */}
   }
   if(window.glacialCierresSesion)window.glacialCierresSesion.push(()=>{if(typeof S.escucha==='function'){try{S.escucha();}catch(_){}}S.escucha=null;S.docs=[];S.ed=null;S.sucio=false;});
   /* 11/12/2026: el aviso en tiempo real puede llegar DESPUÉS de guardar; sin esto la pantalla volvía al conteo «nuevo» (rev 0) y el
@@ -374,7 +374,8 @@
     escuchar();
     const g=S.docs.find(d=>d.id===idConteo(fecha,turno));if(!g)return null;
     const r=calcular(g,programasDe(fecha,bloque(turno)));const a=aviso(r,g);
-    return {nivel:a.nivel,titulo:a.titulo,kg:r.kg,kgProgramado:r.kgProgramado,por:g.actualizadoPor||''};
+    return {nivel:a.nivel,titulo:a.titulo,detalle:a.detalle,kg:r.kg,kgProgramado:r.kgProgramado,bolsasPorCaida:r.bolsasPorCaida,cumplimiento:r.cumplimiento,alcanza:r.alcanza,faltaKg:r.faltaKg,
+      inicio:g.inicio||'',fin:g.fin||'',por:g.actualizadoPor||''};
   }
   window.glacialHieloConteo=Object.assign({},API,{estado:S,historial:H,pintar,htmlModulo,resumen,borrarConteo,cargarHistorial});
 })(typeof window!=='undefined'?window:globalThis);
