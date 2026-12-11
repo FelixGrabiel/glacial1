@@ -661,10 +661,22 @@
     return r;
   }
 
+  /* Observación del tareo en la imagen: una línea debajo del nombre, recortada con «…» si no entra. */
+  const IMG_OBS_ANCHO=IMG_COL.ing-IMG_M-90;
+  function textoObsImagen(ctx,obs){
+    if(!obs)return '';
+    ctx.font=fuente(20,'italic');
+    let t='Obs.: '+obs;
+    if(ctx.measureText(t).width<=IMG_OBS_ANCHO)return t;
+    while(t.length>8&&ctx.measureText(t+'…').width>IMG_OBS_ANCHO)t=t.slice(0,-1);
+    return t.trimEnd()+'…';
+  }
   function medirFila(ctx,f){
     ctx.font=fuente(IMG_FUENTE,'500');
     const lineas=partirTexto(ctx,f.nombre,560);
-    return {lineas,alto:lineas.length>1?IMG_FILA+(lineas.length-1)*28:IMG_FILA};
+    const obs=textoObsImagen(ctx,f.observacion);
+    const alto=(lineas.length>1?IMG_FILA+(lineas.length-1)*28:IMG_FILA)+(obs?28:0);
+    return {lineas,obs,alto};
   }
 
   function paginarImagen(filas,ctx,maxFilas){
@@ -776,6 +788,7 @@
           ctx.fillStyle='#8A949E';ctx.font=fuente(20);
           ctx.fillText(f.linea,M+12+ancho+14,y+(h===IMG_FILA?IMG_FILA/2+8:28)+(m.lineas.length-1)*28);
         }
+        if(m.obs){ctx.fillStyle='#8A5300';ctx.font=fuente(20,'italic');ctx.fillText(m.obs,M+12,y+26+m.lineas.length*28);}
         const centro=(IMG_COL.ing+IMG_COL.tar)/2;
         const asistio=f.estado==='Asistió'||f.estado==='Feriado trabajado';
         ctx.textAlign='center';
@@ -1101,7 +1114,7 @@
     return '<div class="tareo-table-scroll"><table class="tareo-table"><thead><tr>'+
       (ambosTurnos?'<th>Turno</th>':'')+
       '<th>Trabajador</th><th>Cargo</th><th>Línea</th><th>Asistencia</th><th>Ingreso</th><th>Tardanza</th>'+
-      '<th>Salida</th><th>Horas</th><th>HORAS EXTRAS</th></tr></thead><tbody>'+
+      '<th>Salida</th><th>Horas</th><th>HORAS EXTRAS</th><th>Observación</th></tr></thead><tbody>'+
       lista.map(x=>{
         const p=x._persona;
         const nombre=x.tipo==='Por día'
@@ -1116,7 +1129,9 @@
           '<td>'+(x.tardanza>0?'<span class="tareo-late">'+esc(formatearMinutos(x.tardanza))+'</span>':'—')+'</td>'+
           '<td>'+(x.salida||'—')+(x.salidaEditada&&typeof tareoMarcaSalidaEditada==='function'?tareoMarcaSalidaEditada(p):'')+'</td>'+
           '<td>'+(x.horas===null?'—':esc(formatearHoras(x.horas))+' h')+'</td>'+
-          '<td>'+saldo+'</td></tr>';
+          '<td>'+saldo+'</td>'+
+          // Observación escrita a mano en el tareo (11/12/2026: Cristian no la veía en el cuadro).
+          '<td class="tareo-gen-obs">'+(x.observacion?esc(x.observacion):'—')+'</td></tr>';
       }).join('')+'</tbody></table></div>';
   }
 
