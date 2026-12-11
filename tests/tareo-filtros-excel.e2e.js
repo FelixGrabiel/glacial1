@@ -58,6 +58,19 @@ const esperar = ms => new Promise(r => setTimeout(r, ms));
   const personas = () => P.evaluate(() => tareoGeneralDatos().filas.length);
   ok(await personas() === 5, 'General: sin filtros hay 5 personas (producción + mantenimiento)');
   ok(await P.evaluate(() => ['asistencia', 'linea', 'cargo', 'texto'].every(k => !!document.getElementById('tareo-general-' + k))), 'General: aparecen Asistencia, Línea, Cargo y Buscar persona');
+  // 11/12/2026: la observación escrita a mano también sale en el cuadro del Tareo General y en la imagen para WhatsApp.
+  const obsGen = await P.evaluate(() => { const ths = [...document.querySelectorAll('#main .tareo-table thead th')].map(t => t.textContent.trim());
+    const celdas = [...document.querySelectorAll('#main .tareo-gen-obs')].map(td => td.innerText.trim()).filter(t => t !== '—');
+    return { col: ths.includes('Observación'), celdas }; });
+  ok(obsGen.col && obsGen.celdas.length === 1 && obsGen.celdas[0] === 'Permiso para llegar 9:00', 'General: columna «Observación» con lo escrito a mano ' + JSON.stringify(obsGen));
+  const altos = await P.evaluate(async () => {
+    const medir = async () => { const x = tareoGenerarImagenesRRHH({ fecha: obtenerFechaHoy(), turno: 'Día', area: 'Producción', titulo: 'Tareo de producción' });
+      const sec = x.secciones.find(s => s.clave === 'maquinistas'); const img = new Image(); img.src = sec.imagenes[0]; await img.decode(); return img.height; };
+    const con = await medir(); const anas = [...new Set([_tareosCache, obtenerTareos()].map(l => l.find(t => t.id === 'tp1').personal.find(p => p.id === 'a1')))]; anas.forEach(a => { a.__o = a.observacion; a.observacion = ''; }); if (typeof tareoInvalidarCache === 'function') tareoInvalidarCache(); const sin = await medir(); anas.forEach(a => { a.observacion = a.__o; delete a.__o; }); return { con, sin };
+  });
+  ok(altos.con === altos.sin + 28, 'Imagen: la fila con observación lleva una línea más debajo del nombre (' + altos.sin + ' → ' + altos.con + ' px)');
+  if (process.env.GLX_CAPTURAS) await P.evaluate(() => { const x = tareoGenerarImagenesRRHH({ fecha: obtenerFechaHoy(), turno: 'Día', area: 'Producción', titulo: 'Tareo de producción' }); window.__imgObs = x.secciones.find(s => s.clave === 'maquinistas').imagenes[0]; })
+    .then(async () => { const b64 = await P.evaluate(() => window.__imgObs.split(',')[1]); require('fs').writeFileSync(process.env.GLX_CAPTURAS + '/img-obs.png', Buffer.from(b64, 'base64')); });
   await P.evaluate(() => { document.getElementById('tareo-general-linea').value = 'B7L'; tareoGeneralFiltrar(); });
   ok(await personas() === 1, 'General: línea B7L → 1 persona');
   await P.evaluate(() => tareoGeneralLimpiarPersonas());

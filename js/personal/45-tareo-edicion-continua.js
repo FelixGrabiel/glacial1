@@ -842,6 +842,7 @@
     const s = document.createElement('style'); s.id = 'tareo-quitar-css';
     s.textContent = '.tareo-obs-persona{display:flex;align-items:center;gap:6px;margin-top:4px;font-size:12px;color:#51606d}.tareo-obs-persona input{flex:1;min-width:0;font:inherit;font-size:12px;padding:3px 6px;border:1px solid #cfdde8;border-radius:6px;background:#fbfdff}' +
       '.tareo-obs-persona-txt{display:block;color:#7a5a00;font-style:italic}' +
+      '.tareo-gen-obs{min-width:140px;max-width:260px;white-space:normal;color:#7a5a00;font-style:italic}' +
       '.tar2-quitar{border:0;background:none;color:#9a4339;cursor:pointer;font-size:12px;padding:2px 4px;margin-left:6px}.tar2-quitar:hover{color:#b42318;text-decoration:underline}' +
       '.tar2-qm-ops{display:grid;gap:8px}.tar2-qm-op{display:flex;gap:10px;align-items:flex-start;border:1px solid #d9e7f1;border-radius:10px;padding:10px 12px;cursor:pointer}.tar2-qm-op span{display:grid;gap:2px}.tar2-qm-op small{display:block}.tar2-qm-op input[type=date]{margin-left:8px;font:inherit;padding:2px 6px}' +
       '.tar2-qm-aviso{background:#fff4e5;border:1px solid #f5c98b;color:#8a5200;border-radius:8px;padding:8px 10px;font-size:13px;margin-bottom:10px}.tar2-qm-resumen{margin-top:12px;padding:8px 10px;background:#eef6fb;border-radius:8px;font-size:13px}.tar2-qm-confirma{display:block;margin-top:10px;font-size:13px}' +
