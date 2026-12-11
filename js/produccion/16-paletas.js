@@ -2211,6 +2211,8 @@ function renderPaletasResultados(){
     }
 
 
+    ${window.glacialPaletasAReporte?window.glacialPaletasAReporte.htmlPaletas(state.currentLine,draftPaleta.fecha,draftPaleta.turno):''}
+
     <div class="section-title" style="margin-top:16px;">
       Últimos registros
     </div>

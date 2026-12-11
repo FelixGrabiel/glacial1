@@ -225,7 +225,7 @@ function renderHistorialTab(){
                     <td><strong class="hist-v2-date">${histEsc(r.fecha)}</strong></td>
                     <td><span class="hist-v2-shift">${histEsc(r.turno||'—')}</span></td>
                     <td><span class="reporte-estado-badge ${(r.estadoRegistro||'FINALIZADO').toLowerCase()}">${histEsc(estado)}</span></td>
-                    <td><strong class="hist-v2-production">${Math.round(num(d.efectiva ?? r.produccion?.efectiva)).toLocaleString('es-PE')}</strong><small class="hist-v2-unit"> UND</small></td>
+                    <td><strong class="hist-v2-production">${Math.round(num(d.efectiva ?? r.produccion?.efectiva)).toLocaleString('es-PE')}</strong><small class="hist-v2-unit"> UND</small>${window.glacialPaletasAReporte?'<br>'+window.glacialPaletasAReporte.htmlHistorial(r):''}</td>
                     <td><span class="badge ${badgeClass(d.oee)}">${pct(d.oee)}</span></td>
                     <td>
                       ${evidencias.length

@@ -197,9 +197,10 @@
     "js/nucleo/02-estado.js",
     "js/nucleo/04-sidebar.js",
     "js/accesos/17-modo-trabajo.js",
-    "js/accesos/23b-modo-visualizacion.js"
+    "js/accesos/23b-modo-visualizacion.js",
+    "js/produccion/35e-paletas-a-reporte.js"
    ],
-   "motivo": "Variable global compartida: se declara en el primer archivo y los posteriores la reasignan directamente (estado de pantalla o caché), sin redeclararla."
+   "motivo": "Variable global compartida: se declara en el primer archivo y los posteriores la reasignan directamente (estado de pantalla o caché), sin redeclararla. 35e la cambia un momento a un reporte finalizado para calcular «Pasar al reporte» y la devuelve como estaba (try/finally)."
   },
   {
    "nombre": "draftPaleta",
