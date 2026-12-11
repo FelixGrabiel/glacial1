@@ -1,4 +1,4 @@
-/* Tareo: filtros en Historial, Tareo General y Resumen mensual + HORAS EXTRAS en minutos ENTEROS en el Excel, en navegador real.
+/* Tareo: filtros en Historial, Tareo General y Resumen mensual + HORAS EXTRAS en HORAS (2 decimales) y Observación en el Excel, en navegador real.
    Uso: GLX_LIBS=/ruta node tests/tareo-filtros-excel.e2e.js  (GLX_LIBS debe tener node_modules/exceljs; no forma parte de las pruebas rápidas). */
 'use strict';
 const fs = require('fs'), path = require('path');
@@ -24,7 +24,7 @@ const esperar = ms => new Promise(r => setTimeout(r, ms));
     _workersCache = [];
     _tareosCache = [
       { id: 'tp1', fecha: hoy, turno: 'Día', area: 'Producción', estado: 'Abierto', jornadaNormal: 8, creadoPor: 'admin', personal: [
-        Pp('a1', 'Ana Ruiz', 'Maquinista', { horaSalida: '15:16' }), Pp('a2', 'Beto Soto', 'Operario', { linea: 'B7L', horaSalida: '14:00' }), Pp('a3', 'Cesar Paz', 'Operario', { asistencia: 'Falta injustificada', horaIngreso: '', horaSalida: '' }), Pp('a4', 'Dora Lima', 'Operario', { asistencia: '', horaIngreso: '', horaSalida: '' })] },
+        Pp('a1', 'Ana Ruiz', 'Maquinista', { horaSalida: '15:16', observacion: 'Permiso para llegar 9:00' }), Pp('a2', 'Beto Soto', 'Operario', { linea: 'B7L', horaSalida: '14:00' }), Pp('a3', 'Cesar Paz', 'Operario', { asistencia: 'Falta injustificada', horaIngreso: '', horaSalida: '' }), Pp('a4', 'Dora Lima', 'Operario', { asistencia: '', horaIngreso: '', horaSalida: '' })] },
       { id: 'tm1', fecha: hoy, turno: 'Día', area: 'Mantenimiento', estado: 'Abierto', jornadaNormal: 8, creadoPor: 'admin', personal: [
         Pp('t1', 'Elmer Diaz', 'Técnico', { linea: 'Mtto', horaSalida: '15:45' })] },
       { id: 'tp2', fecha: dia(3), turno: 'Noche', area: 'Producción', estado: 'Cerrado', jornadaNormal: 8, creadoPor: 'admin', personal: [Pp('b1', 'Fabio Gil', 'Operario', { horaIngreso: '19:00', horaSalida: '03:00' })] },
@@ -84,7 +84,7 @@ const esperar = ms => new Promise(r => setTimeout(r, ms));
   await P.evaluate(() => { document.getElementById('tareo-resumen-texto').value = ''; tareoResumenBuscar(); }); await esperar(500);
   ok(await filasRes() === antes, 'Resumen mensual: borrar la búsqueda vuelve a la lista completa');
 
-  /* ---------- Excel: HORAS EXTRAS en minutos enteros ---------- */
+  /* ---------- Excel: HORAS EXTRAS en horas ---------- */
   await P.evaluate(() => {
     window.__blobs = []; const orig = URL.createObjectURL.bind(URL);
     URL.createObjectURL = b => { window.__blobs.push(b); return orig(b); };
@@ -96,15 +96,17 @@ const esperar = ms => new Promise(r => setTimeout(r, ms));
   const wb = new ExcelJS.Workbook(); await wb.xlsx.load(Buffer.from(b64, 'base64'));
   const hoja = wb.getWorksheet('General');
   let colExt = 0, filaEnc = 0;
-  hoja.eachRow((fila, n) => fila.eachCell((c, i) => { if (/^HORAS EXTRAS \(min\)$/.test(String(c.value))) { colExt = i; filaEnc = n; } }));
-  ok(colExt > 0, 'Excel: la columna se llama «HORAS EXTRAS (min)»');
+  hoja.eachRow((fila, n) => fila.eachCell((c, i) => { if (/^HORAS EXTRAS \(h\)$/.test(String(c.value))) { colExt = i; filaEnc = n; } }));
+  ok(colExt > 0, 'Excel: la columna se llama «HORAS EXTRAS (h)»');
   const valores = []; hoja.eachRow((fila, n) => { if (n > filaEnc) { const c = fila.getCell(colExt); if (typeof c.value === 'number') valores.push({ v: c.value, f: c.numFmt }); } });
-  ok(valores.length > 0 && valores.every(x => Number.isInteger(x.v)), 'Excel: todas las HORAS EXTRAS son números enteros (' + valores.map(x => x.v).join(', ') + ')');
-  ok(valores.some(x => x.v === 16) && valores.some(x => x.v === -60) && valores.some(x => x.v === 45), 'Excel: 16 min → 16, 1 h menos → -60 y 8 h 45 min de jornada → 45 (minutos, no fracciones de día)');
-  ok(valores.every(x => Math.abs(x.v) >= 1 || x.v === 0), 'Excel: ningún valor tipo 0.011111');
-  ok(valores.every(x => /0/.test(x.f) && !/h/.test(x.f)), 'Excel: formato numérico entero con signo (' + [...new Set(valores.map(x => x.f))].join(' | ') + ')');
-  const textoResumen = []; hoja.eachRow(fila => fila.eachCell(c => { if (/^Min\. (a favor|en contra)$/.test(String(c.value))) textoResumen.push(String(c.value)); }));
-  ok(textoResumen.length === 2, 'Excel: el resumen dice «Min. a favor» y «Min. en contra»');
+  ok(valores.length > 0 && valores.every(x => Math.round(x.v * 100) === x.v * 100), 'Excel: HORAS EXTRAS en horas con hasta 2 decimales (' + valores.map(x => x.v).join(', ') + ')');
+  ok(valores.some(x => x.v === 0.27) && valores.some(x => x.v === -1) && valores.some(x => x.v === 0.75), 'Excel: 16 min → 0.27 h, 1 h menos → -1 h y 8 h 45 min de jornada → 0.75 h');
+  ok(valores.every(x => /0\.00" h"/.test(x.f)), 'Excel: formato con signo y «h» (' + [...new Set(valores.map(x => x.f))].join(' | ') + ')');
+  const textoResumen = []; hoja.eachRow(fila => fila.eachCell(c => { if (/^Horas (a favor|en contra)$/.test(String(c.value))) textoResumen.push(String(c.value)); }));
+  ok(textoResumen.length === 2, 'Excel: el resumen dice «Horas a favor» y «Horas en contra»');
+  let colObs = 0, colNotas = 0; hoja.getRow(filaEnc).eachCell((c, i) => { if (c.value === 'Observación') colObs = i; if (c.value === 'Notas del sistema') colNotas = i; });
+  const obs = []; hoja.eachRow((fila, n) => { if (n > filaEnc && colObs && fila.getCell(colObs).value) obs.push(String(fila.getCell(colObs).value)); });
+  ok(colObs > 0 && colNotas > 0 && obs.length === 1 && obs[0] === 'Permiso para llegar 9:00', 'Excel: «Observación» trae solo lo escrito a mano (' + obs.join(' | ') + ') y «Notas del sistema» va aparte');
   ok(D.errores.length === 0, 'sin errores de consola' + (D.errores.length ? ' → ' + D.errores.slice(0, 3).join(' | ') : ''));
   await H.cerrar(); console.log(fallas ? '\n' + fallas + ' FALLAS' : '\nTodo bien'); process.exit(fallas ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

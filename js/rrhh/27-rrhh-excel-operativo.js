@@ -6,7 +6,7 @@
 
   const COLUMNAS=[
     'Fecha','Turno','Área','DNI','Nombre','Cargo','Asistencia','Ingreso','Salida',
-    'Horas trabajadas','HORAS EXTRAS (min)','Tardanza (min)','Refrigerio (h)'
+    'Horas trabajadas','HORAS EXTRAS (h)','Tardanza (min)','Refrigerio (h)','Observación'
   ];
   const RESPONSABLES=[
     'Fecha','Turno','Área','Supervisor(es) que registraron','Tareo creado por',
@@ -88,8 +88,8 @@
       dni,String(p.nombre||ficha?.nombre||''),
       String(ficha?.cargo||p.cargo||''),tareoEtiquetaEstado(p.asistencia),
       String(p.horaIngreso||''),String(p.horaSalida||''),
-      numero(tareoHorasValidas(p)),tareoSaldoMinutos(tareoSaldoHoras(p,tareo.jornadaNormal)),
-      numero(p.tardanzaMinutos),numero(p.refrigerio)
+      numero(tareoHorasValidas(p)),tareoSaldoHorasExcel(tareoSaldoHoras(p,tareo.jornadaNormal)),
+      numero(p.tardanzaMinutos),numero(p.refrigerio),String(p.observacion||'')
     ];
   }
   function filaResponsable(tareo,usuarios,filas){
@@ -118,7 +118,7 @@
     }
     const usuarios=usuariosPorNombre();
     const hojaPersonal=crearHoja(filas.map(({tareo,persona,ficha})=>filaOperativo(tareo,persona,ficha)),
-      COLUMNAS,[13,11,17,16,32,25,22,13,13,21,16,17,18]);
+      COLUMNAS,[13,11,17,16,32,25,22,13,13,21,16,17,18,40]);
     // El DNI es identificador, no número: conserva ceros iniciales.
     for(let i=2;i<=filas.length+1;i++){
       const celda=hojaPersonal['D'+i];
