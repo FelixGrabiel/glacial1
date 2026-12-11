@@ -11,7 +11,8 @@
 -- RESPALDO: el documento sync/records y cada registro cambiado tal como estaba, en glacial_fs.respaldo_docs.
 -- Seguridad: se detiene si alguna presentación con merma de etiqueta no se reconoce, o si cambiarían más de 200 registros.
 -- Modo ensayo: con ensayo = true termina con un error que lleva el resumen, y no queda nada guardado.
--- Estado: PENDIENTE (aplicar después de publicar el código, para que una edición no vuelva a calcular con el divisor anterior).
+-- Estado: APLICADO en PROD el 11/12/2026, después de publicar el PR #268 (ensayo previo OK). 26 registros de PET2 (01/12 a 10/12), respaldados;
+--   Registros quedó en v15342. Verificado: PET2 Scala 625 ml 08/12 NOCHE = 875 UND y ninguna merma de etiqueta de PET2 quedó con el cálculo anterior.
 
 -- Etiquetas por kg según la presentación (temporal: solo vive en esta sesión; mismo criterio que mermaEtiquetaPorKg en 01-config.js).
 create or replace function pg_temp.etq_kg(p text) returns integer language sql immutable as $f$
