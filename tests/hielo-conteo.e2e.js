@@ -70,7 +70,18 @@ const ok = (c, t) => { console.log((c ? '✔ ' : '✘ FALLA ') + t); if (!c) fal
   await P.evaluate(g => { glacialHieloConteo.estado.docs = [Object.assign({}, g, { maquinas: Object.assign({}, g.maquinas, { M5: { bolsas: 0, min: 30 } }) })];
     const U = glacialHieloUI; U.S.aFecha = g.fecha; U.S.aTurno = g.turno === 'NOCHE' ? 'NOCHE' : 'DI'; hlVista('avance'); }, g);
   const av = await P.evaluate(() => { const e = [...document.querySelectorAll('#hielo-screen .hl-msg')].find(x => /Conteo/.test(x.innerText)); return e ? e.innerText.replace(/\s+/g, ' ') : ''; });
-  ok(/⚠️ Conteo: No alcanza para la programación: faltan/.test(av) && /Ver conteo/.test(av), 'Avance y cierre: línea «⚠️ Conteo: No alcanza… faltan X kg» con «Ver conteo» → ' + av.slice(0, 110));
+  ok(/⚠️ Conteo: No alcanza para la programación: faltan/.test(av) && /\d+ bolsas\/caída/.test(av) && /[\d,]+ de [\d,]+ kg/.test(av) && /\d+ %/.test(av) && /Ver conteo/.test(av), 'Avance y cierre: mini resumen «⚠️ Conteo: No alcanza…» + bolsas/caída, kg de programado y % con «Ver conteo» → ' + av.slice(0, 160));
+  if (process.env.GLX_CAPTURAS) await P.screenshot({ path: process.env.GLX_CAPTURAS + '/hielo-conteo-avance-mini.png' });
+  // 11/12/2026: Inicio muestra la tarjeta del conteo del turno (y las dos con «Todo el día»).
+  await P.evaluate(g => { const U = glacialHieloUI; U.S.fecha = g.fecha; U.S.turno = g.turno === 'NOCHE' ? 'NOCHE' : 'DÍA'; hlVista('inicio'); }, g);
+  const ini = await P.evaluate(() => [...document.querySelectorAll('#hielo-screen .hl-conteo-ini')].map(e => e.innerText.replace(/\s+/g, ' ')));
+  ok(ini.length === 1 && /CONTEO DE MÁQUINAS/i.test(ini[0]) && /No alcanza/.test(ini[0]) && /BOLSAS POR CAÍDA/i.test(ini[0]) && /HIELO EN EL TURNO/i.test(ini[0]) && /PROGRAMADO/i.test(ini[0]) && /CUMPLIMIENTO/i.test(ini[0]) && /Ver conteo/.test(ini[0]), 'Inicio: tarjeta del conteo con aviso y 4 cifras → ' + (ini[0] || '').slice(0, 160));
+  ok(await P.evaluate(() => { const c = document.querySelector('#hielo-screen .hl-conteo-ini'), k = document.querySelector('#hielo-screen .hl-kpis'); return !!(c && k && (c.compareDocumentPosition(k) & Node.DOCUMENT_POSITION_FOLLOWING)); }), 'Inicio: la tarjeta del conteo va antes de los kilos producidos');
+  if (process.env.GLX_CAPTURAS) await P.screenshot({ path: process.env.GLX_CAPTURAS + '/hielo-conteo-inicio.png' });
+  await P.evaluate(() => hlSet('turno', 'TODOS'));
+  const ini2 = await P.evaluate(() => [...document.querySelectorAll('#hielo-screen .hl-conteo-ini')].map(e => e.innerText.replace(/\s+/g, ' ')));
+  ok(ini2.length === 2 && /DÍA \+ INTERMEDIO/i.test(ini2[0]) && /NOCHE/i.test(ini2[1]) && ini2.some(x => /Sin conteo en este turno/.test(x) && /Anotar conteo/.test(x)), 'Inicio «Todo el día»: dos tarjetas (Día + Intermedio y Noche); la que no tiene conteo dice «Anotar conteo»');
+  await P.evaluate(g => { const U = glacialHieloUI; U.S.aFecha = g.fecha; U.S.aTurno = g.turno === 'NOCHE' ? 'NOCHE' : 'DI'; hlVista('avance'); }, g);
   await P.evaluate(() => { const b = [...document.querySelectorAll('#hielo-screen .hl-msg button')].find(x => /Ver conteo/.test(x.innerText)); b.click(); });
   ok(await P.evaluate(() => glacialHieloUI.S.vista === 'conteo' && !!document.querySelector('#hielo-screen [data-hlc-caja]')), '«Ver conteo» abre la pantalla del conteo');
   await P.evaluate(() => hlProducto('PREMIUM'));

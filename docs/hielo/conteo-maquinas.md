@@ -12,7 +12,9 @@ Inicio › **Planta de Hielo**, debajo de la tarjeta HIELO. Es la tarjeta **Cont
 
 **También dentro del módulo de Hielo (11/12/2026):** menú **Día a día › Conteo de máquinas**, debajo de «Avance y cierre». Solo aparece con **Hielo en cubos** (Premium y Vasos no usan este conteo). Tiene su propia **Fecha** y **Turno** (Día + Intermedio o Noche). Es la misma tarjeta: mismo cálculo, aviso, datos y permisos.
 
-En **Avance y cierre** (Hielo en cubos) sale una línea con el aviso del conteo guardado del turno («✅ Conteo: Alcanza…» o «⚠️ Conteo: No alcanza… faltan X kg») y el botón «Ver conteo». Si no hay conteo: «sin conteo en este turno» con «Anotar conteo».
+**Inicio del módulo (Hielo en cubos, 11/12/2026):** arriba de todo, antes de los kilos producidos, la tarjeta **Conteo de máquinas · NOCHE** (o **· DÍA + INTERMEDIO**) del turno elegido: quién guardó y horario, el aviso (rojo / verde) y 4 cifras: bolsas por caída, hielo en el turno, programado y cumplimiento, con «Ver conteo». Con «Todo el día» salen las dos tarjetas. Sin conteo: «Sin conteo en este turno» con «Anotar conteo». Se actualiza sola cuando alguien guarda el conteo.
+
+En **Avance y cierre** (Hielo en cubos) sale un **mini resumen** del conteo guardado del turno (11/12/2026): el aviso («✅ Conteo: Alcanza…» o «⚠️ Conteo: No alcanza… faltan X kg») y debajo «161 bolsas/caída · 14,651 de 17,622 kg · 83 %», con el botón «Ver conteo». Si no hay conteo: «sin conteo en este turno» con «Anotar conteo».
 
 ## Qué anota el supervisor
 
