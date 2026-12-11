@@ -980,11 +980,34 @@
     return `<h1>Avance y cierre · ${esc(PR().nombre)}</h1><p class="hl-sub">Arma el texto para WhatsApp y la imagen del turno con lo registrado. ${pill}</p>
       <div class="hl-filtros"><label>Fecha<input type="date" value="${esc(S.aFecha)}" onchange="hlAvSet('aFecha',this.value)"></label>
         <label>Turno<select onchange="hlAvSet('aTurno',this.value)">${TURNOS_AV.map(([k,t])=>`<option value="${k}" ${k===S.aTurno?'selected':''}>${t}</option>`).join('')}</select></label></div>
+      ${lineaConteoAv()}
       <div class="hl-card"><h3>Texto para WhatsApp</h3><textarea id="hl-av-texto" readonly rows="16" style="font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px;line-height:1.45">${esc(texto)}</textarea>
         ${puedeExportar()?'<div class="hl-acc" style="margin-top:10px"><button type="button" class="hl-btn" onclick="hlAvCopiar()">📋 Copiar texto</button><button type="button" class="hl-btn o" onclick="hlAvWsp()">📲 Abrir en WhatsApp</button><button type="button" class="hl-btn" style="background:#1fa855;border-color:#1fa855;color:#fff" onclick="hlAvCompartir()">📲 Compartir imagen por WhatsApp</button><button type="button" class="hl-btn o" onclick="hlAvImagen()">🖼 Descargar imagen</button></div>':''}
         <p class="hl-sub" style="margin:10px 0 0">Se arma al momento con lo guardado: si falta algo, regístralo en «Nuevo registro» y vuelve aquí. El cierre se marca cuando todos los reportes del turno están finalizados.</p></div>`;
   }
   window.hlAvSet=(k,v)=>{S[k]=v;pintar();};
+  /* ---------- Conteo de máquinas (11/12/2026, solo Hielo en cubos) · docs/hielo/conteo-maquinas.md ----------
+     La tarjeta es la de 98c-hielo-conteo.js (mismo cálculo, aviso, datos y permisos); aquí solo se elige la fecha y el turno. */
+  function vistaConteo(){
+    if(!S.cFecha)S.cFecha=hoy();
+    if(!S.cTurno)S.cTurno=turnoAhora()==='NOCHE'?'NOCHE':'DÍA';
+    const C=window.glacialHieloConteo;
+    return `<h1>Conteo de máquinas · ${esc(PR().nombre)}</h1><p class="hl-sub">Con las máquinas vacías: bolsas y minutos por caída de cada máquina. El sistema avisa si alcanza para la programación del turno.</p>
+      <div class="hl-filtros"><label>Fecha<input type="date" value="${esc(S.cFecha)}" onchange="hlSet('cFecha',this.value)"></label>
+        <label>Turno<select onchange="hlSet('cTurno',this.value)"><option value="DÍA" ${S.cTurno!=='NOCHE'?'selected':''}>Día + Intermedio</option><option value="NOCHE" ${S.cTurno==='NOCHE'?'selected':''}>Noche</option></select></label></div>
+      ${C&&C.htmlModulo?C.htmlModulo(S.cFecha,S.cTurno):'<div class="hl-vacio">El conteo de máquinas no está disponible.</div>'}`;
+  }
+  window.hlIrConteo=(f,t)=>{S.cFecha=f;S.cTurno=t==='NOCHE'?'NOCHE':'DÍA';window.hlVista('conteo');};
+  /** Línea del conteo de máquinas en «Avance y cierre» (Hielo en cubos, turno Día + Intermedio / Día / Intermedio / Noche). */
+  function lineaConteoAv(){
+    const C=window.glacialHieloConteo;
+    if(S.producto!=='CUBOS'||!C||!C.resumen||S.aTurno==='TODOS')return '';
+    const t=S.aTurno==='NOCHE'?'NOCHE':'DÍA',r=C.resumen(S.aFecha,t);
+    const ir=`<button type="button" class="hl-btn o" style="margin-left:8px;padding:4px 10px" onclick="hlIrConteo('${esc(S.aFecha)}','${t}')">${r?'Ver conteo':'Anotar conteo'}</button>`;
+    if(!r)return `<div class="hl-msg" role="status" style="margin:0 0 12px;background:#f3f8fc;border:1px solid #d6e1ea;color:#264c6b">Conteo de máquinas: sin conteo en este turno.${ir}</div>`;
+    const est=r.nivel==='ok'?'background:#e6f4ea;border:1px solid #a6d8b5;color:#0f5a32':r.nivel==='bad'?'background:#fdecea;border:1px solid #f5b5ae;color:#8a1c14':'background:#f3f8fc;border:1px solid #d6e1ea;color:#264c6b';
+    return `<div class="hl-msg" role="status" style="margin:0 0 12px;${est}">${r.nivel==='ok'?'✅ ':r.nivel==='bad'?'⚠️ ':''}Conteo: ${esc(r.titulo)}${ir}</div>`;
+  }
   window.hlAvCopiar=async()=>{
     if(sinExportar())return;
     const t=N.textoAvanceCierre(modeloAv());
@@ -1273,11 +1296,13 @@
   }
   function pintar(){
     const r=raiz();
-    const MENU=[['inicio','Inicio'],['registro','Nuevo registro'],['avance','Avance y cierre'],['reporte','Reporte diario'],['planta','Resumen de planta'],['historial','Historial'],['programacion','Programación'],['config','Configuración']];
-    const GRUPOS=[['Día a día',['inicio','registro','avance']],['Reportes',['reporte','planta','historial']],['Gestión',['programacion','config']]];
-    const cuerpo={inicio:vistaInicio,registro:vistaRegistro,avance:vistaAvance,reporte:vistaReporteDiario,planta:vistaPlanta,historial:vistaHistorial,programacion:vistaProgramacion,config:vistaConfig}[S.vista]||vistaInicio;
+    const MENU=[['inicio','Inicio'],['registro','Nuevo registro'],['avance','Avance y cierre'],['conteo','Conteo de máquinas'],['reporte','Reporte diario'],['planta','Resumen de planta'],['historial','Historial'],['programacion','Programación'],['config','Configuración']];
+    const conConteo=S.producto==='CUBOS'&&!!window.glacialHieloConteo;    // el conteo de máquinas es solo de Hielo en cubos
+    if(S.vista==='conteo'&&!conConteo)S.vista='inicio';
+    const GRUPOS=[['Día a día',['inicio','registro','avance'].concat(conConteo?['conteo']:[])],['Reportes',['reporte','planta','historial']],['Gestión',['programacion','config']]];
+    const cuerpo={inicio:vistaInicio,registro:vistaRegistro,avance:vistaAvance,conteo:vistaConteo,reporte:vistaReporteDiario,planta:vistaPlanta,historial:vistaHistorial,programacion:vistaProgramacion,config:vistaConfig}[S.vista]||vistaInicio;
     const y=r.scrollTop;
-    const IC={producto:'<path d="M4 8l8-4 8 4-8 4-8-4Z"/><path d="M4 12l8 4 8-4M4 16l8 4 8-4"/>',planta:'<path d="M4 20V9M10 20V4M16 20v-8M22 20H2"/><path d="M3 7l5-4 5 3 7-4"/>',reporte:'<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/>',inicio:'<path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/>',registro:'<path d="M12 5v14M5 12h14"/>',avance:'<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',historial:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',programacion:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',config:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/>',volver:'<path d="M15 6l-6 6 6 6"/>'};
+    const IC={producto:'<path d="M4 8l8-4 8 4-8 4-8-4Z"/><path d="M4 12l8 4 8-4M4 16l8 4 8-4"/>',planta:'<path d="M4 20V9M10 20V4M16 20v-8M22 20H2"/><path d="M3 7l5-4 5 3 7-4"/>',reporte:'<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/>',inicio:'<path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/>',registro:'<path d="M12 5v14M5 12h14"/>',conteo:'<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 7h8M8 11h2M14 11h2M8 15h2M14 15h2"/>',avance:'<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',historial:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',programacion:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',config:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/>',volver:'<path d="M15 6l-6 6 6 6"/>'};
     const ico=k=>`<svg viewBox="0 0 24 24" aria-hidden="true">${IC[k]||''}</svg>`;
     const titulo=(MENU.find(x=>x[0]===S.vista)||MENU[0])[1];
     r.classList.toggle('hl-menu-abierto',!!S.menu);
