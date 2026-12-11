@@ -1,0 +1,42 @@
+*Programación 10/12 Turno Noche 
+
+ Pet 1 2.5L (De 09:00 PM a 07:00 AM)
+. Cuisine:: 972
+. Cuisne pack x6 C/S: 324
+. Scala: resto del turno 
+
+*Pet2 1L x12 (De 09:00 PM a 07:00 AM)
+. Scala: Resto del turno
+
+*Bidones 7L*( De 07:00 PM a 07:00 AM)
+* Scala: Hasta las 3 am
+* Cuisine: 1300
+* Scala: Resto del turno
+**Bidones 7L NO PARA* 
+
+*Hielo
+Todas las máquinas formadoras operativas.
+
+
+*Programación 11/12 Turno Dia
+
+ *Pet 1 2.5L (De 7:00 AM a 07:00 PM)
+. Aro: 2000
+. Scala: Hasta las 12:00pm
+. Bells: 4200
+. Scala: Resto del turno
+
+ *Pet 2 1l x12  (De 07:00 AM a 06:30 PM)* 
+. Scala:
+
+ **Bidones 7L*(De 07:00 AM a 07:00 PM)
+. Scala:
+**Bidones 7L NOcccc PARA* 
+
+*Cajas 20L (De 02:00 a 10:00 PM)
+* Bells: 1250
+* San jorge: 640
+* Aro: resto del turno
+
+*Bidones 20L*
+* Glacial
