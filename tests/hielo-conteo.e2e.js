@@ -81,6 +81,24 @@ const ok = (c, t) => { console.log((c ? '✔ ' : '✘ FALLA ') + t); if (!c) fal
   const ancho = await P.evaluate(() => { const h = document.getElementById('hielo-screen'); return { sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth, caja: document.querySelector('#hielo-screen [data-hlc-caja]').getBoundingClientRect().right }; });
   ok(ancho.caja <= 412 + 1, 'en celular (412 px) la tarjeta entra en la pantalla ' + JSON.stringify(ancho));
   if (process.env.GLX_CAPTURAS) await P.screenshot({ path: process.env.GLX_CAPTURAS + '/hielo-conteo-modulo-movil.png', fullPage: false });
+  // 11/12/2026: guardar dos veces seguidas (sin que llegue el aviso en tiempo real) ya no dice «Otra persona guardó»; un choque de verdad no borra lo escrito.
+  await P.evaluate(g => { window.__srv = JSON.parse(JSON.stringify(Object.assign({}, g, { rev: 3 }))); glacialHieloConteo.estado.docs = [window.__srv]; glacialHieloConteo.estado.ed = null;
+    db.runTransaction = async fn => fn({ get: async () => ({ exists: !!window.__srv, data: () => JSON.parse(JSON.stringify(window.__srv)) }), set: (ref, d) => { window.__srv = JSON.parse(JSON.stringify(d)); } });
+    hlSet('cFecha', g.fecha); }, g);
+  const guardarYLeer = async () => { await P.click('#hielo-screen [data-hlc-guardar]'); await P.waitForFunction(() => !glacialHieloConteo.estado.guardando); await P.waitForTimeout(100);
+    return P.evaluate(() => ({ msg: (document.querySelector('#hielo-screen .hlc-msg') || {}).innerText || '', rev: window.__srv.rev, m1: document.querySelector('#hielo-screen [data-hlc-q="M1"][data-hlc-k="bolsas"]').value, hist: window.__srv.historial.length })); };
+  await P.fill('#hielo-screen [data-hlc-q="M1"][data-hlc-k="bolsas"]', '14');
+  const s1 = await guardarYLeer();
+  await P.fill('#hielo-screen [data-hlc-q="M1"][data-hlc-k="bolsas"]', '15');
+  const s2 = await guardarYLeer();
+  ok(s1.rev === 4 && s2.rev === 5 && /Conteo guardado/.test(s2.msg) && s2.m1 === '15', 'guardar dos veces seguidas: las dos se guardan (rev 4 y 5), sin «Otra persona guardó» · ' + s2.msg);
+  ok(await P.evaluate(() => { const h = window.__srv.historial[window.__srv.historial.length - 1]; return h.maquinas.M1.bolsas === 15 && !!h.inicio && !!h.fin && !!h.por; }), 'el historial guarda la foto de cada guardado (máquinas, horario y quién)');
+  await P.evaluate(() => { window.__srv = Object.assign({}, window.__srv, { rev: 6, actualizadoPor: 'Otra Persona', actualizadoEn: Date.now() }); });
+  await P.fill('#hielo-screen [data-hlc-q="M1"][data-hlc-k="bolsas"]', '16');
+  const s3 = await guardarYLeer();
+  ok(/Otra Persona guardó este conteo/.test(s3.msg) && s3.m1 === '16' && s3.rev === 6, 'choque real: avisa quién guardó y NO borra lo escrito · ' + s3.msg.slice(0, 90));
+  const s4 = await guardarYLeer();
+  ok(s4.rev === 7 && /Conteo guardado/.test(s4.msg), 'al pulsar «Guardar conteo» otra vez se guardan los números de la pantalla (rev 7)');
   ok(D.errores.length === 0, 'sin errores de consola' + (D.errores.length ? ' → ' + D.errores.slice(0, 3).join(' | ') : ''));
   await H.cerrar(); console.log(fallas ? '\n' + fallas + ' FALLAS' : '\nTodo bien'); process.exit(fallas ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

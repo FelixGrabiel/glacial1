@@ -89,11 +89,20 @@
   const hoyMenos=n=>{const d=new Date();d.setDate(d.getDate()-n);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');};
   function escuchar(){
     if(S.escucha||typeof db==='undefined')return;
-    try{S.escucha=db.collection(COL).where('fecha','>=',hoyMenos(7)).onSnapshot(s=>{S.docs=s.docs.map(d=>d.data()).filter(x=>x&&x.id);pintar();
+    try{S.escucha=db.collection(COL).where('fecha','>=',hoyMenos(7)).onSnapshot(s=>{S.docs=masNuevos(S.docs,s.docs.map(d=>d.data()).filter(x=>x&&x.id));
+      // Llegó otra versión del conteo que se está viendo y aquí no hay nada escrito sin guardar: se muestra la nueva.
+      if(S.ed&&!S.sucio){const g=S.docs.find(d=>d.id===S.clave);if(g&&Number(g.rev||0)!==Number(S.ed.rev||0))S.ed=null;}
+      pintar();
       // «Avance y cierre» del módulo de Hielo muestra el aviso del conteo guardado: se repinta cuando llega.
       try{const U=window.glacialHieloUI,h=document.getElementById('hielo-screen');if(U&&U.S&&U.S.vista==='avance'&&h&&h.style.display!=='none')U.pintar();}catch(_){/* sin módulo */}},e=>{S.msg='No se pudo leer el conteo: '+((e&&e.message)||e);pintar();});}catch(_){/* sin base */}
   }
-  if(window.glacialCierresSesion)window.glacialCierresSesion.push(()=>{if(typeof S.escucha==='function'){try{S.escucha();}catch(_){}}S.escucha=null;S.docs=[];S.ed=null;});
+  if(window.glacialCierresSesion)window.glacialCierresSesion.push(()=>{if(typeof S.escucha==='function'){try{S.escucha();}catch(_){}}S.escucha=null;S.docs=[];S.ed=null;S.sucio=false;});
+  /* 11/12/2026: el aviso en tiempo real puede llegar DESPUÉS de guardar; sin esto la pantalla volvía al conteo «nuevo» (rev 0) y el
+     siguiente «Guardar conteo» decía «Otra persona guardó este conteo» aunque nadie más lo había tocado. Se queda la versión más nueva. */
+  function masNuevos(actual,llegan){
+    const porId=new Map((actual||[]).filter(x=>x&&x.id).map(x=>[x.id,x]));
+    return (llegan||[]).map(x=>{const a=porId.get(x.id);return a&&Number(a.rev||0)>Number(x.rev||0)?a:x;});
+  }
 
   /* 11/12/2026: la tarjeta también vive DENTRO del módulo de Hielo (menú «Conteo de máquinas», solo Hielo en cubos), con su propia
      fecha y turno. El Inicio general sigue teniendo la suya: se trabaja con la caja de la pantalla que se ve. */
@@ -145,7 +154,7 @@
   function htmlCon(ctx){
     if(!ctx||!ctx.fecha)return '';
     const clave=idConteo(ctx.fecha,ctx.turno);
-    if(!S.ed||S.clave!==clave){S.ed=base(ctx.fecha,ctx.turno);S.clave=clave;}
+    if(!S.ed||S.clave!==clave){S.ed=base(ctx.fecha,ctx.turno);S.clave=clave;S.sucio=false;}
     const c=S.ed,ed=puedeEditar(),dis=ed?'':' disabled',r=calcular(c,programasDe(ctx.fecha,ctx.turno)),a=aviso(r,c);
     const guardado=S.docs.find(d=>d.id===clave);
     const pct=r.cumplimiento===null?'—':Math.round(r.cumplimiento*100)+' %';
@@ -158,7 +167,7 @@
       '<div class="hlc-fila"><label>Inicio del turno<input type="time" data-hlc-h="inicio" value="'+esc(c.inicio)+'"'+dis+'></label><label>Fin<input type="time" data-hlc-h="fin" value="'+esc(c.fin)+'"'+dis+'></label>'+
       (ed?'<label>Pegar texto de WhatsApp<textarea data-hlc-pegar placeholder="*CONTEO MAQUINAS DE HIELO* M4: 41 …"></textarea></label><button type="button" class="btn btn-primary btn-sm" data-hlc-guardar'+(S.guardando?' disabled':'')+'>'+(S.guardando?'Guardando…':'Guardar conteo')+'</button>':'')+
       (guardado?'<span class="hlc-sub">Guardado por '+esc(guardado.actualizadoPor||'—')+'</span>':'<span class="hlc-sub">Sin guardar</span>')+'</div>'+
-      (S.msg?'<div class="hlc-msg">'+esc(S.msg)+'</div>':'')+
+      (S.msg?'<div class="hlc-msg"'+(S.msg==='Conteo guardado.'?' style="color:#0f5a32;font-weight:600"':'')+' role="status">'+esc(S.msg)+'</div>':'')+
       '<div class="hlc-av hlc-'+a.nivel+'" role="status"><h4>'+(a.nivel==='ok'?'✅ ':a.nivel==='bad'?'⚠️ ':'')+esc(a.titulo)+'</h4><p>'+esc(a.detalle)+'</p>'+
       (r.activas?'<div class="hlc-k"><div><span>Bolsas por caída</span><b>'+fmt(r.bolsasPorCaida)+'</b></div><div><span>Hielo en el turno</span><b>'+fmt(r.kg)+' kg</b></div>'+
         '<div><span>Programado</span><b>'+fmt(r.kgProgramado)+' kg</b></div><div><span>Cumplimiento</span><b>'+pct+'</b></div></div>':'')+'</div>'+
@@ -190,20 +199,35 @@
     S.guardando=true;S.msg='';pintar();
     try{
       const ref=db.collection(COL).doc(c.id),en=typeof window.tareoAhoraServidor==='function'?window.tareoAhoraServidor():Date.now();
+      let nuevo=null;
       await db.runTransaction(async tx=>{
         const s=await tx.get(ref),prev=s.exists?s.data():null;
-        if(Number(prev&&prev.rev||0)!==Number(c.rev||0))throw new Error('Otra persona guardó este conteo. Se actualizó la pantalla: revisa y vuelve a guardar.');
-        tx.set(ref,{id:c.id,fecha:c.fecha,turno:c.turno,inicio:c.inicio,fin:c.fin,maquinas:maq,kgBolsa:KG_BOLSA,
+        if(Number(prev&&prev.rev||0)!==Number(c.rev||0)){
+          const e=new Error('conflicto');e.prev=prev;throw e;
+        }
+        nuevo={id:c.id,fecha:c.fecha,turno:c.turno,inicio:c.inicio,fin:c.fin,maquinas:maq,kgBolsa:KG_BOLSA,
           resultado:{kg:r.kg,kgProgramado:r.kgProgramado,alcanza:r.alcanza,faltaKg:r.faltaKg},rev:(Number(prev&&prev.rev)||0)+1,
-          historial:(prev&&prev.historial||[]).concat([{por:nombre,en,kg:r.kg}]).slice(-30),actualizadoPor:nombre,actualizadoUid:(u&&u.uid)||'',actualizadoEn:en});
+          // Cada guardado deja su foto completa (quién, cuándo, máquinas y horario) para el historial del conteo.
+          historial:(prev&&prev.historial||[]).concat([{por:nombre,en,kg:r.kg,inicio:c.inicio,fin:c.fin,maquinas:maq}]).slice(-30),actualizadoPor:nombre,actualizadoUid:(u&&u.uid)||'',actualizadoEn:en};
+        tx.set(ref,nuevo);
       });
-      S.ed=null;S.msg='';
-    }catch(e){S.msg='No se guardó: '+((e&&e.message)||e);S.ed=null;}
+      // Lo guardado queda en pantalla con su número de versión: el siguiente «Guardar conteo» ya no choca consigo mismo.
+      S.docs=S.docs.filter(d=>d.id!==nuevo.id).concat([nuevo]);
+      S.ed=JSON.parse(JSON.stringify(nuevo));S.sucio=false;S.msg='Conteo guardado.';
+    }catch(e){
+      if(e&&e.message==='conflicto'){
+        // Otra persona guardó antes: NO se pierde lo escrito. Se toma su versión como base y se pide confirmar.
+        const p=e.prev||{},hora=p.actualizadoEn?new Date(Number(p.actualizadoEn)).toLocaleTimeString('es-PE',{hour:'2-digit',minute:'2-digit',hour12:false}):'';
+        S.ed.rev=Number(p.rev||0);if(p.id)S.docs=S.docs.filter(d=>d.id!==p.id).concat([p]);
+        S.msg='No se guardó: '+(p.actualizadoPor||'otra persona')+(hora?' guardó este conteo a las '+hora:' guardó este conteo')+'. Tus números siguen en pantalla: revisa y pulsa «Guardar conteo» otra vez para dejar los tuyos.';
+      }else S.msg='No se guardó: '+((e&&e.message)||e);
+    }
     S.guardando=false;if(document.activeElement&&document.activeElement.blur)document.activeElement.blur();pintar();
   }
   if(typeof document!=='undefined'){
     document.addEventListener('input',e=>{
       const t=e.target;if(!t||!t.closest||!t.closest('[data-hlc-caja]')||!S.ed)return;
+      S.sucio=true;if(S.msg==='Conteo guardado.')S.msg='';
       if(t.dataset.hlcQ){const q=t.dataset.hlcQ;S.ed.maquinas[q]=Object.assign({},S.ed.maquinas[q],{[t.dataset.hlcK]:t.value.replace(/[^\d.,]/g,'')});repintarCalculo();}
       else if(t.dataset.hlcH){S.ed[t.dataset.hlcH]=t.value;repintarCalculo();}
       else if(t.hasAttribute('data-hlc-pegar')){
