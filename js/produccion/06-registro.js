@@ -7180,7 +7180,8 @@ function calcularValoresMerma(
   r,
   linea,
   gramajePreforma,
-  fecha
+  fecha,
+  presentacion
 ){
   const fisica = typeof mermaConversionFisica === 'function'
     ? mermaConversionFisica(linea, r.item, fecha)
@@ -7196,6 +7197,18 @@ function calcularValoresMerma(
     Math.round(
       num(r.unidades)
     );
+
+  /* Etiqueta PET1/PET2: etiquetas por kg según la presentación (mermaEtiquetaPorKg en 01-config.js). */
+  const etq =
+    typeof mermaEtiquetaPorKg === 'function'
+      ? mermaEtiquetaPorKg(linea, r.item, presentacion, fecha)
+      : null;
+  if(etq){
+    return {
+      peso: pesoIngresado,
+      unidades: Math.round(pesoIngresado * etq.porKg)
+    };
+  }
 
   const config =
     typeof mermaDivisor === 'function'
@@ -7328,7 +7341,8 @@ function obtenerValoresMermaCuadro(
     r,
     linea,
     cuadro?.gramajePreforma,
-    typeof fechaMermaRegistro === 'function' ? fechaMermaRegistro() : ''
+    typeof fechaMermaRegistro === 'function' ? fechaMermaRegistro() : '',
+    cuadro?.presentacion || (typeof draft !== 'undefined' && draft ? draft.presentacion : '')
   );
 
 }
@@ -8040,7 +8054,8 @@ function obtenerValoresMerma(
     r,
     linea,
     draft?.gramajePreforma,
-    typeof fechaMermaRegistro === 'function' ? fechaMermaRegistro() : ''
+    typeof fechaMermaRegistro === 'function' ? fechaMermaRegistro() : '',
+    draft?.presentacion
   );
 
 }
