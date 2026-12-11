@@ -30,7 +30,7 @@ El permiso de Planificación no basta: sin la casilla no se carga. Al 25/11/2026
 |---|---|
 | «Programación 24/11 Turno Noche» (Día / Intermedio) | fecha (año más cercano a hoy) y turno |
 | «Pet 2.5 L», «Pet 1 2.5L» | PET1 Pack Regular 2.5L x6 |
-| «Cuisine Co **+ sticker**» | PET1 Pack c/Sticker 2.5L x6 |
+| «Cuisine Co **+ sticker**», «Cuisine **C/S**», «Cuisine pack x6 C/S» | PET1 Pack c/Sticker 2.5L x6 («pack», «x6», «2.5L» pegados a la marca se leen como presentación) |
 | «Pet 2 1L», «PET2 1L» | PET2, **siempre línea nueva (/ln)** |
 | … «con tapa plana» | TP 1L x6 /ln (sin tapa plana: indicar x6 o x12) |
 | «Bidones 7L» / «10L» | B7L 7 Litros / 10 Litros |
@@ -40,9 +40,10 @@ El permiso de Planificación no basta: sin la casilla no se carga. Al 25/11/2026
 | `Marca: 9000` (también 9.000 o 9,000) | cantidad fija |
 | `Marca: Hasta las 2 AM` | hasta 02:00 (tramo «hasta una hora») |
 | `Marca: Resto del turno` / «Hasta el fin de turno» / «Todo el turno» / marca sin número | hasta el cierre: cantidad estimada, siempre el último paso |
+| «(De 02:00 a 10:00 PM)» | 14:00–22:00 (el inicio toma el PM del final si es menor) |
 | «NO PARA», horario «(De 09:00 PM a 07:00 AM)», «tapa plana celeste» | notas de la línea |
 
-Las marcas se comparan sin mayúsculas, tildes ni «Co» («Cuisine Co» = Cuisine; en B7L, CUISINE). Solo valen las marcas y presentaciones del catálogo de cada línea.
+Las marcas se comparan sin mayúsculas, tildes ni «Co» («Cuisine Co» = Cuisine; en B7L, CUISINE). Solo valen las marcas y presentaciones del catálogo de cada línea. Un error de tipeo de una letra (dos en marcas de 8 letras o más) se corrige solo si se parece a **una sola** marca, y el privado lo avisa («leí «Cuisne» como Cuisine»), para que quien envía confirme con OK o responda NO (10/12/2026).
 
 **Ejemplo: B7L del 24/11 Noche.** Scala hasta las 02:00 → Cuisine 2,600 → Aro 600 → Scala hasta el cierre. Scala queda como un solo producto con dos tramos (paso 1 y paso 4), y la cantidad se estima con la velocidad de la línea.
 

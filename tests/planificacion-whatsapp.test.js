@@ -52,4 +52,13 @@ ok(W.mismoNumero('+51 987 654 321','987654321')&&!W.mismoNumero('987654321','987
  ok(!c2.errores.length&&pasos(c2.programaciones[0].lineas[0])==='Bells_Gas|Pack_Regular_625mlx6und/ln|100 ; Bells_Piña_Kion|Pack_Regular_625mlx6und/ln|200 ; scala_Manzana|Pack_Regular_625mlx6und/ln|300','PET2 625 x6: «Bells gas», «Bells piña kion», «Scala manzana» → sus variantes');
  ok(W.leer(base+'. Scala: 55000',cat).errores.length===0&&W.leer('*Programación 26/11 Turno Dia\n*PET2 625 mL S/G:\n. Scala: 55000',cat).errores.some(e=>/625ml: indica cuál/.test(e)),'PET2 625 sin x6/x15: sigue pidiendo indicar cuál');
  ok(W.leer('*Programación 26/11 Turno Dia\n*Bidones 7L*\n* Scala con gas: 300',cat).errores.some(e=>/no conozco la marca «Scala con gas»/.test(e)),'una marca sin variante con gas en esa línea: error claro (no cambia de marca en silencio)');}
+/* 10/12/2026: «Cuisne pack x6 C/S: 324» (tipeo + presentación pegada a la marca + C/S = con sticker) y «De 02:00 a 10:00 PM» */
+{const r3=W.leer(fs.readFileSync(__dirname+'/datos/programacion-whatsapp-10-11-12.txt','utf8'),Object.assign({},cat,{hoy:'2026-12-10'}));
+ const q=r3.programaciones[0]&&r3.programaciones[0].lineas.find(x=>x.linea==='PET1');
+ ok(r3.errores.length===0,'mensaje del 10/12 se lee sin errores'+(r3.errores.length?': '+r3.errores.join(' | '):''));
+ ok(q&&q.filas[1].marca==='Cuisine'&&q.filas[1].presentacion==='Pack c/Sticker_Regular_2.5Lx6und'&&q.filas[1].cantidad===324,'«Cuisne pack x6 C/S: 324» → Cuisine con sticker 2.5L x6, 324');
+ ok(r3.avisos.some(a=>/leí «Cuisne» como Cuisine/.test(a)),'la marca corregida por tipeo se avisa en el resumen');
+ const c20=r3.programaciones[1].lineas.find(x=>x.linea==='C20L');ok(c20&&c20.horario==='14:00–22:00','«De 02:00 a 10:00 PM» → 14:00–22:00');
+ ok(W.leer('*Programación 10/12 Turno Dia\n*Pet 1 2.5L\n. Merkta: 100',cat).errores.length===0,'tipeo de una letra cambiada de lugar (Merkta → Merkat)');
+ ok(W.leer('*Programación 10/12 Turno Dia\n*Pet 1 2.5L\n. Gla: 100',cat).errores.some(e=>/no conozco la marca «Gla»/.test(e)),'texto muy corto o muy distinto: sigue siendo error');}
 console.log(fallas?fallas+' falla(s)':'todo correcto');process.exit(fallas?1:0);

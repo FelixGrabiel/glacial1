@@ -65,7 +65,9 @@
   function horario(t){
     const m=/de\s*(\d{1,2})(?::(\d{2}))?\s*(a\.?\s*m\.?|p\.?\s*m\.?)?\s*a\s*(\d{1,2})(?::(\d{2}))?\s*(a\.?\s*m\.?|p\.?\s*m\.?)?/i.exec(sinTildes(t));
     if(!m)return '';
-    const a=hora24(m[1],m[2],m[3]),b=hora24(m[4],m[5],m[6]);
+    // «De 02:00 a 10:00 PM»: si solo el final dice AM/PM y el inicio es menor, el inicio va en el mismo AM/PM (14:00–22:00)
+    const ap1=m[3]||(m[6]&&Number(m[1])<=12&&Number(m[1])<Number(m[4])?m[6]:'');
+    const a=hora24(m[1],m[2],ap1),b=hora24(m[4],m[5],m[6]);
     return a&&b?a+'–'+b:'';
   }
 
@@ -90,23 +92,46 @@
   // «Scala con gas», «Bells gas», «Scala manzana», «Bells piña kion» → la variante de la lista (Scala_Gas, Scala_Manzana, Bells_Piña_Kion…).
   // «gasDefecto» = el «Cambio a CON GAS» que dijo la línea antes: vale para las marcas que no dicen su sabor.
   const SABORES=[[/\b(?:con\s+)?gas(?:ificad[oa])?\b/,'gas'],[/\bmanzana\b/,'manzana'],[/\bmaracuya\b/,'maracuya'],[/\bpina(?:\s+y)?\s+kion\b/,'pina kion']];
-  function marca(linea,texto,o,gasDefecto){
+  // Distancia de edición (para errores de tipeo: «Cuisne» → Cuisine, «Sacla» → Scala)
+  function distancia(a,b){
+    const d=Array.from({length:a.length+1},(_,i)=>[i]);
+    for(let j=1;j<=b.length;j++)d[0][j]=j;
+    for(let i=1;i<=a.length;i++)for(let j=1;j<=b.length;j++){
+      d[i][j]=Math.min(d[i-1][j]+1,d[i][j-1]+1,d[i-1][j-1]+(a[i-1]===b[j-1]?0:1));
+      if(i>1&&j>1&&a[i-1]===b[j-2]&&a[i-2]===b[j-1])d[i][j]=Math.min(d[i][j],d[i-2][j-2]+1);   // letras cambiadas de lugar
+    }
+    return d[a.length][b.length];
+  }
+  // Marca parecida: 1 letra de diferencia (2 si la marca tiene 8 letras o más) y que sea UNA sola marca la que se parece.
+  // Se avisa en el resumen («leí … como …») y la persona confirma con OK.
+  function parecida(base,cands){
+    const b=base.replace(/\s/g,'');
+    if(b.length<4)return null;
+    const hits=[...new Set(cands.filter(([cb])=>{const n=cb.length,lim=n>=8?2:1;return Math.abs(n-b.length)<=lim&&distancia(b,cb)<=lim;}).map(([,m])=>m))];
+    return hits.length===1?hits[0]:null;
+  }
+  function marca(linea,texto,o,gasDefecto,info){
     let k=clave(texto);
     if(!k)return null;
     const lista=marcasDe(linea,o);
     let sabor='';
     for(const [re,nombre] of SABORES){if(re.test(k)){sabor=nombre;k=k.replace(re,' ').replace(/\s+/g,' ').trim();break;}}
     if(!sabor&&gasDefecto&&k)sabor='gas';
+    const aprox=cands=>{const m=parecida(k,cands);if(m&&info)info.aproximada=true;return m;};
     if(sabor){
       if(!k)return null;
       const conSabor=lista.find(m=>clave(m)===k+' '+sabor);
-      return conSabor||null;                                        // sin esa variante en el catálogo: se avisa (no se cambia de marca en silencio)
+      if(conSabor)return conSabor;
+      // sin esa variante en el catálogo: se avisa (no se cambia de marca en silencio); solo se corrige el tipeo de la marca base
+      return aprox(lista.filter(m=>clave(m).endsWith(' '+sabor)).map(m=>[clave(m).slice(0,-(sabor.length+1)).replace(/\s/g,''),m]));
     }
     const exacta=lista.find(m=>clave(m)===k);
     if(exacta)return exacta;
     // «Bells» = «Bell's»; la marca «simple» (sin _Gas, _Manzana…) cuando el texto no dice el sabor
-    const simple=lista.filter(m=>!/_/.test(m)).find(m=>clave(m).replace(/\s/g,'')===k.replace(/\s/g,''));
-    return simple||null;
+    const simples=lista.filter(m=>!/_/.test(m));
+    const simple=simples.find(m=>clave(m).replace(/\s/g,'')===k.replace(/\s/g,''));
+    if(simple)return simple;
+    return aprox(simples.map(m=>[clave(m).replace(/\s/g,''),m]));
   }
 
   /* ---------- presentación ---------- */
@@ -199,16 +224,23 @@
       if(cg){sec.gas=cg[1].toLowerCase()==='con';return;}
       const dos=it.indexOf(':');
       let mTxt=dos>=0?it.slice(0,dos):it,vTxt=dos>=0?it.slice(dos+1):'';
-      const sticker=/\+?\s*(c\/|con\s+)?sticker/i.test(mTxt);
-      mTxt=mTxt.replace(/\+?\s*(c\/|con\s+)?sticker/i,'').trim();
+      // sticker: «+ sticker», «c/ sticker», «con sticker» o la abreviatura «C/S»
+      const RE_STK=/\+?\s*(?:(?:c\s*\/\s*|con\s+)?sticker|\bc\s*\/\s*s\b)/i;
+      const sticker=RE_STK.test(mTxt);
+      mTxt=mTxt.replace(RE_STK,' ').trim();
+      // lo que es de la presentación y viene pegado a la marca («Cuisine pack x6», «Scala 2.5L») va a la pista de la presentación
+      let presMarca='';
+      mTxt=mTxt.replace(/\bpack\b|\bx\s*\d+\s*(?:und|unid(?:ades)?|u)?\b|(?:^|\s)\d+(?:[.,]\d+)?\s*(?:l|lt|lts|litros?|ml)\b/gi,q=>{presMarca+=' '+q;return ' ';}).replace(/\s+/g,' ').trim();
       // sin «:» la cantidad puede venir pegada: «Cuisine 2600»
       if(dos<0){const m2=/^(.*?)\s+(\d[\d.,\s]*\d|\d)\s*(.*)$/.exec(mTxt);if(m2&&!/\b\d+\s*l\b/i.test(m2[1]+' '+m2[2])){mTxt=m2[1];vTxt=m2[2]+' '+m2[3];}}
       const v=valor(vTxt);
       const linea=sec.linea,nom='«'+it+'»';
-      const mk=marca(linea,mTxt,o,sec.gas===true);
+      const info={};
+      const mk=marca(linea,mTxt,o,sec.gas===true,info);
       if(!mk){out.errores.push(NOMBRE[linea]+': no conozco la marca «'+mTxt.trim()+'» ('+nom+').');return;}
       if(!v){out.errores.push(NOMBRE[linea]+': no entendí la cantidad de '+nom+'. Usa un número, «hasta las 2 AM» o «resto del turno».');return;}
-      const pr=presentacion(linea,sec.pista+' '+(sticker?'sticker ':'')+vTxt,o);
+      if(info.aproximada)out.avisos.push(NOMBRE[linea]+': leí «'+mTxt.trim()+'» como '+mk+' ('+nom+'). Si no es así, responde NO y corrígelo.');
+      const pr=presentacion(linea,sec.pista+' '+(sticker?'sticker ':'')+presMarca+' '+vTxt,o);
       if(pr.error){out.errores.push(pr.error+' ('+nom+').');return;}
       const notas=[];
       const tapa=/tapa\s+plana(\s+[a-záéíóú]+)?/i.exec(vTxt);if(tapa)notas.push(tapa[0].replace(/^t/,'T'));
