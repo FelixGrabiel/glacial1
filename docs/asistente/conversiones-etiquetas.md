@@ -47,6 +47,12 @@ Cada producción usa la conversión **vigente en su fecha**.
 - **Resumen del Asistente** (avisos de los últimos 7 días):
   - consumo alto o bajo frente al estándar, nunca por redondeo;
   - un factor de receta mayor que 5 etiquetas por unidad, que probablemente es el número de etiquetas por kg.
+- **Merma de etiqueta en el Registro (PET1 y PET2, desde el 11/12/2026)**: la merma que el supervisor pesa en kg se convierte a UND con esta tabla, según la presentación del cuadro: UND = kg × etiquetas por kg.
+  - 2.5 L usa la etiqueta bobina (ANTIGUA, 570/kg); 380 ml, 625 ml, 1 L y 1.5 L usan ROLL FEED (5 000, 3 500, 2 250 y 1 600/kg), como la receta (ETIQUETA_BOBINA_2_5L / ETIQUETA_RF_*).
+  - Ejemplo: PET2 Scala 625 ml, 0,25 kg → 875 UND (antes 391 con el divisor fijo de 0,64 g).
+  - Si la presentación no se reconoce, se usa el divisor de la línea de Asistente › Conversiones, como antes. La Etiqueta de B7L no cambia.
+  - Código: `mermaEtiquetaPorKg` (01-config.js), usado por `calcularValoresMerma` (06-registro.js). Pruebas: `tests/merma-etiquetas-presentacion.test.js`.
+  - Los reportes de PET1/PET2 desde el 01/12/2026 se recalcularon con `supabase/datos/2026-12-11_recalcular_merma_etiqueta_pet.sql`.
 - **GLACIAL AI e informes**: `glacialEtiquetas.analisis(desde, hasta)` devuelve en un solo objeto:
   - las filas;
   - los totales por turno, por línea y por presentación;

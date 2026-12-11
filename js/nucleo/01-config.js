@@ -800,6 +800,26 @@ function mermaDivisor(linea, item, fecha){
   return (MERMA_DIVISORES_POR_LINEA[linea] || {})[item];
 }
 
+/* Etiqueta de PET1/PET2 (11/12/2026): la merma en kg se convierte con la tabla de etiquetas por kg de Asistente › Conversiones
+   de etiquetas (95b-conversiones-etiquetas.js), según la PRESENTACIÓN del cuadro: 2.5 L usa etiqueta bobina (ANTIGUA), las demás
+   ROLL FEED (como la receta: ETIQUETA_BOBINA_2_5L / ETIQUETA_RF_*). UND = kg × etiquetas por kg. Si no se reconoce la presentación
+   o la tabla no está cargada → null y se usa el divisor de la línea, como antes. */
+function mermaEtiquetaPorKg(linea, item, presentacion, fecha){
+  if(item !== 'Etiqueta' || (linea !== 'PET1' && linea !== 'PET2')) return null;
+  const N = typeof window !== 'undefined' ? window.GlacialEtiquetasNucleo : null;
+  if(!N || typeof N.mlDe !== 'function') return null;
+  const ml = N.mlDe(String(presentacion || '').replace(/x(\d)/gi, ' x$1'));
+  if(!ml) return null;
+  const tipo = N.existe('ROLL_FEED', ml) ? 'ROLL_FEED' : (N.existe('ANTIGUA', ml) ? 'ANTIGUA' : null);
+  if(!tipo) return null;
+  let porKg = null;
+  try{
+    const E = window.glacialEtiquetas;
+    porKg = E && typeof E.porRollo === 'function' ? E.porRollo(tipo, ml, fecha) : N.porRollo(N.base(), tipo, ml, fecha);
+  }catch(_){ porKg = N.porRollo(N.base(), tipo, ml, fecha); }
+  return Number(porKg) > 0 ? { porKg: Number(porKg), tipo, ml } : null;
+}
+
 /* PET2 usa exactamente las mismas fórmulas que PET1. */
 MERMA_DIVISORES_POR_LINEA.PET2 =
   MERMA_DIVISORES_POR_LINEA.PET1;
