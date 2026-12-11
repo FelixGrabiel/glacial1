@@ -89,12 +89,20 @@
   const hoyMenos=n=>{const d=new Date();d.setDate(d.getDate()-n);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');};
   function escuchar(){
     if(S.escucha||typeof db==='undefined')return;
-    try{S.escucha=db.collection(COL).where('fecha','>=',hoyMenos(7)).onSnapshot(s=>{S.docs=s.docs.map(d=>d.data()).filter(x=>x&&x.id);pintar();},e=>{S.msg='No se pudo leer el conteo: '+((e&&e.message)||e);pintar();});}catch(_){/* sin base */}
+    try{S.escucha=db.collection(COL).where('fecha','>=',hoyMenos(7)).onSnapshot(s=>{S.docs=s.docs.map(d=>d.data()).filter(x=>x&&x.id);pintar();
+      // «Avance y cierre» del módulo de Hielo muestra el aviso del conteo guardado: se repinta cuando llega.
+      try{const U=window.glacialHieloUI,h=document.getElementById('hielo-screen');if(U&&U.S&&U.S.vista==='avance'&&h&&h.style.display!=='none')U.pintar();}catch(_){/* sin módulo */}},e=>{S.msg='No se pudo leer el conteo: '+((e&&e.message)||e);pintar();});}catch(_){/* sin base */}
   }
   if(window.glacialCierresSesion)window.glacialCierresSesion.push(()=>{if(typeof S.escucha==='function'){try{S.escucha();}catch(_){}}S.escucha=null;S.docs=[];S.ed=null;});
 
-  /** Fecha y bloque que muestra el Inicio (el selector de arriba). */
+  /* 11/12/2026: la tarjeta también vive DENTRO del módulo de Hielo (menú «Conteo de máquinas», solo Hielo en cubos), con su propia
+     fecha y turno. El Inicio general sigue teniendo la suya: se trabaja con la caja de la pantalla que se ve. */
+  const enModulo=()=>{const h=document.getElementById('hielo-screen');return !!(h&&h.style.display!=='none'&&h.querySelector('[data-hlc-caja]'));};
+  const caja=()=>{const h=document.getElementById('hielo-screen');
+    return (enModulo()&&h.querySelector('[data-hlc-caja]'))||document.querySelector('#main [data-hlc-caja]')||document.querySelector('[data-hlc-caja]');};
+  /** Fecha y bloque que muestra el Inicio (el selector de arriba), o los del módulo de Hielo si se está ahí. */
   function contexto(){
+    if(S.ctxModulo&&enModulo())return {fecha:S.ctxModulo.fecha,turno:bloque(S.ctxModulo.turno)};
     let fecha='',turno='';
     try{const e=typeof cpDatosEjecutivo==='function'?cpDatosEjecutivo():null;if(e){fecha=e.fecha;turno=e.turno;}}catch(_){/* sin resumen */}
     if(!fecha){const c=(typeof cpCtx==='function'?cpCtx():null)||{};fecha=c.fechaOperativa;turno=c.turno;}
@@ -133,8 +141,9 @@
       '.hlc-tab th,.hlc-tab td{padding:5px 8px;border-bottom:1px solid #eef2f6;text-align:right}.hlc-tab th:first-child,.hlc-tab td:first-child{text-align:left}.hlc-msg{font-size:12px;margin-top:6px;color:#8a1c14}';
     document.head.appendChild(s);
   }
-  function html(){
-    const ctx=contexto();if(!ctx.fecha)return '';
+  function html(){return htmlCon(contexto());}
+  function htmlCon(ctx){
+    if(!ctx||!ctx.fecha)return '';
     const clave=idConteo(ctx.fecha,ctx.turno);
     if(!S.ed||S.clave!==clave){S.ed=base(ctx.fecha,ctx.turno);S.clave=clave;}
     const c=S.ed,ed=puedeEditar(),dis=ed?'':' disabled',r=calcular(c,programasDe(ctx.fecha,ctx.turno)),a=aviso(r,c);
@@ -159,13 +168,13 @@
       (r.sinMinutos.length?'<div class="hlc-msg">Falta el tiempo por caída de: '+r.sinMinutos.join(', ')+'.</div>':'');
   }
   function pintar(){
-    const el=document.getElementById('hlc-conteo');if(!el)return;
+    const el=caja();if(!el)return;
     const foco=document.activeElement&&el.contains(document.activeElement)?document.activeElement:null;
     if(foco&&foco.tagName!=='BUTTON')return;      // no interrumpir mientras se escribe
     el.innerHTML=html();
   }
   function repintarCalculo(){
-    const el=document.getElementById('hlc-conteo');if(!el)return;
+    const el=caja();if(!el)return;
     const ae=document.activeElement,sel=ae&&ae.dataset?(ae.dataset.hlcQ?'[data-hlc-q="'+ae.dataset.hlcQ+'"][data-hlc-k="'+ae.dataset.hlcK+'"]':ae.dataset.hlcH?'[data-hlc-h="'+ae.dataset.hlcH+'"]':''):'';
     el.innerHTML=html();
     if(sel){const n=el.querySelector(sel);if(n){n.focus();try{const v=n.value.length;n.setSelectionRange(v,v);}catch(_){/* time */}}}
@@ -194,7 +203,7 @@
   }
   if(typeof document!=='undefined'){
     document.addEventListener('input',e=>{
-      const t=e.target;if(!t||!t.closest||!t.closest('#hlc-conteo')||!S.ed)return;
+      const t=e.target;if(!t||!t.closest||!t.closest('[data-hlc-caja]')||!S.ed)return;
       if(t.dataset.hlcQ){const q=t.dataset.hlcQ;S.ed.maquinas[q]=Object.assign({},S.ed.maquinas[q],{[t.dataset.hlcK]:t.value.replace(/[^\d.,]/g,'')});repintarCalculo();}
       else if(t.dataset.hlcH){S.ed[t.dataset.hlcH]=t.value;repintarCalculo();}
       else if(t.hasAttribute('data-hlc-pegar')){
@@ -212,11 +221,23 @@
       const r=anterior.apply(this,arguments);
       try{
         const m=main||document.getElementById('main'),hi=m&&m.querySelector('#hli-inicio');
-        if(hi&&!m.querySelector('#hlc-conteo')){estilos();escuchar();hi.insertAdjacentHTML('afterend','<section id="hlc-conteo" class="hlc-card" aria-label="Conteo de máquinas de hielo">'+html()+'</section>');}
+        if(hi&&!m.querySelector('#hlc-conteo')){estilos();escuchar();hi.insertAdjacentHTML('afterend','<section id="hlc-conteo" data-hlc-caja class="hlc-card" aria-label="Conteo de máquinas de hielo">'+html()+'</section>');}
       }catch(e){console.warn('Conteo de máquinas de Hielo:',e&&e.message||e);}
       return r;
     };
     window.renderCentroPerfil=renderCentroPerfil;
   }
-  window.glacialHieloConteo=Object.assign({},API,{estado:S,pintar});
+  /** Tarjeta para la pantalla «Conteo de máquinas» del módulo de Hielo (97-hielo.js). */
+  function htmlModulo(fecha,turno){
+    estilos();escuchar();S.ctxModulo={fecha,turno:bloque(turno)};
+    return '<section id="hlc-conteo-mod" data-hlc-caja class="hlc-card" aria-label="Conteo de máquinas de hielo">'+htmlCon({fecha,turno:bloque(turno)})+'</section>';
+  }
+  /** Aviso corto del conteo GUARDADO de un turno (para «Avance y cierre»): {nivel,titulo} o null si no hay conteo. */
+  function resumen(fecha,turno){
+    escuchar();
+    const g=S.docs.find(d=>d.id===idConteo(fecha,turno));if(!g)return null;
+    const r=calcular(g,programasDe(fecha,bloque(turno)));const a=aviso(r,g);
+    return {nivel:a.nivel,titulo:a.titulo,kg:r.kg,kgProgramado:r.kgProgramado,por:g.actualizadoPor||''};
+  }
+  window.glacialHieloConteo=Object.assign({},API,{estado:S,pintar,htmlModulo,resumen});
 })(typeof window!=='undefined'?window:globalThis);

@@ -48,6 +48,39 @@ const ok = (c, t) => { console.log((c ? '✔ ' : '✘ FALLA ') + t); if (!c) fal
   const g = await P.evaluate(() => window.__guardado);
   ok(g && /_(DÍA|NOCHE)$/.test(g.id) && g.maquinas.M1.bolsas === 13 && g.maquinas.M1.min === 25 && g.maquinas.M5.bolsas === 0 && g.kgBolsa === 3.25 && g.resultado.alcanza === false && g.rev === 1,
     'guardar: documento por bloque con bolsas y minutos de cada máquina y el resultado · ' + (g && g.id));
+  // 11/12/2026: dentro del módulo de Hielo (menú «Conteo de máquinas», solo Hielo en cubos) y aviso en «Avance y cierre».
+  await P.evaluate(g => { glacialHieloConteo.estado.docs = [g]; glacialHieloConteo.estado.ed = null; window.__guardado = null; goReporteHielo('CUBOS'); }, g);
+  await P.waitForSelector('#hielo-screen .hl-side', { timeout: 8000 });
+  const menu = await P.evaluate(() => [...document.querySelectorAll('#hl-menu button')].map(b => b.innerText.trim()));
+  ok(menu.includes('Conteo de máquinas') && menu.indexOf('Conteo de máquinas') === menu.indexOf('Avance y cierre') + 1, 'módulo: «Conteo de máquinas» en el menú, debajo de «Avance y cierre»');
+  await P.evaluate(g => {
+    // Sin servidor: el módulo vuelve a leer la programación; se repone, y la transacción ve el conteo ya guardado (rev 1).
+    const Hd = glacialHieloDatos; if (!Hd.cache.programacion.length) Hd.cache.programacion = ['DÍA', 'NOCHE'].map(tu => ({ id: g.fecha + '_' + tu, fecha: g.fecha, turno: tu, items: [{ marca: 'Glacial', presentacion: '3 kg', bolsas: 4000 }, { marca: 'Glacial', presentacion: '1.5 kg', bolsas: 1000 }] }));
+    db.runTransaction = async fn => fn({ get: async () => ({ exists: true, data: () => g }), set: (ref, datos) => { window.__guardado = datos; } });
+    hlVista('conteo'); hlSet('cFecha', g.fecha); hlSet('cTurno', g.turno); }, g);
+  const m0 = await P.evaluate(() => { const c = document.querySelector('#hielo-screen [data-hlc-caja]'); return c ? { txt: c.innerText.replace(/\s+/g, ' '), m1: c.querySelector('[data-hlc-q="M1"][data-hlc-k="bolsas"]').value, guard: !!c.querySelector('[data-hlc-guardar]') } : null; });
+  ok(m0 && /CONTEO DE MÁQUINAS/.test(m0.txt) && m0.m1 === '13' && /No alcanza/.test(m0.txt) && m0.guard, 'módulo: la pantalla trae el conteo guardado del turno elegido, con su aviso y «Guardar conteo»');
+  await P.fill('#hielo-screen [data-hlc-q="M5"][data-hlc-k="bolsas"]', '52');
+  const m1 = await P.evaluate(() => document.querySelector('#hielo-screen .hlc-av').innerText.replace(/\s+/g, ' '));
+  ok(/Alcanza para la programación/.test(m1), 'módulo: al escribir se recalcula ahí mismo → ' + m1.slice(0, 80));
+  if (process.env.GLX_CAPTURAS) await P.screenshot({ path: process.env.GLX_CAPTURAS + '/hielo-conteo-modulo.png' });
+  await P.click('#hielo-screen [data-hlc-guardar]');
+  await P.waitForFunction(() => window.__guardado, null, { timeout: 4000 });
+  ok(await P.evaluate(g => window.__guardado.id === g.id && window.__guardado.maquinas.M5.bolsas === 52, g), 'módulo: guarda en el mismo conteo del turno');
+  await P.evaluate(g => { glacialHieloConteo.estado.docs = [Object.assign({}, g, { maquinas: Object.assign({}, g.maquinas, { M5: { bolsas: 0, min: 30 } }) })];
+    const U = glacialHieloUI; U.S.aFecha = g.fecha; U.S.aTurno = g.turno === 'NOCHE' ? 'NOCHE' : 'DI'; hlVista('avance'); }, g);
+  const av = await P.evaluate(() => { const e = [...document.querySelectorAll('#hielo-screen .hl-msg')].find(x => /Conteo/.test(x.innerText)); return e ? e.innerText.replace(/\s+/g, ' ') : ''; });
+  ok(/⚠️ Conteo: No alcanza para la programación: faltan/.test(av) && /Ver conteo/.test(av), 'Avance y cierre: línea «⚠️ Conteo: No alcanza… faltan X kg» con «Ver conteo» → ' + av.slice(0, 110));
+  await P.evaluate(() => { const b = [...document.querySelectorAll('#hielo-screen .hl-msg button')].find(x => /Ver conteo/.test(x.innerText)); b.click(); });
+  ok(await P.evaluate(() => glacialHieloUI.S.vista === 'conteo' && !!document.querySelector('#hielo-screen [data-hlc-caja]')), '«Ver conteo» abre la pantalla del conteo');
+  await P.evaluate(() => hlProducto('PREMIUM'));
+  const menuP = await P.evaluate(() => ({ items: [...document.querySelectorAll('#hl-menu button')].map(b => b.innerText.trim()), vista: glacialHieloUI.S.vista }));
+  ok(!menuP.items.includes('Conteo de máquinas') && menuP.vista !== 'conteo', 'Hielo Premium: no muestra «Conteo de máquinas»');
+  await P.setViewportSize({ width: 412, height: 900 });
+  await P.evaluate(() => { hlProducto('CUBOS'); hlVista('conteo'); });
+  const ancho = await P.evaluate(() => { const h = document.getElementById('hielo-screen'); return { sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth, caja: document.querySelector('#hielo-screen [data-hlc-caja]').getBoundingClientRect().right }; });
+  ok(ancho.caja <= 412 + 1, 'en celular (412 px) la tarjeta entra en la pantalla ' + JSON.stringify(ancho));
+  if (process.env.GLX_CAPTURAS) await P.screenshot({ path: process.env.GLX_CAPTURAS + '/hielo-conteo-modulo-movil.png', fullPage: false });
   ok(D.errores.length === 0, 'sin errores de consola' + (D.errores.length ? ' → ' + D.errores.slice(0, 3).join(' | ') : ''));
   await H.cerrar(); console.log(fallas ? '\n' + fallas + ' FALLAS' : '\nTodo bien'); process.exit(fallas ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

@@ -10,6 +10,10 @@ Inicio › **Planta de Hielo**, debajo de la tarjeta HIELO. Es la tarjeta **Cont
 - **Noche**.
 - **Día + Intermedio**.
 
+**También dentro del módulo de Hielo (11/12/2026):** menú **Día a día › Conteo de máquinas**, debajo de «Avance y cierre». Solo aparece con **Hielo en cubos** (Premium y Vasos no usan este conteo). Tiene su propia **Fecha** y **Turno** (Día + Intermedio o Noche). Es la misma tarjeta: mismo cálculo, aviso, datos y permisos.
+
+En **Avance y cierre** (Hielo en cubos) sale una línea con el aviso del conteo guardado del turno («✅ Conteo: Alcanza…» o «⚠️ Conteo: No alcanza… faltan X kg») y el botón «Ver conteo». Si no hay conteo: «sin conteo en este turno» con «Anotar conteo».
+
 ## Qué anota el supervisor
 
 Lo anota con las máquinas vacías:
@@ -47,5 +51,5 @@ Debajo, en «Detalle por máquina», se ven las caídas, las bolsas y los kg de 
 
 ## Código y pruebas
 
-- Código: `js/hielo/98c-hielo-conteo.js` (`window.glacialHieloConteo`).
+- Código: `js/hielo/98c-hielo-conteo.js` (`window.glacialHieloConteo`: `htmlModulo`, `resumen`) y `js/hielo/97-hielo.js` (vista `conteo`, `lineaConteoAv`).
 - Pruebas: `tests/hielo-conteo.test.js` y `tests/hielo-conteo.e2e.js`.
