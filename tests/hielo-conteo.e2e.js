@@ -99,6 +99,53 @@ const ok = (c, t) => { console.log((c ? '✔ ' : '✘ FALLA ') + t); if (!c) fal
   ok(/Otra Persona guardó este conteo/.test(s3.msg) && s3.m1 === '16' && s3.rev === 6, 'choque real: avisa quién guardó y NO borra lo escrito · ' + s3.msg.slice(0, 90));
   const s4 = await guardarYLeer();
   ok(s4.rev === 7 && /Conteo guardado/.test(s4.msg), 'al pulsar «Guardar conteo» otra vez se guardan los números de la pantalla (rev 7)');
+  // 11/12/2026: historial de conteos (Ver, Cambios) y borrado solo del Administrador, con motivo y copia.
+  await P.setViewportSize({ width: 1400, height: 1100 });
+  await P.evaluate(() => {
+    const mq = (b, m) => ({ bolsas: b, min: m });
+    window.__lista = [
+      { id: '2026-12-10_NOCHE', fecha: '2026-12-10', turno: 'NOCHE', inicio: '19:50', fin: '07:00', rev: 2, maquinas: { M1: mq(8, 23.6), M4: mq(30, 23.16) }, actualizadoPor: 'Sara Supervisora', actualizadoEn: Date.now() - 60000,
+        historial: [{ por: 'Sara Supervisora', en: Date.now() - 120000, kg: 9000, inicio: '19:50', fin: '07:00', maquinas: { M1: mq(7, 23.6) } }, { por: 'Sara Supervisora', en: Date.now() - 60000, kg: 9500, inicio: '19:50', fin: '07:00', maquinas: { M1: mq(8, 23.6), M4: mq(30, 23.16) } }] },
+      { id: '2026-12-09_DÍA', fecha: '2026-12-09', turno: 'DÍA', inicio: '07:00', fin: '19:00', rev: 1, maquinas: { M5: mq(52, 30) }, actualizadoPor: 'Leo Turno', actualizadoEn: Date.now() - 86400000, historial: [{ por: 'Leo Turno', en: Date.now() - 86400000, kg: 7000 }] }];
+    const orig = db.collection.bind(db);
+    db.collection = nombre => { const c = orig(nombre); if (nombre !== 'hieloConteos') return c;
+      return Object.assign(Object.create(c), { where: () => ({ get: async () => ({ docs: window.__lista.map(d => ({ data: () => JSON.parse(JSON.stringify(d)) })) }), onSnapshot: () => () => {} }), doc: id => Object.assign(c.doc(id), { __id: id }) }); };
+    // Sesión de prueba (sin servidor): el borrado exige un uid.
+    const au = firebase.auth(); try { Object.defineProperty(au, 'currentUser', { configurable: true, get: () => ({ uid: 'u-prueba' }) }); } catch (_) { /* ya definida */ }
+    if (!firebase.auth().currentUser) { const o = firebase.auth; firebase.auth = () => Object.assign(Object.create(o()), { currentUser: { uid: 'u-prueba' } }); }
+    window.__tx = { sets: [], dels: [] };
+    db.runTransaction = async fn => fn({ get: async ref => { const d = window.__lista.find(x => x.id === ref.__id); return { exists: !!d, data: () => JSON.parse(JSON.stringify(d)) }; },
+      set: (ref, d) => window.__tx.sets.push(JSON.parse(JSON.stringify(d))), delete: ref => window.__tx.dels.push(ref.__id) });
+    const H = glacialHieloConteo.historial; H.lista = null; H.desde = '2026-12-01'; H.hasta = '2026-12-31'; H.turno = 'TODOS'; H.borrados = [];
+    glacialHieloConteo.estado.docs = [];
+    hlVista('conteo');
+  });
+  await P.waitForFunction(() => document.querySelectorAll('#hlc-hist tbody tr').length >= 2, null, { timeout: 5000 });
+  const h1 = await P.evaluate(() => ({ filas: [...document.querySelectorAll('#hlc-hist tbody tr')].map(r => r.innerText.replace(/\s+/g, ' ').trim()), borrar: document.querySelectorAll('#hlc-hist [data-hlc-hborrar]').length }));
+  ok(h1.filas.length === 2 && /^10\/12\/2026 Noche 2/.test(h1.filas[0]) && /Cambios \(2\)/.test(h1.filas[0]) && /Leo Turno/.test(h1.filas[1]) && h1.borrar === 2, 'historial: lista los conteos (más nuevo primero) con máquinas, kg, quién y «Cambios (n)»; el Administrador ve «Borrar» · ' + h1.filas[0].slice(0, 90));
+  await P.click('#hlc-hist [data-hlc-hcamb="2026-12-10_NOCHE"]');
+  const camb = await P.evaluate(() => [...document.querySelectorAll('#hlc-hist .hlc-camb div')].map(d => d.innerText));
+  ok(camb.length === 2 && /M1: 8 bolsas \/ 23.6 min · M4: 30 bolsas/.test(camb[0]) && /M1: 7 bolsas/.test(camb[1]), '«Cambios» muestra cada guardado (el último primero) con quién, kg y bolsas por máquina');
+  if (process.env.GLX_CAPTURAS) await P.locator('#hlc-hist').screenshot({ path: process.env.GLX_CAPTURAS + '/hielo-conteo-historial.png' });
+  await P.click('#hlc-hist [data-hlc-hver="2026-12-09|DÍA"]');
+  ok(await P.evaluate(() => glacialHieloUI.S.cFecha === '2026-12-09' && glacialHieloUI.S.cTurno === 'DÍA' && /Día \+ Intermedio/.test(document.querySelector('#hielo-screen [data-hlc-caja] h3').innerText)), '«Ver» abre ese conteo en la tarjeta de arriba');
+  await P.click('#hlc-hist [data-hlc-hborrar="2026-12-10_NOCHE"]');
+  const dis0 = await P.evaluate(() => document.querySelector('#hlc-hist [data-hlc-hconf]').disabled);
+  await P.fill('#hlc-hist [data-hlc-hmotivo]', 'abc');
+  const dis1 = await P.evaluate(() => document.querySelector('#hlc-hist [data-hlc-hconf]').disabled);
+  await P.fill('#hlc-hist [data-hlc-hmotivo]', 'Conteo de prueba duplicado');
+  const dis2 = await P.evaluate(() => document.querySelector('#hlc-hist [data-hlc-hconf]').disabled);
+  ok(dis0 && dis1 && !dis2, 'borrar pide motivo: el botón se habilita con 5 letras o más');
+  await P.click('#hlc-hist [data-hlc-hconf]');
+  await P.waitForFunction(() => /Conteo borrado/.test((document.getElementById('hlc-hist') || {}).innerText || ''), null, { timeout: 4000 });
+  const bor = await P.evaluate(() => ({ tx: window.__tx, filas: [...document.querySelectorAll('#hlc-hist tbody tr')].map(r => r.innerText) }));
+  const copia = bor.tx.sets[0] || {};
+  ok(bor.tx.dels.join() === '2026-12-10_NOCHE' && /^2026-12-10_NOCHE__\d+$/.test(copia.id) && copia.motivo === 'Conteo de prueba duplicado' && copia.conteo && copia.conteo.id === '2026-12-10_NOCHE' && copia.eliminadoUid === 'u-prueba',
+    'borrar: en una sola transacción deja la copia (con motivo y el conteo) y borra el conteo · ' + copia.id);
+  ok(bor.filas.length === 1 && /Leo Turno/.test(bor.filas[0]), 'el conteo borrado sale del historial');
+  await P.evaluate(() => { window.__admPrevio = state.user; state.user = Object.assign({}, state.user, { rol: 'Supervisor', permisos: ['hielo', 'hieloRegistrar'] }); glacialHieloUI.pintar(); });
+  ok(await P.evaluate(() => document.querySelectorAll('#hlc-hist [data-hlc-hborrar]').length === 0 && document.querySelectorAll('#hlc-hist [data-hlc-hcamb]').length === 1), 'quien no es Administrador ve el historial pero no «Borrar»');
+  await P.evaluate(() => { state.user = window.__admPrevio; });
   ok(D.errores.length === 0, 'sin errores de consola' + (D.errores.length ? ' → ' + D.errores.slice(0, 3).join(' | ') : ''));
   await H.cerrar(); console.log(fallas ? '\n' + fallas + ' FALLAS' : '\nTodo bien'); process.exit(fallas ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });
