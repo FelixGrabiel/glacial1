@@ -42,12 +42,23 @@ Se cuenta desde el **inicio del turno**, sin importar a qué hora se hace el con
 
 Debajo, en «Detalle por máquina», se ven las caídas, las bolsas y los kg de cada máquina.
 
+## Historial de conteos y borrado (11/12/2026)
+
+En **Conteo de máquinas** del módulo de Hielo, debajo de la tarjeta, está el **Historial de conteos**:
+- Filtros **Desde / Hasta** (por defecto los últimos 7 días) y **Turno** (Todos, Día + Intermedio, Noche).
+- Una fila por conteo guardado: fecha, turno, máquinas activas, kg del turno, programado, resultado (✅ % / ⚠️ faltan X kg / Sin programación) y quién guardó.
+- **Ver**: abre ese conteo en la tarjeta de arriba.
+- **Cambios (n)**: cada guardado, el último primero, con hora, quién, kg, bolsas y minutos por máquina y horario. Los guardados anteriores al 11/12/2026 solo tienen hora, quién y kg.
+- **🗑 Borrar**: solo lo ve el **Administrador**. Pide un motivo (mínimo 5 letras). En la misma transacción guarda una copia en `hieloConteosEliminados/{id}__{ms}` (conteo, motivo, quién y hora del servidor) y borra el conteo.
+
+**Guardar dos veces (arreglo 11/12/2026):** antes, después de guardar la pantalla volvía al conteo «nuevo» si el aviso en tiempo real tardaba, y el siguiente guardado decía «Otra persona guardó este conteo». Ahora se queda con lo guardado. Si de verdad otra persona guardó antes, dice quién y a qué hora y conserva los números escritos: se pulsa «Guardar conteo» otra vez.
+
 ## Datos y permisos
 
 - **Dónde se guarda:** `hieloConteos/{fecha_DÍA}` o `hieloConteos/{fecha_NOCHE}`. Guarda bolsas y minutos de cada máquina, el horario, el resultado y el historial (quién y cuándo).
 - **Quién guarda:** quien tiene el permiso de registrar Hielo.
 - **Quién lo ve:** todos los que ven el Inicio de Hielo.
-- **Servidor:** `supabase/migraciones/glacial_80_hielo_conteos.sql`. Nada se borra. Aplicada en PRUEBAS y en PRODUCCIÓN el 09/12/2026.
+- **Servidor:** `supabase/migraciones/glacial_80_hielo_conteos.sql` (aplicada el 09/12/2026) y `glacial_81_hielo_conteos_borrar_admin.sql` (borrado solo del Administrador con copia; aplicada en PRUEBAS y PRODUCCIÓN el 11/12/2026). Prueba SQL: `supabase/pruebas/hielo_conteos_borrar_admin.sql`.
 
 ## Código y pruebas
 

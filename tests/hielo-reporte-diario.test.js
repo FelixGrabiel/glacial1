@@ -137,7 +137,7 @@ let ExcelJS=null;try{ExcelJS=require(require('path').join(process.env.GLX_LIBS||
   if(ExcelJS){
     const vals=ws=>{const t=[];ws.eachRow(r=>r.eachCell(c=>{const v=c.value;t.push(v&&typeof v==='object'?(v.formula?'='+v.formula+'→'+v.result:''):String(v));}));return t.join('|');};
     const sm=(await new ExcelJS.Workbook().xlsx.load(await RD.construirExcel(ExcelJS,mm,{}).xlsx.writeBuffer())).getWorksheet('Reporte diario'),tx=vals(sm);
-    ok(/\|MERMA\|/.test(tx)&&/ÍTEM\|MARCA\|UNIDAD\|NOCHE\|DÍA\|TOTAL/.test(tx.replace(/\|(ÍTEM|MARCA)\|\1/g,'|$1'))&&/Bolsas\|.*Rappi\|.*UND\|15\|5\|=SUM\(\w+\d+:\w+\d+\)→20/.test(tx),'Excel: tabla MERMA con ítem, marca, unidad, noche, día y total (fórmula SUM)');
+    ok(/\|MERMA\|/.test(tx)&&/ÍTEM\|MARCA\|PRESENTACIÓN\|UNIDAD\|NOCHE\|DÍA\|TOTAL/.test(tx.replace(/\|(ÍTEM|MARCA)\|\1/g,'|$1'))&&/Bolsas\|.*Rappi\|.*UND\|15\|5\|=SUM\(\w+\d+:\w+\d+\)→20/.test(tx),'Excel: tabla MERMA con ítem, marca, presentación, unidad, noche, día y total (fórmula SUM)');
     const s0=(await new ExcelJS.Workbook().xlsx.load(await RD.construirExcel(ExcelJS,m,{}).xlsx.writeBuffer())).getWorksheet('Reporte diario');
     ok(/Sin merma registrada/.test(vals(s0)),'Excel sin merma: «Sin merma registrada»');
   }
