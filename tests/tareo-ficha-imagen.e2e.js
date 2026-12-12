@@ -34,7 +34,7 @@ const ok = (c, t) => { console.log((c ? '✔ ' : '✘ FALLA ') + t); if (!c) fal
   ok(dm.resumen.length === 12 && dm.dias.length === 1, 'Resumen con 12 casillas y detalle por día');
   ok(!JSON.stringify(dm).includes('99887766'), 'La imagen no lleva el DNI');
   const img = await P.evaluate(() => { const c = glacialTareoFichaImagen.canvas(); return { w: c.width, h: c.height, url: c.toDataURL('image/png') }; });
-  ok(img.w === 1440 && img.h > 1000, `Se genera el PNG (${img.w}×${img.h})`);
+  ok(img.w === 1440 && img.h > 500 && img.h < 1000, `Se genera el PNG (${img.w}×${img.h})`);
   if (process.env.GLX_CAPTURAS) { fs.mkdirSync(process.env.GLX_CAPTURAS, { recursive: true }); fs.writeFileSync(path.join(process.env.GLX_CAPTURAS, 'ficha-tareo-imagen.png'), Buffer.from(img.url.split(',')[1], 'base64')); await P.screenshot({ path: path.join(process.env.GLX_CAPTURAS, 'ficha-tareo-modal.png') }); }
 
   ok(await abrir('s1', 'tm1'), 'Mantenimiento (supervisor): aparecen los botones');
@@ -50,6 +50,7 @@ const ok = (c, t) => { console.log((c ? '✔ ' : '✘ FALLA ') + t); if (!c) fal
   ok(dt.dias.length === esperados && esperados >= 2, `Detalle por día: ${dt.dias.length} registros del mes (sin el del mes pasado)`);
   ok(dt.dias.map(d => d.fecha.slice(-5).split('/').reverse().join('')).join() === dt.dias.map(d => d.fecha.slice(-5).split('/').reverse().join('')).sort().join(), 'Detalle por día: ordenado del día 1 en adelante');
   ok(dt.dias.every(d => d.horas && d.extras) && !!dt.totalHoras && !!dt.totalExtras, 'Detalle por día: cada día con horas y extras, y fila de total del mes');
+  ok(dt.totalTard === '—', 'Total del mes: sin tardanzas muestra «—»');
   if (process.env.GLX_CAPTURAS) { const u = await P.evaluate(() => glacialTareoFichaImagen.canvas().toDataURL('image/png')); fs.writeFileSync(path.join(process.env.GLX_CAPTURAS, 'ficha-tareo-imagen-mes.png'), Buffer.from(u.split(',')[1], 'base64')); }
 
   ok(!(await abrir('p1', 'tp1')), 'Producción: la ficha NO muestra los botones (queda como estaba)');
