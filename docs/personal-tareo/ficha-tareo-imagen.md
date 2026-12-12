@@ -15,7 +15,10 @@ Producción y el cuadro general (Tareo General) quedan igual.
   (cargo con «SUPERV») o *Mtto · Técnicos*.
 - Registro del turno elegido: Estado, Ingreso, Programada, Tardanza (en rojo si hubo), Salida,
   Horas / extras y quién lo registró.
-- Resumen del mes (12 casillas) y los últimos 7 registros.
+- Resumen del mes (12 casillas).
+- **Detalle por día** de todo el mes (desde el 12/12/2026; antes solo los últimos 7): fecha con día de la
+  semana, turno, estado, ingreso, salida, tardanza, horas y extras de cada día, y una fila de total del mes.
+  Sale igual aunque la ficha se abra sin elegir un turno.
 - **No lleva DNI.**
 
 ## Código

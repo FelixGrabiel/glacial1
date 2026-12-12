@@ -16,6 +16,11 @@
     const saldo = s => (typeof tareoTextoSaldo === 'function' ? tareoTextoSaldo(s) : '—');
     const estado = e => (typeof tareoEtiquetaEstado === 'function' ? tareoEtiquetaEstado(e) : txt(e).toUpperCase());
 
+    function diaSemana(f) {
+        const d = new Date(String(f) + 'T12:00:00');
+        return isNaN(d) ? '' : ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'][d.getDay()];
+    }
+
     function etiquetaArea(area, datos) {
         if (area === 'Maquinistas') return 'Mtto · Maquinistas';
         return /SUPERV/i.test(String((datos && datos.cargo) || '')) ? 'Mtto · Supervisores' : 'Mtto · Técnicos';
@@ -62,11 +67,20 @@
                 ['Tardanzas', r.tardanzas ? `${r.tardanzas} (${minutos(r.minutosTardanza)})` : '0', !!r.tardanzas],
                 ['Horas trab.', `${horas(r.horas)} h`], ['Extras (saldo)', saldo(r.saldo)]
             ].map(([k, v, rojo]) => ({ k, v: txt(v === undefined ? 0 : v), rojo: !!rojo })),
-            ultimos: (registros || []).slice(0, 7).map(({ tareo, persona }) => ({
-                fecha: fecha(tareo.fecha), turno: txt(tareo.turno), estado: estado(persona.asistencia),
-                ingreso: txt(persona.horaIngreso), salida: txt(persona.horaSalida),
-                tard: Number(persona.tardanzaMinutos || 0) > 0 ? minutos(persona.tardanzaMinutos) : '—'
-            })),
+            /* 12/12/2026: detalle día por día del mes (antes solo los últimos 7), del día 1 en adelante. */
+            dias: (registros || [])
+                .filter(({ tareo }) => String(tareo.fecha || '').startsWith(`${año}-${String(mes).padStart(2, '0')}`))
+                .sort((a, b) => String(a.tareo.fecha).localeCompare(String(b.tareo.fecha)) || String(a.tareo.turno).localeCompare(String(b.tareo.turno)))
+                .map(({ tareo, persona }) => ({
+                    fecha: diaSemana(tareo.fecha) + ' ' + String(tareo.fecha).slice(8, 10) + '/' + String(tareo.fecha).slice(5, 7),
+                    turno: txt(tareo.turno), estado: estado(persona.asistencia),
+                    ingreso: txt(persona.horaIngreso), salida: txt(persona.horaSalida),
+                    tard: Number(persona.tardanzaMinutos || 0) > 0 ? minutos(persona.tardanzaMinutos) : '—',
+                    horas: horas(typeof tareoHorasValidas === 'function' ? tareoHorasValidas(persona) : 0),
+                    extras: saldo(typeof tareoSaldoHoras === 'function' ? tareoSaldoHoras(persona) : null)
+                })),
+            totalHoras: horas(r.horas), totalExtras: saldo(r.saldo),
+            detalleTitulo: `Detalle por día · ${meses[mes - 1] || mes} ${año}`,
             archivo: `ficha-tareo-${String(datos.nombre || 'trabajador').trim().replace(/[^A-Za-z0-9ÁÉÍÓÚÑáéíóúñ]+/g, '-').toLowerCase()}-${tar ? tar.fecha : `${año}-${String(mes).padStart(2, '0')}`}.png`
         };
         return ficha;
@@ -123,7 +137,7 @@
         const W = 720, P = 28, A = W - P * 2;
         const filasTurno = f.turno ? 2 : 0;
         const H = 150 + (f.turno ? 40 + filasTurno * 72 + (f.turno.registrado ? 24 : 0) + 20 : 0)
-            + 40 + 4 * 72 + 20 + 40 + 34 + Math.max(1, f.ultimos.length) * 32 + 70;
+            + 40 + 4 * 72 + 20 + 40 + 34 + Math.max(1, f.dias.length) * 30 + 34 + 70;
         const escala = 2;
         const c = document.createElement('canvas');
         c.width = W * escala; c.height = H * escala;
@@ -176,37 +190,45 @@
         subt(f.mesTitulo);
         y = cajas(ctx, f.resumen, P, y, A, 3) + 30;
 
-        subt('Últimos registros');
-        const cols = [['Fecha', 0], ['Turno', 0.2], ['Estado', 0.36], ['Ingreso', 0.62], ['Salida', 0.76], ['Tard.', 0.9]];
+        subt(f.detalleTitulo);
+        const cols = [['Fecha', 0], ['Turno', 0.14], ['Estado', 0.25], ['Ingreso', 0.51], ['Salida', 0.61], ['Tard.', 0.71], ['Horas', 0.81], ['Extras', 0.905]];
+        const colX = j => P + 10 + cols[j][1] * (A - 20);
+        const colW = j => (j < cols.length - 1 ? cols[j + 1][1] : 1) * (A - 20) - cols[j][1] * (A - 20) - 6;
         rect(ctx, P, y, A, 30, 8, '#f1f5f9');
-        ctx.fillStyle = '#475569'; ctx.font = `700 12px ${FUENTE}`;
-        cols.forEach(([k, px]) => ctx.fillText(k.toUpperCase(), P + 10 + px * (A - 20), y + 20));
+        ctx.fillStyle = '#475569'; ctx.font = `700 11px ${FUENTE}`;
+        cols.forEach(([k], j) => ctx.fillText(k.toUpperCase(), colX(j), y + 20));
         y += 34;
-        if (!f.ultimos.length) {
+        if (!f.dias.length) {
             ctx.fillStyle = '#64748b'; ctx.font = `500 14px ${FUENTE}`;
-            ctx.fillText('Todavía no tiene registros de tareo.', P + 10, y + 20);
-            y += 32;
+            ctx.fillText('No tiene registros de tareo en este mes.', P + 10, y + 20);
+            y += 30;
         }
-        f.ultimos.forEach((r, i) => {
-            if (i % 2) rect(ctx, P, y - 2, A, 30, 6, '#f8fafc');
-            const vals = [r.fecha, r.turno, r.estado, r.ingreso, r.salida, r.tard];
+        f.dias.forEach((r, i) => {
+            if (i % 2) rect(ctx, P, y - 2, A, 28, 6, '#f8fafc');
+            const vals = [r.fecha, r.turno, r.estado, r.ingreso, r.salida, r.tard, r.horas, r.extras];
             vals.forEach((v, j) => {
-                const x = P + 10 + cols[j][1] * (A - 20);
-                const w = (j < cols.length - 1 ? cols[j + 1][1] : 1) * (A - 20) - cols[j][1] * (A - 20) - 6;
+                const x = colX(j), w = colW(j);
                 if (j === 2) {
-                    ctx.font = `700 11px ${FUENTE}`;
+                    ctx.font = `700 10.5px ${FUENTE}`;
                     const tx = cortar(ctx, v, w - 12);
                     const [bg, fg] = colorEstado(v);
-                    rect(ctx, x - 4, y + 3, ctx.measureText(tx).width + 12, 20, 10, bg);
-                    ctx.fillStyle = fg; ctx.fillText(tx, x + 2, y + 17);
+                    rect(ctx, x - 4, y + 2, ctx.measureText(tx).width + 12, 20, 10, bg);
+                    ctx.fillStyle = fg; ctx.fillText(tx, x + 2, y + 16);
                 } else {
-                    ctx.font = `500 13px ${FUENTE}`;
-                    ctx.fillStyle = (j === 5 && v !== '—') ? '#b91c1c' : '#0f172a';
-                    ctx.fillText(cortar(ctx, v, w), x, y + 18);
+                    ctx.font = `500 12.5px ${FUENTE}`;
+                    ctx.fillStyle = (j === 5 && v !== '—') || (j === 7 && /^-/.test(v)) ? '#b91c1c' : (j === 7 && /^\+/.test(v)) ? '#166534' : '#0f172a';
+                    ctx.fillText(cortar(ctx, v, w), x, y + 17);
                 }
             });
-            y += 32;
+            y += 30;
         });
+        /* fila de total del mes */
+        rect(ctx, P, y, A, 30, 8, '#e0f2fe');
+        ctx.fillStyle = '#0c4a6e'; ctx.font = `800 12.5px ${FUENTE}`;
+        ctx.fillText(`TOTAL DEL MES · ${f.dias.length} registro${f.dias.length === 1 ? '' : 's'}`, P + 10, y + 20);
+        ctx.fillText(f.totalHoras, colX(6), y + 20);
+        ctx.fillText(f.totalExtras, colX(7), y + 20);
+        y += 34;
 
         /* pie */
         y += 16;

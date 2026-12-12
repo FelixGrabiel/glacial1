@@ -8175,7 +8175,7 @@ function tareoAbrirFicha(clave, tareoId) {
     /* 11/12/2026: imagen de la ficha para WhatsApp, solo en Mantenimiento (supervisores y técnicos) y Maquinistas (13x-tareo-ficha-imagen.js). */
     const conImagen = (area === 'Mantenimiento' || area === 'Maquinistas') && !!window.glacialTareoFichaImagen;
     if (conImagen) {
-        window.glacialTareoFichaImagen.preparar({ datos, area, seleccionado, resumen, registros: registros.slice(0, 7), año, mes });
+        window.glacialTareoFichaImagen.preparar({ datos, area, seleccionado, resumen, registros, año, mes });
     }
 
     root.innerHTML = `
