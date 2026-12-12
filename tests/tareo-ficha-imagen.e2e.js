@@ -14,11 +14,13 @@ const ok = (c, t) => { console.log((c ? '✔ ' : '✘ FALLA ') + t); if (!c) fal
   await P.evaluate(([hoy]) => {
     document.getElementById('login-screen').style.display = 'none'; document.getElementById('app-screen').style.display = 'block';
     state.user = { rol: 'Administrador', nombre: 'Admin', username: 'admin', permisos: 'todos' }; state.showWelcome = false; window._recordsReady = true;
-    const Pp = (id, nombre, cargo, extra) => Object.assign({ id, trabajadorId: id, nombre, dni: '99887766', cargo, linea: 'Mtto', asistencia: 'Asistió', horaIngreso: '07:00', horaSalida: '15:00', registradoEn: new Date().toISOString(), registradoPor: 'Supervisor Prueba' }, extra || {});
+    const Pp = (id, nombre, cargo, extra) => Object.assign({ id, trabajadorId: id, nombre, dni: '99887766', cargo, linea: 'Mtto', asistencia: 'Asistió', horaIngreso: '07:00', horaSalida: '15:00', horasTrabajadas: 8, registradoEn: new Date().toISOString(), registradoPor: 'Supervisor Prueba' }, extra || {});
     _workersCache = [];
     _tareosCache = [
       { id: 'tq1', fecha: hoy, turno: 'Día', area: 'Maquinistas', estado: 'Abierto', jornadaNormal: 8, horaProgramadaIngreso: '07:00', personal: [Pp('m1', 'Mario Prueba', 'Maquinista', { horaIngreso: '07:20', tardanzaMinutos: 20 })] },
       { id: 'tm1', fecha: hoy, turno: 'Día', area: 'Mantenimiento', estado: 'Abierto', jornadaNormal: 8, personal: [Pp('s1', 'Sara Ficticia', 'Supervisor de Mantenimiento'), Pp('t1', 'Tito Ejemplo', 'Técnico electricista')] },
+      /* días anteriores del mes para el técnico (y uno del mes pasado que no debe salir) */
+      ...[1, 2, 3, 40].map(d => { const f = new Date(hoy + 'T12:00:00'); f.setDate(f.getDate() - d); return { id: 'tx' + d, fecha: f.toISOString().slice(0, 10), turno: 'Noche', area: 'Mantenimiento', estado: 'Cerrado', jornadaNormal: 8, personal: [Pp('t1', 'Tito Ejemplo', 'Técnico electricista', { horaIngreso: '19:00', horaSalida: '07:00', horasTrabajadas: 12 })] }; }),
       { id: 'tp1', fecha: hoy, turno: 'Día', area: 'Producción', estado: 'Abierto', jornadaNormal: 8, personal: [Pp('p1', 'Pepe Inventado', 'Operario', { linea: 'PET1' })] }
     ];
   }, [hoy]);
@@ -29,7 +31,7 @@ const ok = (c, t) => { console.log((c ? '✔ ' : '✘ FALLA ') + t); if (!c) fal
   const dm = await P.evaluate(() => glacialTareoFichaImagen.datos());
   ok(dm.badge === 'Mtto · Maquinistas', 'Maquinistas: insignia «Mtto · Maquinistas»');
   ok(dm.turno && dm.turno.tarde && /20 min/.test(dm.turno.tardanza) && dm.turno.programada === '07:00', 'Maquinistas: tardanza 20 min en rojo y hora programada 07:00');
-  ok(dm.resumen.length === 12 && dm.ultimos.length === 1, 'Resumen con 12 casillas y últimos registros');
+  ok(dm.resumen.length === 12 && dm.dias.length === 1, 'Resumen con 12 casillas y detalle por día');
   ok(!JSON.stringify(dm).includes('99887766'), 'La imagen no lleva el DNI');
   const img = await P.evaluate(() => { const c = glacialTareoFichaImagen.canvas(); return { w: c.width, h: c.height, url: c.toDataURL('image/png') }; });
   ok(img.w === 1440 && img.h > 1000, `Se genera el PNG (${img.w}×${img.h})`);
@@ -39,6 +41,16 @@ const ok = (c, t) => { console.log((c ? '✔ ' : '✘ FALLA ') + t); if (!c) fal
   ok((await P.evaluate(() => glacialTareoFichaImagen.datos().badge)) === 'Mtto · Supervisores', 'Supervisor: insignia «Mtto · Supervisores»');
   ok(await abrir('t1', 'tm1'), 'Mantenimiento (técnico): aparecen los botones');
   ok((await P.evaluate(() => glacialTareoFichaImagen.datos().badge)) === 'Mtto · Técnicos', 'Técnico: insignia «Mtto · Técnicos»');
+
+  /* Como lo abre el supervisor desde la lista (sin elegir un turno): igual sale el detalle día por día del mes */
+  await abrir('t1', null);
+  const dt = await P.evaluate(() => glacialTareoFichaImagen.datos());
+  const mesHoy = hoy.slice(0, 7);
+  const esperados = await P.evaluate(([m]) => _tareosCache.filter(t => t.fecha.startsWith(m) && t.personal.some(p => p.trabajadorId === 't1')).length, [mesHoy]);
+  ok(dt.dias.length === esperados && esperados >= 2, `Detalle por día: ${dt.dias.length} registros del mes (sin el del mes pasado)`);
+  ok(dt.dias.map(d => d.fecha.slice(-5).split('/').reverse().join('')).join() === dt.dias.map(d => d.fecha.slice(-5).split('/').reverse().join('')).sort().join(), 'Detalle por día: ordenado del día 1 en adelante');
+  ok(dt.dias.every(d => d.horas && d.extras) && !!dt.totalHoras && !!dt.totalExtras, 'Detalle por día: cada día con horas y extras, y fila de total del mes');
+  if (process.env.GLX_CAPTURAS) { const u = await P.evaluate(() => glacialTareoFichaImagen.canvas().toDataURL('image/png')); fs.writeFileSync(path.join(process.env.GLX_CAPTURAS, 'ficha-tareo-imagen-mes.png'), Buffer.from(u.split(',')[1], 'base64')); }
 
   ok(!(await abrir('p1', 'tp1')), 'Producción: la ficha NO muestra los botones (queda como estaba)');
   ok(await P.evaluate(() => /Ficha de Tareo/.test(document.querySelector('#modal-root').innerText)), 'Producción: la ficha sigue abriendo igual');
