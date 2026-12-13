@@ -20,7 +20,7 @@ const ok = (c, t) => { console.log((c ? '✔ ' : '✘ FALLA ') + t); if (!c) fal
       { id: 'tq1', fecha: hoy, turno: 'Día', area: 'Maquinistas', estado: 'Abierto', jornadaNormal: 8, horaProgramadaIngreso: '07:00', personal: [Pp('m1', 'Mario Prueba', 'Maquinista', { horaIngreso: '07:20', tardanzaMinutos: 20 })] },
       { id: 'tm1', fecha: hoy, turno: 'Día', area: 'Mantenimiento', estado: 'Abierto', jornadaNormal: 8, personal: [Pp('s1', 'Sara Ficticia', 'Supervisor de Mantenimiento'), Pp('t1', 'Tito Ejemplo', 'Técnico electricista')] },
       /* días anteriores del mes para el técnico (y uno del mes pasado que no debe salir) */
-      ...[1, 2, 3, 40].map(d => { const f = new Date(hoy + 'T12:00:00'); f.setDate(f.getDate() - d); return { id: 'tx' + d, fecha: f.toISOString().slice(0, 10), turno: 'Noche', area: 'Mantenimiento', estado: 'Cerrado', jornadaNormal: 8, personal: [Pp('t1', 'Tito Ejemplo', 'Técnico electricista', { horaIngreso: '19:00', horaSalida: '07:00', horasTrabajadas: 12 })] }; }),
+      ...[1, 2, 3, 40].map(d => { const f = new Date(hoy + 'T12:00:00'); f.setDate(f.getDate() - d); return { id: 'tx' + d, fecha: f.toISOString().slice(0, 10), turno: 'Noche', area: 'Mantenimiento', estado: 'Cerrado', jornadaNormal: 8, personal: [Pp('t1', 'Tito Ejemplo', 'Técnico electricista', { horaIngreso: '19:00', salidaRefrigerio: '00:00', retornoRefrigerio: '01:00', horaSalida: '07:00', horasTrabajadas: 12 })] }; }),
       { id: 'tp1', fecha: hoy, turno: 'Día', area: 'Producción', estado: 'Abierto', jornadaNormal: 8, personal: [Pp('p1', 'Pepe Inventado', 'Operario', { linea: 'PET1' })] }
     ];
   }, [hoy]);
@@ -34,7 +34,7 @@ const ok = (c, t) => { console.log((c ? '✔ ' : '✘ FALLA ') + t); if (!c) fal
   ok(dm.resumen.length === 12 && dm.dias.length === 1, 'Resumen con 12 casillas y detalle por día');
   ok(!JSON.stringify(dm).includes('99887766'), 'La imagen no lleva el DNI');
   const img = await P.evaluate(() => { const c = glacialTareoFichaImagen.canvas(); return { w: c.width, h: c.height, url: c.toDataURL('image/png') }; });
-  ok(img.w === 1440 && img.h > 500 && img.h < 1000, `Se genera el PNG (${img.w}×${img.h})`);
+  ok(img.w === 1640 && img.h > 500 && img.h < 1000, `Se genera el PNG (${img.w}×${img.h})`);
   if (process.env.GLX_CAPTURAS) { fs.mkdirSync(process.env.GLX_CAPTURAS, { recursive: true }); fs.writeFileSync(path.join(process.env.GLX_CAPTURAS, 'ficha-tareo-imagen.png'), Buffer.from(img.url.split(',')[1], 'base64')); await P.screenshot({ path: path.join(process.env.GLX_CAPTURAS, 'ficha-tareo-modal.png') }); }
 
   ok(await abrir('s1', 'tm1'), 'Mantenimiento (supervisor): aparecen los botones');
@@ -50,6 +50,7 @@ const ok = (c, t) => { console.log((c ? '✔ ' : '✘ FALLA ') + t); if (!c) fal
   ok(dt.dias.length === esperados && esperados >= 2, `Detalle por día: ${dt.dias.length} registros del mes (sin el del mes pasado)`);
   ok(dt.dias.map(d => d.fecha.slice(-5).split('/').reverse().join('')).join() === dt.dias.map(d => d.fecha.slice(-5).split('/').reverse().join('')).sort().join(), 'Detalle por día: ordenado del día 1 en adelante');
   ok(dt.dias.every(d => d.horas && d.extras) && !!dt.totalHoras && !!dt.totalExtras, 'Detalle por día: cada día con horas y extras, y fila de total del mes');
+  ok(dt.dias.filter(d => d.turno === 'Noche').every(d => d.refrigerio === '00:00–01:00') && dt.dias.find(d => d.turno === 'Día').refrigerio === '—', 'Detalle por día: hora de refrigerio de cada día (salida–retorno)');
   ok(dt.totalTard === '—', 'Total del mes: sin tardanzas muestra «—»');
   if (process.env.GLX_CAPTURAS) { const u = await P.evaluate(() => glacialTareoFichaImagen.canvas().toDataURL('image/png')); fs.writeFileSync(path.join(process.env.GLX_CAPTURAS, 'ficha-tareo-imagen-mes.png'), Buffer.from(u.split(',')[1], 'base64')); }
 
