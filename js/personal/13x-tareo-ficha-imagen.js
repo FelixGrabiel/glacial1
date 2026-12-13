@@ -21,6 +21,13 @@
         return isNaN(d) ? '' : ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'][d.getDay()];
     }
 
+    /* 13/12/2026: hora de refrigerio de cada día: «salida–retorno»; si solo hay duración, «1 h». */
+    function textoRefrigerio(p) {
+        const sal = p.salidaRefrigerio || '', ret = p.retornoRefrigerio || '';
+        if (sal || ret) return `${sal || '…'}–${ret || '…'}`;
+        return Number(p.refrigerio || 0) > 0 ? `${p.refrigerio} h` : '—';
+    }
+
     function etiquetaArea(area, datos) {
         if (area === 'Maquinistas') return 'Mtto · Maquinistas';
         return /SUPERV/i.test(String((datos && datos.cargo) || '')) ? 'Mtto · Supervisores' : 'Mtto · Técnicos';
@@ -74,7 +81,7 @@
                 .map(({ tareo, persona }) => ({
                     fecha: diaSemana(tareo.fecha) + ' ' + String(tareo.fecha).slice(8, 10) + '/' + String(tareo.fecha).slice(5, 7),
                     turno: txt(tareo.turno), estado: estado(persona.asistencia),
-                    ingreso: txt(persona.horaIngreso), salida: txt(persona.horaSalida),
+                    ingreso: txt(persona.horaIngreso), refrigerio: textoRefrigerio(persona), salida: txt(persona.horaSalida),
                     tard: Number(persona.tardanzaMinutos || 0) > 0 ? minutos(persona.tardanzaMinutos) : '—',
                     horas: horas(typeof tareoHorasValidas === 'function' ? tareoHorasValidas(persona) : 0),
                     extras: saldo(typeof tareoSaldoHoras === 'function' ? tareoSaldoHoras(persona) : null)
@@ -118,7 +125,7 @@
     const FUENTE = 'system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif';
 
     function dibujar(f) {
-        const W = 720, P = 28, A = W - P * 2;
+        const W = 820, P = 28, A = W - P * 2;
         const H = 150 + 30 + 34 + Math.max(1, f.dias.length) * 30 + 34 + 70;
         const escala = 2;
         const c = document.createElement('canvas');
@@ -154,7 +161,7 @@
 
         /* 12/12/2026: a pedido de los supervisores la imagen lleva solo el cuadro día por día (sin casillas de registro ni resumen), para que entre completo. */
         subt(f.detalleTitulo);
-        const cols = [['Fecha', 0], ['Turno', 0.14], ['Estado', 0.25], ['Ingreso', 0.51], ['Salida', 0.61], ['Tard.', 0.71], ['Horas', 0.81], ['Extras', 0.905]];
+        const cols = [['Fecha', 0], ['Turno', 0.12], ['Estado', 0.215], ['Ingreso', 0.425], ['Refrigerio', 0.515], ['Salida', 0.675], ['Tard.', 0.765], ['Horas', 0.855], ['Extras', 0.93]];
         const colX = j => P + 10 + cols[j][1] * (A - 20);
         const colW = j => (j < cols.length - 1 ? cols[j + 1][1] : 1) * (A - 20) - cols[j][1] * (A - 20) - 6;
         rect(ctx, P, y, A, 30, 8, '#f1f5f9');
@@ -168,7 +175,7 @@
         }
         f.dias.forEach((r, i) => {
             if (i % 2) rect(ctx, P, y - 2, A, 28, 6, '#f8fafc');
-            const vals = [r.fecha, r.turno, r.estado, r.ingreso, r.salida, r.tard, r.horas, r.extras];
+            const vals = [r.fecha, r.turno, r.estado, r.ingreso, r.refrigerio, r.salida, r.tard, r.horas, r.extras];
             vals.forEach((v, j) => {
                 const x = colX(j), w = colW(j);
                 if (j === 2) {
@@ -179,7 +186,7 @@
                     ctx.fillStyle = fg; ctx.fillText(tx, x + 2, y + 16);
                 } else {
                     ctx.font = `500 12.5px ${FUENTE}`;
-                    ctx.fillStyle = (j === 5 && v !== '—') || (j === 7 && /^-/.test(v)) ? '#b91c1c' : (j === 7 && /^\+/.test(v)) ? '#166534' : '#0f172a';
+                    ctx.fillStyle = (j === 6 && v !== '—') || (j === 8 && /^-/.test(v)) ? '#b91c1c' : (j === 8 && /^\+/.test(v)) ? '#166534' : '#0f172a';
                     ctx.fillText(cortar(ctx, v, w), x, y + 17);
                 }
             });
@@ -190,10 +197,10 @@
         ctx.fillStyle = '#0c4a6e'; ctx.font = `800 12.5px ${FUENTE}`;
         ctx.fillText(`TOTAL DEL MES · ${f.dias.length} registro${f.dias.length === 1 ? '' : 's'}`, P + 10, y + 20);
         ctx.fillStyle = f.totalTard !== '—' ? '#b91c1c' : '#0c4a6e';
-        ctx.fillText(f.totalTard, colX(5), y + 20);
+        ctx.fillText(f.totalTard, colX(6), y + 20);
         ctx.fillStyle = '#0c4a6e';
-        ctx.fillText(f.totalHoras, colX(6), y + 20);
-        ctx.fillText(f.totalExtras, colX(7), y + 20);
+        ctx.fillText(f.totalHoras, colX(7), y + 20);
+        ctx.fillText(f.totalExtras, colX(8), y + 20);
         y += 34;
 
         /* pie */
