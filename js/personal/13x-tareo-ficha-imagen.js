@@ -80,6 +80,7 @@
                     extras: saldo(typeof tareoSaldoHoras === 'function' ? tareoSaldoHoras(persona) : null)
                 })),
             totalHoras: horas(r.horas), totalExtras: saldo(r.saldo),
+            totalTard: r.minutosTardanza ? minutos(r.minutosTardanza) : '—',
             detalleTitulo: `Detalle por día · ${meses[mes - 1] || mes} ${año}`,
             archivo: `ficha-tareo-${String(datos.nombre || 'trabajador').trim().replace(/[^A-Za-z0-9ÁÉÍÓÚÑáéíóúñ]+/g, '-').toLowerCase()}-${tar ? tar.fecha : `${año}-${String(mes).padStart(2, '0')}`}.png`
         };
@@ -116,28 +117,9 @@
 
     const FUENTE = 'system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif';
 
-    function cajas(ctx, items, x, y, ancho, cols) {
-        const gap = 10, alto = 62;
-        const w = (ancho - gap * (cols - 1)) / cols;
-        items.forEach((it, i) => {
-            const cx = x + (i % cols) * (w + gap), cy = y + Math.floor(i / cols) * (alto + gap);
-            const fondo = it.verde ? '#f0fdf4' : it.rojo ? '#fef2f2' : '#f8fafc';
-            const borde = it.verde ? '#bbf7d0' : it.rojo ? '#fecaca' : '#e2e8f0';
-            rect(ctx, cx, cy, w, alto, 10, fondo, borde);
-            ctx.fillStyle = '#64748b'; ctx.font = `600 13px ${FUENTE}`;
-            ctx.fillText(cortar(ctx, it.k.toUpperCase(), w - 20), cx + 12, cy + 22);
-            ctx.fillStyle = it.verde ? '#166534' : it.rojo ? '#b91c1c' : '#0f172a';
-            ctx.font = `700 19px ${FUENTE}`;
-            ctx.fillText(cortar(ctx, it.v, w - 20), cx + 12, cy + 48);
-        });
-        return y + Math.ceil(items.length / cols) * (alto + gap) - gap;
-    }
-
     function dibujar(f) {
         const W = 720, P = 28, A = W - P * 2;
-        const filasTurno = f.turno ? 2 : 0;
-        const H = 150 + (f.turno ? 40 + filasTurno * 72 + (f.turno.registrado ? 24 : 0) + 20 : 0)
-            + 40 + 4 * 72 + 20 + 40 + 34 + Math.max(1, f.dias.length) * 30 + 34 + 70;
+        const H = 150 + 30 + 34 + Math.max(1, f.dias.length) * 30 + 34 + 70;
         const escala = 2;
         const c = document.createElement('canvas');
         c.width = W * escala; c.height = H * escala;
@@ -170,26 +152,7 @@
             y += 30;
         };
 
-        if (f.turno) {
-            subt(f.turno.titulo);
-            const t = f.turno;
-            y = cajas(ctx, [
-                { k: 'Estado', v: t.estado, verde: /ASIST|FERIADO|COMISI/.test(t.estado), rojo: /FALTA/.test(t.estado) },
-                { k: 'Ingreso', v: t.ingreso }, { k: 'Programada', v: t.programada },
-                { k: 'Tardanza', v: t.tardanza, rojo: t.tarde }, { k: 'Salida', v: t.salida },
-                { k: 'Horas / extras', v: t.horas }
-            ], P, y, A, 3);
-            if (t.registrado) {
-                ctx.fillStyle = '#64748b'; ctx.font = `500 12px ${FUENTE}`;
-                ctx.fillText(cortar(ctx, t.registrado, A), P, y + 20);
-                y += 24;
-            }
-            y += 30;
-        }
-
-        subt(f.mesTitulo);
-        y = cajas(ctx, f.resumen, P, y, A, 3) + 30;
-
+        /* 12/12/2026: a pedido de los supervisores la imagen lleva solo el cuadro día por día (sin casillas de registro ni resumen), para que entre completo. */
         subt(f.detalleTitulo);
         const cols = [['Fecha', 0], ['Turno', 0.14], ['Estado', 0.25], ['Ingreso', 0.51], ['Salida', 0.61], ['Tard.', 0.71], ['Horas', 0.81], ['Extras', 0.905]];
         const colX = j => P + 10 + cols[j][1] * (A - 20);
@@ -226,6 +189,9 @@
         rect(ctx, P, y, A, 30, 8, '#e0f2fe');
         ctx.fillStyle = '#0c4a6e'; ctx.font = `800 12.5px ${FUENTE}`;
         ctx.fillText(`TOTAL DEL MES · ${f.dias.length} registro${f.dias.length === 1 ? '' : 's'}`, P + 10, y + 20);
+        ctx.fillStyle = f.totalTard !== '—' ? '#b91c1c' : '#0c4a6e';
+        ctx.fillText(f.totalTard, colX(5), y + 20);
+        ctx.fillStyle = '#0c4a6e';
         ctx.fillText(f.totalHoras, colX(6), y + 20);
         ctx.fillText(f.totalExtras, colX(7), y + 20);
         y += 34;

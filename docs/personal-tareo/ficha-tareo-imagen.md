@@ -13,12 +13,11 @@ Producción y el cuadro general (Tareo General) quedan igual.
 
 - Cabecera: nombre, cargo · línea e insignia *Mtto · Maquinistas*, *Mtto · Supervisores*
   (cargo con «SUPERV») o *Mtto · Técnicos*.
-- Registro del turno elegido: Estado, Ingreso, Programada, Tardanza (en rojo si hubo), Salida,
-  Horas / extras y quién lo registró.
-- Resumen del mes (12 casillas).
-- **Detalle por día** de todo el mes (desde el 12/12/2026; antes solo los últimos 7): fecha con día de la
-  semana, turno, estado, ingreso, salida, tardanza, horas y extras de cada día, y una fila de total del mes.
-  Sale igual aunque la ficha se abra sin elegir un turno.
+- **Solo el cuadro día por día** del mes: fecha con día de la semana, turno, estado, ingreso, salida,
+  tardanza, horas y extras, y una fila **TOTAL DEL MES** (tardanza, horas y saldo de extras).
+  Desde el 12/12/2026, a pedido de los supervisores, ya no lleva las casillas del registro ni del resumen
+  (siguen en la ficha de la app) para que el cuadro entre completo. Sale igual aunque la ficha se abra
+  sin elegir un turno.
 - **No lleva DNI.**
 
 ## Código
