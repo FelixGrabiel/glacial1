@@ -11,7 +11,7 @@
 --       - Otro — Calibración de Inject 8;
 --       - Calibración 24.
 --   · No toca las 3 paradas de 1 L (Inicio de turno 20, Calibración 15, Cambio de cliente 14) ni sync/records.
---   · «Falla de máquina — Purgado de Env» (5 min, borrada 13:32) no se volvió a cargar y no se restaura: se consultó al dueño.
+--   · «Falla de máquina — Purgado de Env» (5 min, borrada 13:32) no se volvió a cargar y no se restauró aquí; el dueño pidió agregarla y se hizo en 2026-12-14_purgado_625_pet2.sql.
 --   · El reporte de 625 ml (todavía no finalizado) las toma con el autollenado la próxima vez que se abra.
 -- RESPALDO: las 4 filas y el documento tal como están, en glacial_fs.respaldo_docs.
 -- Ensayo: ensayo := true (lanza «ENSAYO OK» y no guarda nada).
