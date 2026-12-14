@@ -18,5 +18,7 @@ sin marca, y salían en el formato de 1 L.
   - Cada parada de Avance va al formato de su marca.
   - Si no tiene marca pero sí hora, va al formato que estaba en producción a esa hora («Iniciar» de Producción Actual).
   - Si no tiene ni marca ni hora, sale aparte en **«⚠ PARADAS SIN FORMATO · línea»**, con su total, y no se suma a ningún formato.
+- **Turno sin «Secuencia del turno»** (como PET2 el 14/12): antes no salía ningún botón para elegir la marca. Ahora aparece
+  «Marca (formato) *» con los productos del turno (programados o con paletas) y vale la misma regla.
 - Con un solo formato no cambia nada.
 - Prueba: `tests/avance-paradas-sin-formato.e2e.js`.

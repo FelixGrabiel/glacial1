@@ -624,8 +624,23 @@ function avPaletasModal(m){
   const ps=typeof loadPaletas==='function'?loadPaletas():(typeof _paletasCache!=='undefined'?_paletasCache:[]);
   return (ps||[]).filter(p=>p&&!p.eliminado&&p.linea===m.linea&&p.fecha===m.fecha&&avTurnoCanon(p.turno)===m.turno&&p.marca&&(avNum(p.totalUnidades)>0||avNum(p.paletas)>0));
 }
+function avFormatoFilaHtml(i,p,m,puedeEditar){
+  if(p.origen!=='AVANCE')return '';
+  const F=avFormatosModal(m);if(F.T||F.n<2)return '';
+  const dis=m.guardando||!puedeEditar?'disabled':'';
+  const botones=F.productos.map((t,k)=>{const sel=!!p.marca&&avMismoProducto(t,p);
+    return `<button type="button" class="av-tramo-btn ${sel?'sel':''}" onclick="avParadaProducto(${i},${k})" ${dis} aria-pressed="${sel}"><b>${sel?'✓ ':''}${avEsc(avNombreMarca(t.marca))} ${avEsc(avPresentacion(m.linea,t.marca,t.presentacion))}</b></button>`;}).join('');
+  const nota=p.marca?'<small class="av-tramo-nota">✋ Elegida a mano</small>':p.horaInicio?`<small class="av-tramo-nota">🕘 Por la hora ${avEsc(p.horaInicio)}: la marca que estaba en producción</small>`:`<div class="av-tramo-aviso">Sin hora: elige la marca. ${avEsc(p.descripcion||'Parada')}${avNum(p.minutos)?' · '+avFmt(p.minutos)+' min':''}</div>`;
+  return `<div class="av-parada-tramo"><label>Marca (formato) *</label><div class="av-tramo-btns">${botones}</div>${nota}</div>`;
+}
+function avParadaProducto(i,k){
+  const m=avanceEstado.paradasModal,p=m?.filas?.[i];if(!p||m.guardando)return;
+  const t=(avFormatosModal(m).productos||[])[k];if(!t)return;
+  if(p.marca&&avMismoProducto(t,p)){delete p.marca;delete p.presentacion;}else{p.marca=t.marca;p.presentacion=t.presentacion;}
+  avRenderParadasModal();
+}
 function avTramoFilaHtml(i,p,m,puedeEditar){
-  const T=avTramosModal(m);if(!T)return '';
+  const T=avTramosModal(m);if(!T)return avFormatoFilaHtml(i,p,m,puedeEditar);
   const {PT,V,c}=T;
   if(p.origen==='REGISTRO'){const r=PT.tramoDeParada(p,V,c);return `<div class="av-parada-tramo"><label>Marca (tramo)</label><small>${r.i>=0?avEsc(V[r.i].marca+' '+avPresentacion(m.linea,V[r.i].marca,V[r.i].presentacion)):avEsc((p.marca||'—')+' '+avPresentacion(m.linea,p.marca,p.presentacion))} · de su cuadro en Nuevo registro</small></div>`;}
   const r=PT.tramoDeParada(p,V,c),dis=m.guardando||!puedeEditar?'disabled':'';
@@ -649,13 +664,25 @@ function avTramoFilaHtml(i,p,m,puedeEditar){
 }
 /* 14/12/2026 (PET2 1 L + 625 ml): con MÁS DE UN FORMATO en el turno (tamaño o tipo de agua) cada parada de Avance debe tener su marca;
    antes, sin hora ni marca, quedaba en el primer formato (1 L) aunque fuera del otro. */
+/* Productos del turno (programados o con paletas), uno por marca+presentación: el selector de marca cuando el turno NO tiene
+   «Secuencia del turno» (PET2 14/12/2026: sin secuencia no salía ningún botón para elegir la marca). */
+function avProductosTurnoModal(m){
+  const ps=typeof loadProgramaciones==='function'?loadProgramaciones():(typeof _programacionesCache!=='undefined'?_programacionesCache:[]);
+  const out=[];
+  [...(ps||[]).filter(p=>p&&p.linea===m.linea&&p.fecha===m.fecha&&avTurnoCanon(p.turno)===m.turno&&p.marca&&p.estadoOperacion?.estado!=='CANCELADA'),...avPaletasModal(m)]
+    .forEach(p=>{if(!out.some(x=>avMismoProducto(x,p)))out.push({marca:p.marca,presentacion:p.presentacion||''});});
+  return out;
+}
+const avClaveFormatoProducto=t=>avClaveFormatoPresentacion(t.presentacion)+'|'+avTipoAgua(t.marca);
 function avFormatosModal(m){
-  const T=avTramosModal(m);if(!T)return {T:null,n:0};
-  const claves=new Set(T.V.map(t=>avClaveFormatoPresentacion(t.presentacion)+'|'+avTipoAgua(t.marca)));
-  return {T,n:claves.size};
+  const T=avTramosModal(m);
+  if(T)return {T,n:new Set(T.V.map(avClaveFormatoProducto)).size,productos:null};
+  const productos=avProductosTurnoModal(m);
+  return {T:null,n:new Set(productos.map(avClaveFormatoProducto)).size,productos};
 }
 function avParadasSinFormatoModal(m,activas){
-  const F=avFormatosModal(m);if(!F.T||F.n<2)return [];
+  const F=avFormatosModal(m);if(F.n<2)return [];
+  if(!F.T)return (activas||m.filas.filter(p=>!p.eliminarSolicitado)).filter(p=>p.origen==='AVANCE'&&!p.horaInicio&&!(p.marca&&F.productos.some(t=>avMismoProducto(t,p))));
   // Ya tiene formato si su marca guardada es de la secuencia del turno, o si el tramo sale por la hora o elegido a mano.
   const conMarca=p=>p.marca&&p.presentacion&&F.T.V.some(t=>avMismoProducto(t,p));
   return (activas||m.filas.filter(p=>!p.eliminarSolicitado)).filter(p=>p.origen==='AVANCE'&&!conMarca(p)&&F.T.PT.tramoDeParada(p,F.T.V,F.T.c).i<0);

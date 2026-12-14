@@ -71,6 +71,28 @@ const ok = (c, t) => { console.log((c ? '✔ ' : '✘ FALLA ') + t); if (!c) fal
   });
   ok(g.aviso, 'modal: aviso «Esta línea tuvo 2 formatos… elige la marca»');
   ok(!g.guardo && /2 formatos/.test(g.error) && /Cambio de cliente/.test(g.error) && /Calibración/.test(g.error), 'modal: no guarda y pide la marca de las paradas sin formato: ' + g.error);
+  /* Caso real de PROD: el turno NO tiene «Secuencia del turno» (sin tramos). Antes no salía ningún botón para elegir la marca. */
+  const h = await P.evaluate(async () => {
+    _programacionesCache.forEach(p => { delete p.tramosSecuencia; });
+    await avAbrirParadas('PET2', '2026-12-14', 'DÍA');
+    const m = avanceEstado.paradasModal;
+    const aviso = !!document.querySelector('.av-paradas-formatos');
+    const i = m.filas.findIndex(p => p.id === 'a4');
+    const botones = [...document.querySelectorAll('.av-tramo-btn')].filter(b => /avParadaProducto\(\s*' ?/.test(b.getAttribute('onclick')) || /avParadaProducto/.test(b.getAttribute('onclick')));
+    const textos = [...new Set(botones.map(b => b.textContent.replace(/\s+/g, ' ').trim()))];
+    let guardo = false; const tx = db.runTransaction; db.runTransaction = async () => { guardo = true; throw Error('fin de la prueba'); };
+    await avGuardarParadasModal(); const err1 = m.error || ''; const g1 = guardo;
+    const k = avFormatosModal(m).productos.findIndex(t => t.marca === 'Scala_Gas');
+    avParadaProducto(i, k);
+    const elegido = m.filas[i].marca + '|' + m.filas[i].presentacion;
+    const ce = console.error; console.error = () => {};
+    await avGuardarParadasModal(); console.error = ce;
+    db.runTransaction = tx;
+    return { aviso, textos, err1, g1, elegido, g2: guardo };
+  });
+  ok(h.aviso && h.textos.some(t => /Scala · Gas/.test(t)) && h.textos.some(t => /Cuisine/.test(t)), 'sin secuencia: aparecen botones «Marca (formato)» con los productos del turno: ' + h.textos.slice(0, 3).join(' | '));
+  ok(!h.g1 && /Calibración/.test(h.err1), 'sin secuencia: tampoco deja guardar la parada sin marca ni hora');
+  ok(h.elegido === 'Scala_Gas|Pack_Regular_625mlx15und/ln' && h.g2, 'al tocar «Scala · Gas 625» la parada queda con su marca y ya se puede guardar');
   ok(!D.errores.length, 'sin errores en la página' + (D.errores.length ? ': ' + D.errores.slice(0, 3).join(' | ') : ''));
   await H.cerrar();
   console.log(fallas ? fallas + ' fallas' : 'todo correcto'); process.exit(fallas ? 1 : 0);
