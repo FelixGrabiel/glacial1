@@ -119,7 +119,9 @@ sb.setOperativas([op('g','General',30,'NO_PROGRAMADA')]);
 l=sb.avLineaSnapshot('B7L','12:52','AVANCE',ms(12,52));
 const [f1,f2]=l.bloques;
 ok(f1.minutosTranscurridos===180&&f2.minutosTranscurridos===172,'cada formato tiene su ventana (07:00–10:00 = 180 min; 10:00–12:52 = 172 min), no el total repetido');
-ok(Math.round(f1.minutosEfectivos)===150&&Math.round(f2.minutosEfectivos)===172,'la parada general de solo minutos se descuenta una sola vez (en el primer formato)');
+/* 14/12/2026: con varios formatos, una parada de Avance sin hora ni marca ya NO se carga al primer formato (caso PET2 1 L + 625 ml):
+   queda aparte en «Paradas sin formato» y no descuenta tiempo de ningún formato hasta que se elija su marca. */
+ok(Math.round(f1.minutosEfectivos)===180&&Math.round(f2.minutosEfectivos)===172&&(f2.paradasSinFormato||[]).length===1&&!(f1.paradasAvance||[]).length,'la parada general sin hora ni marca queda aparte («sin formato») y no se descuenta de ningún formato');
 ok(f1.ratio>0&&f2.ratio>0&&l.ratio>0,'ratio global de línea y ratios por formato conviven');
 sb=entorno({programaciones:[prog('B7L',ms(7)),prog('B7L',ms(7),{presentacion:'10 L'})],
   paletas:[pal('B7L','COMPLETA',2000,'12:00',null,1),pal('B7L','COMPLETA',1000,'12:30',null,2,{presentacion:'10 L'})],

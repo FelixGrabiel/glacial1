@@ -647,6 +647,19 @@ function avTramoFilaHtml(i,p,m,puedeEditar){
   if(r.porHora){const partes=PT.partirEnCorte({...p,id:p.id||'x'},V,r.i,c);if(partes.length>1)corte=`<div class="av-tramo-corte">✂ Cruza el corte (${avEsc(partes[1].horaInicio)}): ${avEsc(p.descripcion||'Parada')} · ${avEsc(p.horaInicio)} – ${avEsc(PT.hhmm(PT.hms(c.fecha,p.horaInicio,c.turno)+avNum(p.minutos)*60000))} · ${avFmt(p.minutos)} min<br>→ <b>${partes.map(x=>avEsc(V[x.i].marca)+' '+avFmt(x.minutos)+' min').join(' + ')}</b> (enlazadas, total igual)</div>`;}
   return `<div class="av-parada-tramo"><label>Marca (tramo) *</label><div class="av-tramo-btns">${botones}</div>${avisoFuera}${nota}${corte}</div>`;
 }
+/* 14/12/2026 (PET2 1 L + 625 ml): con MÁS DE UN FORMATO en el turno (tamaño o tipo de agua) cada parada de Avance debe tener su marca;
+   antes, sin hora ni marca, quedaba en el primer formato (1 L) aunque fuera del otro. */
+function avFormatosModal(m){
+  const T=avTramosModal(m);if(!T)return {T:null,n:0};
+  const claves=new Set(T.V.map(t=>avClaveFormatoPresentacion(t.presentacion)+'|'+avTipoAgua(t.marca)));
+  return {T,n:claves.size};
+}
+function avParadasSinFormatoModal(m,activas){
+  const F=avFormatosModal(m);if(!F.T||F.n<2)return [];
+  // Ya tiene formato si su marca guardada es de la secuencia del turno, o si el tramo sale por la hora o elegido a mano.
+  const conMarca=p=>p.marca&&p.presentacion&&F.T.V.some(t=>avMismoProducto(t,p));
+  return (activas||m.filas.filter(p=>!p.eliminarSolicitado)).filter(p=>p.origen==='AVANCE'&&!conMarca(p)&&F.T.PT.tramoDeParada(p,F.T.V,F.T.c).i<0);
+}
 function avParadaTramo(i,id){
   const m=avanceEstado.paradasModal,p=m?.filas?.[i];if(!p||m.guardando)return;
   const T=avTramosModal(m);
@@ -720,6 +733,7 @@ function avRenderParadasModal(){
   modal.innerHTML=`<div class="av-paradas-dialog"><header><div><small>REGISTRO SIMPLE DE PARADAS</small><h2>Agregar paradas</h2><p>${avFechaBonita(m.fecha)} · ${avEsc(m.turno)}</p><select class="av-paradas-linea" onchange="avCambiarLineaParadas(this.value)">${AVANCE_LINEAS.map(l=>`<option value="${l}" ${m.linea===l?'selected':''}>${AVANCE_NOMBRES[l]||l}</option>`).join('')}</select></div><button onclick="avCerrarParadas()" ${m.guardando?'disabled':''}>✕</button></header>
   <div class="av-paradas-body"><datalist id="av-paradas-catalogo">${opciones}</datalist>
   <div class="av-paradas-note">Selecciona primero si la parada es <b>Programada</b> o <b>No programada</b>. Las paradas de <b>Nuevo registro</b> y <b>Avance/Cierre</b> se muestran juntas y no se copian a todas las marcas.</div>
+  ${avFormatosModal(m).n>1?`<div class="av-paradas-note av-paradas-formatos" style="background:#fff7e0;border-color:#e8c56a">Esta línea tuvo <b>${avFormatosModal(m).n} formatos</b> en el turno: en cada parada elige la <b>marca</b> (o pon la hora «Desde»). Sin marca no se puede guardar.</div>`:''}
   ${avParadasBotonHtml(m)}
   ${avCambioPlanificadoHtml(m,puedeEditar)}
   ${!puedeEditar?`<div class="av-paradas-note"><b>Modo consulta:</b> tu usuario no tiene permiso para agregar paradas.</div>`:''}
@@ -825,6 +839,8 @@ async function avGuardarParadasModal(){
   }
   const invalida=activas.find(p=>!['PROGRAMADA','NO_PROGRAMADA'].includes(p.tipo)||!String(p.descripcion||'').trim()||avNum(p.minutos)<=0||(p.tipo==='NO_PROGRAMADA'&&!String(p.causa||'').trim()));
   if(invalida){m.error='Completa Tipo, Motivo y Minutos. En una parada No programada también debes seleccionar la Causa.';avRenderParadasModal();return;}
+  const sinFormato=avParadasSinFormatoModal(m,activas);
+  if(sinFormato.length){m.error=`Esta línea tuvo ${avFormatosModal(m).n} formatos en el turno. Elige la marca de: ${sinFormato.map(p=>'«'+String(p.descripcion||'Parada').trim()+'» ('+avFmt(p.minutos)+' min)').join(', ')}.`;avRenderParadasModal();return;}
   // «Falla de máquina»: el equipo es obligatorio (Otro equipo pide un detalle de al menos 5 caracteres).
   for(const p of activas){
     if(!avEsFalla(p))continue;
@@ -1446,6 +1462,24 @@ function avCalcularBloquesPresentacion(l){
   const copiadasEnBloques=lista.flatMap(b=>b.paradas);
   const nuevasAvance=avParadasAvanceNuevas(l,copiadasEnBloques);
   lista.forEach((b,i)=>{b.paradasAvance=i===0?nuevasAvance:[];});
+  /* 14/12/2026: con varios formatos (snapshots nuevos), cada parada de Avance va al formato de su marca; sin marca, al formato que corría a
+     su hora «Desde»; sin marca ni hora queda APARTE («Paradas sin formato», en el último formato de la línea) y no se suma a ninguno. */
+  if(nuevo&&lista.length>1){
+    lista.forEach(b=>{b.paradasAvance=[];});
+    const sinFormato=[];
+    nuevasAvance.forEach(p=>{
+      let b=p.marca&&p.presentacion?lista.find(x=>x.claveFormato===claveBloque(p.presentacion,p.marca)):null;
+      if(!b&&p.horaInicio){
+        // La marca que estaba en producción a esa hora («Iniciar» de Producción Actual), como hace el autollenado del registro.
+        const t=msHora(p.horaInicio);
+        const corriendo=avProgramaciones().filter(x=>x.linea===l.linea&&avNum(x.estadoOperacion?.inicio)>0&&avMsEnTurno(Number(x.estadoOperacion.inicio))&&Number(x.estadoOperacion.inicio)<=t)
+          .sort((x,y)=>Number(y.estadoOperacion.inicio)-Number(x.estadoOperacion.inicio))[0];
+        if(corriendo)b=lista.find(x=>x.productos.some(q=>avNormTxt(q.marca)===avNormTxt(corriendo.marca)&&avNormTxt(q.presentacion)===avNormTxt(corriendo.presentacion)))||null;
+      }
+      if(b)b.paradasAvance.push(p);else sinFormato.push(p);
+    });
+    lista[lista.length-1].paradasSinFormato=sinFormato;
+  }
 
   lista.forEach((b,i)=>{
     if(!nuevo){
@@ -1477,7 +1511,8 @@ function avCalcularBloquesPresentacion(l){
       // Cada formato ocupa su propia ventana: termina en su hora fin, o donde empieza el siguiente formato, o en el corte.
       const siguiente=lista[i+1]&&lista[i+1].inicio?msHora(lista[i+1].inicio):0;
       const finMs=b.fin&&msHora(b.fin)<corteMs?msHora(b.fin):(siguiente&&siguiente<corteMs?siguiente:corteMs);
-      const oficiales=[...b.paradas,...nuevasAvance.filter(p=>p.horaInicio&&p.horaFin||i===0)];
+      // Las de Avance de este formato; las demás con hora entran solo si caen en su ventana (lo decide calcularTiemposLinea).
+      const oficiales=[...b.paradas,...b.paradasAvance,...nuevasAvance.filter(p=>p.horaInicio&&p.horaFin&&!b.paradasAvance.includes(p)&&!lista.some(x=>x!==b&&x.paradasAvance.includes(p)))];
       let T=null;
       if(typeof calcularTiemposLinea==='function'&&inicioH){
         try{T=calcularTiemposLinea(l.linea,avanceEstado.turno,avanceEstado.fecha,{inicioMs:msHora(inicioH),finMs,paradasOficiales:oficiales});}catch(_){T=null;}
@@ -1610,6 +1645,10 @@ function avTextoWhatsAppFormatos(s){
           out.push('Sin paradas registradas.');
         }
         out.push('',`Total paradas: ${avFmt(totalParadasMostrar)} min`);
+        if((b.paradasSinFormato||[]).length){
+          const sf=b.paradasSinFormato;
+          out.push('',`*⚠ PARADAS SIN FORMATO (${AVANCE_NOMBRES[l.linea]||l.linea})*`,'_Elige la marca en Avance y cierre_','',...sf.map(p=>`${p.descripcion} – ${avFmt(p.minutos)} min`),'',`Total sin formato: ${avFmt(sf.reduce((a,p)=>a+avNum(p.minutos),0))} min`);
+        }
 
         if(b.observaciones.length){out.push('','*OBSERVACIONES*');b.observaciones.forEach(o=>out.push(`- ${o}`));}
         // Separación entre presentaciones de la misma línea. NO se genera "TOTAL PET2".
@@ -2104,6 +2143,8 @@ function avCanvasSnapshotFormatos(s){
     let h=82+55+55+27+paso(26)+Math.max(1,d.prods.length)*paso(30)+27+paso(26);
     h+=d.paradas.length?d.paradas.reduce((s,p)=>s+altoParada(p),0):paso(29);
     if(d.observaciones.length)h+=25+23+d.observaciones.reduce((s,o)=>s+filasObs(o).length*22,0);
+    const sf=g.sinProduccion?[]:(g.bloque?.paradasSinFormato||[]);
+    if(sf.length)h+=27+paso(26)+paso(20)+sf.reduce((s,p)=>s+altoParada(p),0);
     return h+8;
   };
 
@@ -2220,6 +2261,20 @@ function avCanvasSnapshotFormatos(s){
         cy+=altoParada(p);
       });
     }else{x.fillStyle=MUTED;x.font=`${Math.round(14*AV_IMAGEN_ESCALA_TEXTO)}px Arial`;x.fillText('Sin paradas registradas.',PAD+28,cy);cy+=Math.round(29*Math.max(1,AV_IMAGEN_ESCALA_TEXTO));}
+
+    const sinFormato=g.sinProduccion?[]:(b.paradasSinFormato||[]);
+    if(sinFormato.length){
+      divider(cy);cy+=27;
+      x.fillStyle=WARN;x.font=`700 ${fz(15)}px Arial`;x.fillText(`⚠ PARADAS SIN FORMATO · ${AVANCE_NOMBRES[l.linea]||l.linea}`,PAD+20,cy);
+      x.textAlign='right';x.fillText(`TOTAL: ${avFmt(sinFormato.reduce((s,p)=>s+avNum(p.minutos),0))} min`,W-PAD-20,cy);x.textAlign='left';cy+=paso(26);
+      x.fillStyle=MUTED;x.font=`${fz(13)}px Arial`;x.fillText('No se suman a ningún formato: elige su marca en Avance y cierre.',PAD+28,cy-6);cy+=paso(20);
+      sinFormato.forEach(p=>{
+        x.fillStyle=p.tipo==='NO_PROGRAMADA'?BAD:WARN;x.font=`700 ${fz(12)}px Arial`;x.fillText(p.tipo==='NO_PROGRAMADA'?'NO PROG.':'PROGRAMADA',PAD+28,cy);
+        x.textAlign='right';x.fillStyle=DARK;x.font=`700 ${fz(14)}px Arial`;x.fillText(`${avFmt(p.minutos)} min`,W-PAD-22,cy);x.textAlign='left';
+        const filas=filasParada(p);x.fillStyle=INK;x.font=`${fz(14)}px Arial`;filas.forEach((f,k)=>x.fillText(f,PAD+180,cy+k*paso(20)));
+        cy+=altoParada(p);
+      });
+    }
 
     if(observaciones.length){
       divider(cy);cy+=25;x.fillStyle=BLUE;x.font=`700 ${Math.round(14*AV_IMAGEN_ESCALA_TEXTO)}px Arial`;x.fillText('OBSERVACIONES',PAD+20,cy);cy+=23;
