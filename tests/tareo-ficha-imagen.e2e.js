@@ -54,6 +54,62 @@ const ok = (c, t) => { console.log((c ? '✔ ' : '✘ FALLA ') + t); if (!c) fal
   ok(dt.totalTard === '—', 'Total del mes: sin tardanzas muestra «—»');
   if (process.env.GLX_CAPTURAS) { const u = await P.evaluate(() => glacialTareoFichaImagen.canvas().toDataURL('image/png')); fs.writeFileSync(path.join(process.env.GLX_CAPTURAS, 'ficha-tareo-imagen-mes.png'), Buffer.from(u.split(',')[1], 'base64')); }
 
+  /* 15/12/2026: filtro de fechas del cuadro */
+  const f = await P.evaluate(() => {
+    const caja = document.querySelector('#modal-root [data-ficha-img-filtro]');
+    const r = glacialTareoFichaImagen.rango();
+    return { hay: !!caja, chips: caja ? caja.querySelectorAll('[data-atajo]').length : 0, r,
+      activo: caja && caja.querySelector('[data-atajo].activo') ? caja.querySelector('[data-atajo].activo').getAttribute('data-atajo') : '',
+      info: caja ? caja.querySelector('[data-ficha-img-info]').textContent : '' };
+  });
+  ok(f.hay && f.chips === 5, 'Filtro: recuadro «Fechas del cuadro» con 5 atajos');
+  ok(f.r.desde === mesHoy + '-01' && f.r.hasta.startsWith(mesHoy) && f.activo === 'mes', `Filtro: por defecto el mes de la ficha (${f.r.desde} a ${f.r.hasta}) con «Este mes» marcado`);
+  ok(/registro/.test(f.info), 'Filtro: muestra cuántos registros entran: ' + f.info);
+
+  /* Rango que cruza al mes pasado: entra el registro de hace 40 días */
+  const d40 = await P.evaluate(([h]) => { const x = new Date(h + 'T12:00:00'); x.setDate(x.getDate() - 40); return x.toISOString().slice(0, 10); }, [hoy]);
+  const rc = await P.evaluate(([d, h]) => { const e = glacialTareoFichaImagen.filtrar(d, h); const x = glacialTareoFichaImagen.datos(); return { e, n: x.dias.length, tit: x.detalleTitulo, tot: x.totalEtiqueta, arch: x.archivo, horas: x.totalHoras }; }, [d40, hoy]);
+  const total = await P.evaluate(() => _tareosCache.filter(t => t.personal.some(p => p.trabajadorId === 't1')).length);
+  ok(!rc.e && rc.n === total, `Filtro: del ${d40} al ${hoy} salen los ${total} registros (incluye el del mes pasado)`);
+  ok(/^Detalle por día · \d\d\/\d\d/.test(rc.tit) && / al /.test(rc.tit), 'Imagen: el título lleva las fechas elegidas: ' + rc.tit);
+  ok(/^TOTAL \d\d\/\d\d–\d\d\/\d\d · \d+ registros · \d+ días trab\.$/.test(rc.tot), 'Imagen: la fila de total es de esas fechas: ' + rc.tot);
+  ok(rc.arch === `ficha-tareo-tito-ejemplo-${d40}_al_${hoy}.png`, 'Archivo con el rango: ' + rc.arch);
+
+  /* Un solo día: la imagen trae solo ese día */
+  const r1 = await P.evaluate(([h]) => { glacialTareoFichaImagen.filtrar(h, h); const x = glacialTareoFichaImagen.datos(); return { n: x.dias.length, horas: x.totalHoras, c: !!glacialTareoFichaImagen.canvas() }; }, [hoy]);
+  ok(r1.n === 1 && r1.c, 'Filtro de un día: 1 registro y se genera la imagen');
+
+  /* Errores: desde > hasta y más de 62 días → no hay imagen y los botones se apagan */
+  const er = await P.evaluate(([h, d]) => {
+    const e1 = glacialTareoFichaImagen.filtrar(h, d);
+    const apagados = [...document.querySelectorAll('#modal-root [data-ficha-img]')].every(b => b.disabled);
+    const sinImg = glacialTareoFichaImagen.canvas() === null;
+    const info = document.querySelector('#modal-root [data-ficha-img-info]').textContent;
+    const e2 = glacialTareoFichaImagen.filtrar('2026-01-01', '2026-03-15');
+    return { e1, apagados, sinImg, info, e2 };
+  }, [hoy, d40]);
+  ok(/después/.test(er.e1) && er.apagados && er.sinImg && /después/.test(er.info), 'Filtro: «Desde» después de «Hasta» avisa, no genera imagen y apaga los botones');
+  ok(/62 días/.test(er.e2), 'Filtro: más de 62 días avisa');
+
+  /* Atajos: 1.ª quincena y de vuelta a «Este mes» (total igual al resumen del mes) */
+  const q = await P.evaluate(() => {
+    glacialTareoFichaImagen.atajo('q1');
+    const r = glacialTareoFichaImagen.rango();
+    const act = document.querySelector('#modal-root [data-atajo].activo').getAttribute('data-atajo');
+    const botones = [...document.querySelectorAll('#modal-root [data-ficha-img]')].every(b => !b.disabled);
+    glacialTareoFichaImagen.atajo('mes');
+    const x = glacialTareoFichaImagen.datos();
+    return { r, act, botones, tot: x.totalEtiqueta, tit: x.detalleTitulo };
+  });
+  ok(q.r.desde.endsWith('-01') && q.r.hasta.endsWith('-15') && q.act === 'q1' && q.botones, '1.ª quincena: del 1 al 15, chip marcado y botones activos de nuevo');
+  ok(/^TOTAL DEL MES/.test(q.tot) && !/ al /.test(q.tit), '«Este mes» vuelve al título y total del mes');
+  if (process.env.GLX_CAPTURAS) {
+    await P.evaluate(([d, h]) => glacialTareoFichaImagen.filtrar(d, h), [d40, hoy]);
+    const u = await P.evaluate(() => glacialTareoFichaImagen.canvas().toDataURL('image/png'));
+    fs.writeFileSync(path.join(process.env.GLX_CAPTURAS, 'ficha-tareo-imagen-rango.png'), Buffer.from(u.split(',')[1], 'base64'));
+    await P.screenshot({ path: path.join(process.env.GLX_CAPTURAS, 'ficha-tareo-modal-rango.png') });
+  }
+
   ok(!(await abrir('p1', 'tp1')), 'Producción: la ficha NO muestra los botones (queda como estaba)');
   ok(await P.evaluate(() => /Ficha de Tareo/.test(document.querySelector('#modal-root').innerText)), 'Producción: la ficha sigue abriendo igual');
 
