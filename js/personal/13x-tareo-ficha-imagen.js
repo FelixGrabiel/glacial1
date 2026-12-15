@@ -3,11 +3,17 @@
    Solo Mantenimiento (supervisores y técnicos) y Maquinistas.
    tareoAbrirFicha (13-tareo.js) llama a preparar() con los datos
    ya calculados y pinta botonesHtml(). La imagen NO lleva DNI.
+   15/12/2026: filtro de fechas del cuadro «Detalle por día» (atajos y
+   Desde/Hasta, hasta 62 días, puede cruzar meses). La imagen que se
+   descarga o comparte lleva solo esas fechas y su total.
    ========================================================= */
 (function () {
     'use strict';
 
     let ficha = null;
+    let base = null;                 /* lo que llegó a preparar(): datos, registros, mes de referencia */
+    let rango = { desde: '', hasta: '' };
+    const MAX_DIAS = 62;
 
     const txt = v => (v === null || v === undefined || v === '') ? '—' : String(v);
     const fecha = f => (typeof formatearFecha === 'function' ? formatearFecha(f) : String(f || ''));
@@ -74,32 +80,181 @@
                 ['Tardanzas', r.tardanzas ? `${r.tardanzas} (${minutos(r.minutosTardanza)})` : '0', !!r.tardanzas],
                 ['Horas trab.', `${horas(r.horas)} h`], ['Extras (saldo)', saldo(r.saldo)]
             ].map(([k, v, rojo]) => ({ k, v: txt(v === undefined ? 0 : v), rojo: !!rojo })),
-            /* 12/12/2026: detalle día por día del mes (antes solo los últimos 7), del día 1 en adelante. */
-            dias: (registros || [])
-                .filter(({ tareo }) => String(tareo.fecha || '').startsWith(`${año}-${String(mes).padStart(2, '0')}`))
-                .sort((a, b) => String(a.tareo.fecha).localeCompare(String(b.tareo.fecha)) || String(a.tareo.turno).localeCompare(String(b.tareo.turno)))
-                .map(({ tareo, persona }) => ({
-                    fecha: diaSemana(tareo.fecha) + ' ' + String(tareo.fecha).slice(8, 10) + '/' + String(tareo.fecha).slice(5, 7),
-                    turno: txt(tareo.turno), estado: estado(persona.asistencia),
-                    ingreso: txt(persona.horaIngreso), refrigerio: textoRefrigerio(persona), salida: txt(persona.horaSalida),
-                    tard: Number(persona.tardanzaMinutos || 0) > 0 ? minutos(persona.tardanzaMinutos) : '—',
-                    horas: horas(typeof tareoHorasValidas === 'function' ? tareoHorasValidas(persona) : 0),
-                    extras: saldo(typeof tareoSaldoHoras === 'function' ? tareoSaldoHoras(persona) : null)
-                })),
-            totalHoras: horas(r.horas), totalExtras: saldo(r.saldo),
-            totalTard: r.minutosTardanza ? minutos(r.minutosTardanza) : '—',
-            detalleTitulo: `Detalle por día · ${meses[mes - 1] || mes} ${año}`,
-            archivo: `ficha-tareo-${String(datos.nombre || 'trabajador').trim().replace(/[^A-Za-z0-9ÁÉÍÓÚÑáéíóúñ]+/g, '-').toLowerCase()}-${tar ? tar.fecha : `${año}-${String(mes).padStart(2, '0')}`}.png`
+            dias: [], totalHoras: '0', totalExtras: '—', totalTard: '—', totalEtiqueta: '', detalleTitulo: '', archivo: ''
         };
+        base = { datos, registros: registros || [], año, mes, tar };
+        rango = rangoMes(año, mes);
+        aplicarRango();
         return ficha;
     }
 
+    /* ---------- rango de fechas ---------- */
+    const pad2 = n => String(n).padStart(2, '0');
+    const iso = d => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+    const dia = f => new Date(String(f) + 'T12:00:00');
+    const corta = f => `${String(f).slice(8, 10)}/${String(f).slice(5, 7)}`;
+    const larga = f => `${corta(f)}/${String(f).slice(0, 4)}`;
+
+    function rangoMes(año, mes) {
+        return { desde: `${año}-${pad2(mes)}-01`, hasta: iso(new Date(año, mes, 0, 12)) };
+    }
+
+    function diasDelRango(r) {
+        return Math.round((dia(r.hasta) - dia(r.desde)) / 86400000) + 1;
+    }
+
+    function errorRango(r) {
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(r.desde || '') || !/^\d{4}-\d{2}-\d{2}$/.test(r.hasta || '')) return 'Elige las dos fechas.';
+        if (r.desde > r.hasta) return '«Desde» no puede ser después de «Hasta».';
+        if (diasDelRango(r) > MAX_DIAS) return `Elige como máximo ${MAX_DIAS} días.`;
+        return '';
+    }
+
+    function esMesCompleto(r) {
+        const m = rangoMes(Number(r.desde.slice(0, 4)), Number(r.desde.slice(5, 7)));
+        return m.desde === r.desde && m.hasta === r.hasta;
+    }
+
+    function textoRango(r) {
+        if (r.desde === r.hasta) return larga(r.desde);
+        return r.desde.slice(0, 4) === r.hasta.slice(0, 4) ? `${corta(r.desde)} al ${larga(r.hasta)}` : `${larga(r.desde)} al ${larga(r.hasta)}`;
+    }
+
+    /* Atajos: los meses y quincenas toman el mes de la ficha; «últimos 7 días» termina hoy. */
+    function rangoAtajo(tipo) {
+        const { año, mes } = base;
+        const m = rangoMes(año, mes);
+        if (tipo === 'mes') return m;
+        if (tipo === 'anterior') return mes === 1 ? rangoMes(año - 1, 12) : rangoMes(año, mes - 1);
+        if (tipo === 'q1') return { desde: m.desde, hasta: `${año}-${pad2(mes)}-15` };
+        if (tipo === 'q2') return { desde: `${año}-${pad2(mes)}-16`, hasta: m.hasta };
+        if (tipo === 'semana') {
+            const hoy = typeof obtenerFechaHoy === 'function' ? obtenerFechaHoy() : iso(new Date());
+            const d = dia(hoy); d.setDate(d.getDate() - 6);
+            return { desde: iso(d), hasta: hoy };
+        }
+        return null;
+    }
+
+    function atajoActivo() {
+        if (!base) return '';
+        return ['mes', 'anterior', 'q1', 'q2', 'semana'].find(t => {
+            const r = rangoAtajo(t);
+            return r && r.desde === rango.desde && r.hasta === rango.hasta;
+        }) || '';
+    }
+
+    /* Calcula el cuadro día por día y su total con las mismas reglas que el resumen del mes (tareoResumenDeRegistros). */
+    function aplicarRango() {
+        if (!ficha || !base) return;
+        const r = rango;
+        const filas = base.registros
+            .filter(({ tareo }) => { const f = String(tareo.fecha || ''); return f >= r.desde && f <= r.hasta; })
+            .sort((a, b) => String(a.tareo.fecha).localeCompare(String(b.tareo.fecha)) || String(a.tareo.turno).localeCompare(String(b.tareo.turno)));
+        const canon = e => (typeof tareoEstadoCanonico === 'function' ? tareoEstadoCanonico(e) : e);
+        const presente = e => (typeof tareoEsPresente === 'function' ? tareoEsPresente(e) : /ASIST/i.test(String(e)));
+        let h = 0, s = 0, mt = 0, trab = 0;
+        filas.forEach(({ persona }) => {
+            const e = canon(persona.asistencia);
+            if (!e) return;
+            if (presente(e)) trab++;
+            h += typeof tareoHorasValidas === 'function' ? tareoHorasValidas(persona) : 0;
+            const sl = typeof tareoSaldoHoras === 'function' ? tareoSaldoHoras(persona) : null;
+            if (sl !== null && sl !== undefined) s += sl;
+            if (Number(persona.tardanzaMinutos || 0) > 0) mt += Number(persona.tardanzaMinutos);
+        });
+        const mesCompleto = esMesCompleto(r);
+        const meses = (typeof TAREO_MESES !== 'undefined' && TAREO_MESES) || [];
+        const mesR = Number(r.desde.slice(5, 7)), añoR = r.desde.slice(0, 4);
+        ficha.dias = filas.map(({ tareo, persona }) => ({
+            fecha: diaSemana(tareo.fecha) + ' ' + corta(tareo.fecha),
+            turno: txt(tareo.turno), estado: estado(persona.asistencia),
+            ingreso: txt(persona.horaIngreso), refrigerio: textoRefrigerio(persona), salida: txt(persona.horaSalida),
+            tard: Number(persona.tardanzaMinutos || 0) > 0 ? minutos(persona.tardanzaMinutos) : '—',
+            horas: horas(typeof tareoHorasValidas === 'function' ? tareoHorasValidas(persona) : 0),
+            extras: saldo(typeof tareoSaldoHoras === 'function' ? tareoSaldoHoras(persona) : null)
+        }));
+        ficha.desde = r.desde; ficha.hasta = r.hasta; ficha.diasTrabajados = trab;
+        ficha.totalHoras = horas(h);
+        ficha.totalExtras = saldo(s);
+        ficha.totalTard = mt ? minutos(mt) : '—';
+        const n = ficha.dias.length, regs = `${n} registro${n === 1 ? '' : 's'}`;
+        ficha.detalleTitulo = mesCompleto ? `Detalle por día · ${meses[mesR - 1] || mesR} ${añoR}` : `Detalle por día · ${textoRango(r)}`;
+        ficha.totalEtiqueta = mesCompleto
+            ? `TOTAL DEL MES · ${regs}`
+            : `TOTAL ${corta(r.desde)}–${corta(r.hasta)} · ${regs} · ${trab} día${trab === 1 ? '' : 's'} trab.`;
+        ficha.vacio = mesCompleto ? 'No tiene registros de tareo en este mes.' : 'No tiene registros de tareo en esas fechas.';
+        const nombre = String(base.datos.nombre || 'trabajador').trim().replace(/[^A-Za-z0-9ÁÉÍÓÚÑáéíóúñ]+/g, '-').toLowerCase();
+        ficha.archivo = mesCompleto
+            ? `ficha-tareo-${nombre}-${base.tar && base.tar.fecha.startsWith(r.desde.slice(0, 7)) ? base.tar.fecha : r.desde.slice(0, 7)}.png`
+            : `ficha-tareo-${nombre}-${r.desde}_al_${r.hasta}.png`;
+    }
+
+    function pintarFiltro() {
+        const caja = document.querySelector('[data-ficha-img-filtro]');
+        if (!caja) return;
+        const err = errorRango(rango);
+        const act = err ? '' : atajoActivo();
+        caja.querySelectorAll('[data-atajo]').forEach(b => {
+            const on = b.getAttribute('data-atajo') === act;
+            b.classList.toggle('activo', on);
+            b.setAttribute('aria-pressed', on ? 'true' : 'false');
+        });
+        const d = caja.querySelector('[data-ficha-img-desde]'), h = caja.querySelector('[data-ficha-img-hasta]');
+        if (d && d.value !== rango.desde) d.value = rango.desde;
+        if (h && h.value !== rango.hasta) h.value = rango.hasta;
+        const info = caja.querySelector('[data-ficha-img-info]');
+        if (info) {
+            info.textContent = err || `Detalle del ${textoRango(rango)} · ${ficha.dias.length} registro${ficha.dias.length === 1 ? '' : 's'}`;
+            info.classList.toggle('error', !!err);
+        }
+        caja.querySelectorAll('[data-ficha-img]').forEach(b => { b.disabled = !!err; });
+    }
+
+    function atajo(tipo) {
+        const r = base && rangoAtajo(tipo);
+        if (!r) return;
+        rango = r;
+        aplicarRango();
+        pintarFiltro();
+    }
+
+    function cambiarFechas() {
+        const caja = document.querySelector('[data-ficha-img-filtro]');
+        if (!caja) return;
+        rango = { desde: caja.querySelector('[data-ficha-img-desde]').value, hasta: caja.querySelector('[data-ficha-img-hasta]').value };
+        if (!errorRango(rango)) aplicarRango();
+        pintarFiltro();
+    }
+
+    function filtrar(desde, hasta) {
+        rango = { desde, hasta };
+        const err = errorRango(rango);
+        if (!err) aplicarRango();
+        pintarFiltro();
+        return err;
+    }
+
     function botonesHtml() {
-        return `
-            <div class="tar2-ficha-img-acc" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;">
-                <button type="button" class="btn btn-primary" data-ficha-img="compartir" onclick="glacialTareoFichaImagen.compartir()">📲 Compartir imagen por WhatsApp</button>
-                <button type="button" class="btn btn-secondary" data-ficha-img="descargar" onclick="glacialTareoFichaImagen.descargar()">🖼 Descargar imagen</button>
+        const chip = (t, k) => `<button type="button" class="tar2-ficha-img-chip" data-atajo="${t}" aria-pressed="false" onclick="glacialTareoFichaImagen.atajo('${t}')">${k}</button>`;
+        const html = `
+            <div class="tar2-ficha-img-filtro" data-ficha-img-filtro>
+                <div class="tar2-ficha-img-tit">📅 Fechas del cuadro</div>
+                <div class="tar2-ficha-img-chips">
+                    ${chip('mes', 'Este mes')}${chip('anterior', 'Mes anterior')}${chip('q1', '1.ª quincena')}${chip('q2', '2.ª quincena')}${chip('semana', 'Últimos 7 días')}
+                </div>
+                <div class="tar2-ficha-img-rango">
+                    <label>Desde<input type="date" data-ficha-img-desde value="${rango.desde}" onchange="glacialTareoFichaImagen.cambiarFechas()"></label>
+                    <label>Hasta<input type="date" data-ficha-img-hasta value="${rango.hasta}" onchange="glacialTareoFichaImagen.cambiarFechas()"></label>
+                </div>
+                <div class="tar2-ficha-img-info" data-ficha-img-info></div>
+                <div class="tar2-ficha-img-acc">
+                    <button type="button" class="btn btn-primary" data-ficha-img="compartir" onclick="glacialTareoFichaImagen.compartir()">📲 Compartir imagen por WhatsApp</button>
+                    <button type="button" class="btn btn-secondary" data-ficha-img="descargar" onclick="glacialTareoFichaImagen.descargar()">🖼 Descargar imagen</button>
+                </div>
             </div>`;
+        setTimeout(pintarFiltro, 0);
+        return html;
     }
 
     /* ---------- dibujo ---------- */
@@ -170,7 +325,7 @@
         y += 34;
         if (!f.dias.length) {
             ctx.fillStyle = '#64748b'; ctx.font = `500 14px ${FUENTE}`;
-            ctx.fillText('No tiene registros de tareo en este mes.', P + 10, y + 20);
+            ctx.fillText(f.vacio || 'No tiene registros de tareo en este mes.', P + 10, y + 20);
             y += 30;
         }
         f.dias.forEach((r, i) => {
@@ -192,10 +347,10 @@
             });
             y += 30;
         });
-        /* fila de total del mes */
+        /* fila de total (del mes o de las fechas elegidas) */
         rect(ctx, P, y, A, 30, 8, '#e0f2fe');
         ctx.fillStyle = '#0c4a6e'; ctx.font = `800 12.5px ${FUENTE}`;
-        ctx.fillText(`TOTAL DEL MES · ${f.dias.length} registro${f.dias.length === 1 ? '' : 's'}`, P + 10, y + 20);
+        ctx.fillText(cortar(ctx, f.totalEtiqueta, colX(6) - P - 20), P + 10, y + 20);
         ctx.fillStyle = f.totalTard !== '—' ? '#b91c1c' : '#0c4a6e';
         ctx.fillText(f.totalTard, colX(6), y + 20);
         ctx.fillStyle = '#0c4a6e';
@@ -223,7 +378,9 @@
     }
 
     function canvas() {
-        return ficha ? dibujar(ficha) : null;
+        if (!ficha) return null;
+        if (errorRango(rango)) { aviso(errorRango(rango)); return null; }
+        return dibujar(ficha);
     }
 
     function blob() {
@@ -268,5 +425,5 @@
         aviso('Tu equipo no permite compartir directo: se descargó la imagen para enviarla por WhatsApp');
     }
 
-    window.glacialTareoFichaImagen = { preparar, botonesHtml, canvas, compartir, descargar, datos: () => ficha };
+    window.glacialTareoFichaImagen = { preparar, botonesHtml, canvas, compartir, descargar, atajo, cambiarFechas, filtrar, rango: () => Object.assign({}, rango), datos: () => ficha };
 })();

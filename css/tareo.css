@@ -1063,3 +1063,17 @@
     padding-left:6px;
     padding-right:4px;
 }
+
+/* 15/12/2026 · Ficha de Tareo (Mtto y Maquinistas): fechas del cuadro «Detalle por día» de la imagen (13x-tareo-ficha-imagen.js). */
+.tar2-ficha-img-filtro{margin-top:12px;border:1px solid var(--line);background:var(--panel-soft);border-radius:var(--tile-radius);padding:10px 12px;display:flex;flex-direction:column;gap:8px}
+.tar2-ficha-img-tit{font-weight:700;font-size:13px;color:var(--ink-soft)}
+.tar2-ficha-img-chips{display:flex;gap:6px;flex-wrap:wrap}
+.tar2-ficha-img-chip{border:1px solid var(--line-strong);background:var(--panel);color:var(--ink);border-radius:999px;padding:5px 11px;font-size:12.5px;cursor:pointer;min-height:32px}
+.tar2-ficha-img-chip.activo{background:var(--blue);border-color:var(--blue);color:#fff;font-weight:700}
+.tar2-ficha-img-rango{display:flex;gap:8px;flex-wrap:wrap}
+.tar2-ficha-img-rango label{flex:1 1 140px;display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--steel)}
+.tar2-ficha-img-rango input{border:1px solid var(--line-strong);border-radius:8px;padding:6px 8px;font-size:14px;color:var(--ink);background:var(--panel);min-height:36px}
+.tar2-ficha-img-info{font-size:12.5px;font-weight:600;color:var(--blue-deep)}
+.tar2-ficha-img-info.error{color:var(--bad)}
+.tar2-ficha-img-acc{display:flex;gap:8px;flex-wrap:wrap}
+.tar2-ficha-img-acc .btn:disabled{opacity:.5;cursor:not-allowed}
