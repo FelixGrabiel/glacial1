@@ -3017,6 +3017,7 @@ function pintarEstadoBarraRegistro(){
 }
 function barraRegistroHtml(){
   if(!draft)return '';
+  if(window.glacialReporteEliminado&&window.glacialReporteEliminado.activo())return window.glacialReporteEliminado.barraHtml();
   const bloqueado=reporteEstaBloqueado();
   if(bloqueado)return `<div class="reg-barra" id="reg-barra"><div class="reg-barra-est guardado">🔒 Reporte finalizado<small>${escaparHtml(draft.finalizadoPor||'')}</small></div></div>`;
   if(typeof puedeEscribirRegistro==='function'&&!puedeEscribirRegistro())return `<div class="reg-barra" id="reg-barra"><div class="reg-barra-est">Modo VISUALIZAR<small>solo consulta: no se guarda nada</small></div></div>`;
@@ -3528,7 +3529,15 @@ function usuarioPuedeReabrirReporte(){
 }
 
 function reporteEstaBloqueado(r=draft){
+  // Reporte eliminado en la nube mientras estaba abierto (06f-reporte-eliminado.js): queda en solo lectura.
+  const RE=typeof window!=='undefined'?window.glacialReporteEliminado:null;
+  if(r && RE && RE.idEliminado() && RE.idEliminado()===r.id) return true;
   return r?.estadoRegistro === 'FINALIZADO';
+}
+/* Para el aviso de reporte eliminado: corta el guardado automático pendiente (no se vuelve a mandar). */
+function detenerAutosaveReporte(){
+  if(_autosaveReporteTimer){ clearTimeout(_autosaveReporteTimer); _autosaveReporteTimer=null; }
+  _autosaveReportePendiente=false;
 }
 
 function copiaReporteParaFirestore(r){
@@ -3601,6 +3610,8 @@ async function guardarAvanceReporte({silencioso=false}={}){
   // null = no se intentó (otro guardado en curso, reporte bloqueado o sin permiso de escribir); false = se intentó y no quedó; true = guardado.
   if(!draft || reporteEstaBloqueado()) return null;
   if(!puedeEscribirRegistro()) return null;
+  // Ya no existe en la nube (06f-reporte-eliminado.js): no se manda; antes el servidor lo rechazaba en cada intento.
+  if(window.glacialReporteEliminado && window.glacialReporteEliminado.interceptarGuardado({silencioso})) return false;
   if(_autosaveReporteGuardando){ _autosaveReportePendiente=true; return null; }
 
   const idAntes=draft.id;
@@ -3680,7 +3691,7 @@ async function guardarAvanceReporte({silencioso=false}={}){
   }catch(e){
     console.error('Error guardando avance:',e);
     actualizarIndicadorGuardado('error');
-    if(!silencioso) alert('No se pudo guardar el avance.');
+    if(!silencioso && !(window.glacialReporteEliminado && window.glacialReporteEliminado.activo())) alert('No se pudo guardar el avance.');
     return false;
   }finally{
     _autosaveReporteGuardando=false;
@@ -3971,6 +3982,7 @@ function unidadesEnUsoReporte(){
 }
 
 function renderEstadoCierreReporte(){
+  if(typeof window!=='undefined'&&window.glacialReporteEliminado&&window.glacialReporteEliminado.activo())return window.glacialReporteEliminado.cierreHtml();
   const estado=draft?.estadoRegistro || 'EN_REGISTRO';
   const bloqueado=estado==='FINALIZADO';
   const faltan=bloqueado ? [] : validarReporteParaFinalizar();
@@ -8796,6 +8808,7 @@ async function saveDraft(){
   }
   onRecordsUpdated=function(){
     const r=anterior.apply(this,arguments);
+    try{ if(window.glacialReporteEliminado) window.glacialReporteEliminado.alActualizarReportes(); }catch(e){ console.warn('GLACIAL · revisar reporte eliminado:',e); }
     if(state && state.currentTab==='nuevo'){ clearTimeout(espera); espera=setTimeout(intentar,600); }
     return r;
   };
@@ -8808,6 +8821,7 @@ async function saveDraft(){
   renderFormTab=function(){
     const r=original.apply(this,arguments);
     try{prepararCamposRegistro();}catch(e){console.warn('GLACIAL · preparar campos del registro:',e);}
+    try{if(window.glacialReporteEliminado)window.glacialReporteEliminado.pintarAviso();}catch(e){console.warn('GLACIAL · aviso de reporte eliminado:',e);}
     return r;
   };
   if(typeof window!=='undefined')window.renderFormTab=renderFormTab;
