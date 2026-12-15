@@ -1541,6 +1541,8 @@ function saveRecords(r){
   }).then(() => true, err => {
     // El servidor no lo aceptó (p. ej. quitaba demasiados reportes de golpe): la copia local vuelve a lo que había y se recarga lo del servidor.
     if(_recordsCache === r) _recordsCache = previo;
+    // El reporte abierto se eliminó en la nube (06f-reporte-eliminado.js): en vez del aviso genérico, se explica qué pasó y qué hacer.
+    if(window.glacialReporteEliminado && window.glacialReporteEliminado.manejarErrorGuardado(err)) return false;
     _avisarErrorGuardado('reportes', err);
     return false;
   });
