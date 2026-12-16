@@ -180,3 +180,14 @@ Prueba: `tests/hielo-programacion-vista.e2e.js`.
 El Avance y cierre sigue calculando en **neto** (3 / 1.5 kg por bolsa) y ahora muestra también el **bruto** (3.25 / 1.75) para conciliar con el Reporte diario:
 cada presentación dice «… kg neto · … kg bruto» y al final van «TOTAL KILOS NETO», «TOTAL KILOS BRUTO» y la diferencia (texto e imagen). Vasos no cambia.
 Modelo: `kg` (neto) y `kgBruto` en `modeloAvanceCierre` (97-hielo.js).
+
+## «Bolsa usada» obligatoria para San Fernando (16/12/2026)
+
+En las filas de producción de **San Fernando** la «Bolsa usada» no viene preseleccionada: empieza en «— elige la bolsa —», con borde
+rojo y la nota «Obligatorio para San Fernando». Sin elegirla no se puede **finalizar** («Producción N: elige la bolsa usada para San
+Fernando (obligatorio).»); guardar a medias sigue permitido. La bolsa elegida se guarda siempre, aunque sea la de San Fernando.
+En el avance y el reporte diario, San Fernando en su propia bolsa va como siempre; en otra bolsa (p. ej. Glacial) se separa y sale en
+«Detalle de envasado», igual que Tottus CD. Las demás marcas no cambian.
+
+La lista de marcas está en `BOLSA_OBLIGATORIA` (`js/hielo/97-hielo.js`); `exigeBolsa(marca)` y `bolsaDistinta(fila)` son puras.
+Pruebas: `tests/hielo-bolsa-san-fernando.test.js` y `tests/hielo-bolsa-san-fernando.e2e.js`.

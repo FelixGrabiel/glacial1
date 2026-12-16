@@ -78,7 +78,7 @@
       lista.forEach(r=>(r.produccion||[]).forEach(p=>{
         const b=Math.max(0,Math.round(num(p.bolsas)));if(!b)return;
         const k=texto(p.marca)+'|'+texto(p.presentacion);
-        sumar1(mapa,k,p,b);sumar1(mapaE,texto(p.estacion)+'|'+k+'|'+texto(p.bolsa),p,b);      // por estación también por bolsa usada (24/11/2026)
+        sumar1(mapa,k,p,b);sumar1(mapaE,texto(p.estacion)+'|'+k+'|'+(texto(p.bolsa)&&texto(p.bolsa).toLowerCase()!==texto(p.marca).toLowerCase()?texto(p.bolsa):''),p,b);      // por estación también por bolsa usada (24/11/2026)
       }));
       const armar=(x,p)=>{if(!x)return {bolsas:0,horas:null,paletas:null,jabas:null,lote:'',vence:'',kg:0,pesoKg:0,notas:[]};
         const pal=porPaleta(p);return {notas:x.notas,bolsas:x.bolsas,horas:x.horas>0?r2(x.horas):null,paletas:pal>0?r2(x.bolsas/pal):null,jabas:porJaba>0?r2(x.bolsas/porJaba):null,lote:x.lotes.join(' / '),vence:x.vence.join(' / '),kg:r2(x.bolsas*peso(p)),pesoKg:r2(x.bolsas*pesoReal(p))};};
