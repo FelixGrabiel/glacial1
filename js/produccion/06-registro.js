@@ -3411,6 +3411,7 @@ function aplicarBloqueoCuadrosFinalizados(){
     card.classList.add('cuadro-finalizado');
     card.querySelectorAll('input,select,textarea,button').forEach(el=>{
       if(el.matches('[data-cuadro-finalizar],[data-cuadro-reabrir]')) return;
+      if(el.closest('[data-par-aviso]')) return;     // «Pasar al reporte» (35e) sí se usa con la producción finalizada
       el.disabled=true;
     });
   });
@@ -4723,6 +4724,9 @@ function renderFormTab(){
             ${q.estadoCuadro==='FINALIZADO'
               ? `<div class="cuadro-cierre-mini"><span>🔒 Marca cerrada por ${escaparHtml(q.finalizadoPor||'—')}</span></div>`
               : ''}
+
+            ${q.estadoCuadro==='FINALIZADO' && window.glacialPaletasAReporte && window.glacialPaletasAReporte.htmlCuadro
+              ? window.glacialPaletasAReporte.htmlCuadro(draft,i) : ''}
 
             ${i>0 && i===visiblesVista-1 && q.estadoCuadro!=='FINALIZADO' && !bloqueadoVista
               ? `<div style="text-align:right;margin:-6px 0 2px;"><button type="button" class="reg-quitar-marca" data-no-autosave
