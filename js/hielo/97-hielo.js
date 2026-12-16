@@ -54,6 +54,12 @@
   const UNIDADES_MERMA=['UND','KG'];
   const num=v=>{const n=Number(String(v===undefined||v===null?'':v).replace(',','.'));return Number.isFinite(n)?n:0;};
   const texto=v=>v===undefined||v===null?'':String(v).trim();
+  /* 16/12/2026: marcas sin bolsa propia preseleccionada: la «Bolsa usada» se elige siempre (obligatoria para finalizar) y se guarda aunque sea la de la marca. */
+  const BOLSA_OBLIGATORIA=['SAN FERNANDO'];
+  const normM=v=>texto(v).toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,' ');
+  const exigeBolsa=marca=>BOLSA_OBLIGATORIA.includes(normM(marca));
+  /** Bolsa usada solo si es otra que la de la marca (para separar filas y avisar «envasado en bolsa …»). */
+  const bolsaDistinta=p=>texto(p&&p.bolsa)&&normM(p.bolsa)!==normM(p&&p.marca)?texto(p.bolsa):'';
   const esFecha=f=>/^\d{4}-\d{2}-\d{2}$/.test(String(f||''));
   const esHora=h=>/^([01]\d|2[0-3]):[0-5]\d$/.test(String(h||''));
 
@@ -176,7 +182,8 @@
       if(num(p.bolsas)>0&&!(kgDe(p.presentacion)>0))e.push(`Producción ${i+1}: la presentación «${p.presentacion}» no tiene kg.`);
       if(num(p.bolsas)>0&&p.marca){const L=loteDeFila(r,p);
         if(L.manual&&!texto(p.lote))e.push(`Producción ${i+1}: escribe el lote de ${p.marca} (obligatorio).`);
-        else if(!L.manual&&!texto(p.lote)&&!L.lote)e.push(`Producción ${i+1}: no se pudo armar el lote: ${L.motivo.toLowerCase()}.`);}
+        else if(!L.manual&&!texto(p.lote)&&!L.lote)e.push(`Producción ${i+1}: no se pudo armar el lote: ${L.motivo.toLowerCase()}.`);
+        if(exigeBolsa(p.marca)&&!texto(p.bolsa))e.push(`Producción ${i+1}: elige la bolsa usada para ${texto(p.marca)} (obligatorio).`);}
     });
     (r&&r.paradas||[]).forEach((p,i)=>{
       if(!(num(p.minutos)>0))e.push(`Parada ${i+1}: indica los minutos.`);
@@ -225,8 +232,8 @@
       supervisor:texto(r.supervisor||usuario).slice(0,80),horaInicio:texto(r.horaInicio),horaFin:texto(r.horaFin),
       produccion:limpiar(r.produccion).map(p=>Object.assign({marca:texto(p.marca),presentacion:texto(p.presentacion),estacion:texto(p.estacion).slice(0,40),lote:texto(p.lote).slice(0,40),bolsas:Math.max(0,Math.round(num(p.bolsas)))},
         texto(p.horas)!==''&&num(p.horas)>=0?{horas:Math.round(Math.min(24,num(p.horas))*100)/100}:{},esFecha(p.vence)?{vence:p.vence}:{},
-        // 24/11/2026: bolsa usada (solo si es otra que la de la marca, p. ej. Tottus CD envasado en bolsa Glacial) y nota corta de la fila
-        texto(p.bolsa)&&texto(p.bolsa).toLowerCase()!==texto(p.marca).toLowerCase()?{bolsa:texto(p.bolsa).slice(0,40)}:{},texto(p.nota)?{nota:texto(p.nota).slice(0,120)}:{})),
+        // 24/11/2026: bolsa usada (solo si es otra que la de la marca, p. ej. Tottus CD envasado en bolsa Glacial; 16/12/2026: San Fernando la guarda siempre) y nota corta de la fila
+        texto(p.bolsa)&&(texto(p.bolsa).toLowerCase()!==texto(p.marca).toLowerCase()||exigeBolsa(p.marca))?{bolsa:texto(p.bolsa).slice(0,40)}:{},texto(p.nota)?{nota:texto(p.nota).slice(0,120)}:{})),
       paradas:limpiar(r.paradas).map(p=>({inicio:texto(p.inicio),equipo:texto(p.equipo),motivo:texto(p.motivo),minutos:Math.max(0,Math.round(num(p.minutos))),nota:texto(p.nota).slice(0,200)})),
       mermas:limpiar(r.mermas).map(m=>({item:texto(m.item),marca:texto(m.marca),presentacion:texto(m.presentacion),cantidad:Math.max(0,num(m.cantidad)),unidad:UNIDADES_MERMA.includes(m.unidad)?m.unidad:'UND'})),
       observaciones:texto(r.observaciones).slice(0,500),caidas:!!r.caidas,
@@ -354,7 +361,7 @@
     const paradas=rs.flatMap(r=>(r.paradas||[]).map(p=>Object.assign({turno:r.turno},p))).filter(p=>num(p.minutos)>0).sort((a,b)=>String(a.inicio||'').localeCompare(String(b.inicio||'')));
     const est=new Map();
     // 24/11/2026: la fila se separa también por la bolsa usada (Tottus CD en bolsa Glacial) y junta sus notas.
-    rs.forEach(r=>(r.produccion||[]).forEach(p=>{const b=Math.max(0,Math.round(num(p.bolsas)));if(!b)return;const e=texto(p.estacion),k=texto(p.marca)+'|'+texto(p.presentacion)+'|'+texto(p.bolsa);
+    rs.forEach(r=>(r.produccion||[]).forEach(p=>{const b=Math.max(0,Math.round(num(p.bolsas)));if(!b)return;const e=texto(p.estacion),k=texto(p.marca)+'|'+texto(p.presentacion)+'|'+bolsaDistinta(p);
       if(!est.has(e))est.set(e,new Map());const a=est.get(e).get(k)||{bolsas:0,notas:[]};a.bolsas+=b;if(texto(p.nota)&&!a.notas.includes(texto(p.nota)))a.notas.push(texto(p.nota));est.get(e).set(k,a);}));
     const estaciones=[...est.entries()].map(([estacion,mp])=>({estacion,filas:[...mp.entries()].map(([k,a])=>{const [marca,presentacion,bolsa]=k.split('|');return {marca,presentacion,bolsa:bolsa||'',notas:a.notas,bolsas:a.bolsas};})
       .sort((a,b)=>a.marca.localeCompare(b.marca,'es')||kgNeto(b.presentacion)-kgNeto(a.presentacion))})).sort((a,b)=>(a.estacion===''?1:0)-(b.estacion===''?1:0));
@@ -429,7 +436,7 @@
     }
     return out.join('\n');
   }
-  const N={TURNOS,DEFECTO,PRODUCTOS,productoDe,esProducto,marcasDe,modeloAvanceCierre,textoAvanceCierre,kgDe,kgNeto,kgNominal,aplicarConfigPesos,idReporte,ordenPres,totales,programado,avance,validarFinalizar,planGuardar,validarConfig,filasExcel,aplicarLotes,loteDeFila,venceDeFila,jornadaHoras,horasRegistradas,controlHoras,personasEscritas,controlPersonal};
+  const N={TURNOS,DEFECTO,PRODUCTOS,exigeBolsa,bolsaDistinta,productoDe,esProducto,marcasDe,modeloAvanceCierre,textoAvanceCierre,kgDe,kgNeto,kgNominal,aplicarConfigPesos,idReporte,ordenPres,totales,programado,avance,validarFinalizar,planGuardar,validarConfig,filasExcel,aplicarLotes,loteDeFila,venceDeFila,jornadaHoras,horasRegistradas,controlHoras,personasEscritas,controlPersonal};
   if(typeof module!=='undefined'&&module.exports)module.exports=N;
   if(typeof window==='undefined')return;
   window.glacialHieloNucleo=N;
@@ -695,7 +702,7 @@
 .hl-2>.hl-card{container-type:inline-size}
 /* Producción (24/11/2026: con «Bolsa usada» y «Nota» son 11 columnas): en tarjetas de 4 columnas cuando el recuadro mide menos de 1180 px. */
 .hl-prodtab{container-type:inline-size}
-.hl-req{color:#c62828;font-weight:700}.hl-lote-auto{background:#EEF4F8!important;color:#0B3A5C;font-weight:700;letter-spacing:.03em}.hl-lote-man{border-color:#E0A800!important;background:#FFFBEA}
+.hl-req{color:#c62828;font-weight:700}.hl-bolsa-falta{border:2px solid #c62828!important;background:#fff5f5!important}.hl-bolsa-hint{font-size:11px;color:#c62828;margin-top:3px}.hl-lote-auto{background:#EEF4F8!important;color:#0B3A5C;font-weight:700;letter-spacing:.03em}.hl-lote-man{border-color:#E0A800!important;background:#FFFBEA}
 @container (max-width:1180px){.hl-prodtab .hl-ed thead{display:none}.hl-prodtab .hl-ed tr{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px 10px;padding:12px 0;border-bottom:1px solid #e2ebf2}
  .hl-prodtab .hl-ed td{display:flex;flex-direction:column;gap:4px;border:0!important;padding:0!important}.hl-prodtab .hl-ed td[data-label]:not([data-label=""])::before{content:attr(data-label);font-size:12px;font-weight:700;color:#587087}
 .hl-prodtab .hl-ed td[data-label="Nota"]{grid-column:span 2}.hl-prodtab .hl-ed td[data-label=""]{align-items:flex-end;justify-content:flex-end}.hl-prodtab .hl-ed select,.hl-prodtab .hl-ed input{width:100%}}
@@ -778,7 +785,8 @@
     const prod=r.produccion.map((p,i)=>`<tr><td data-label="Marca *"><select ${dis} onchange="hlCampo('produccion',${i},'marca',this.value)">${opciones(marcasDe(cfg,p.presentacion).includes(p.marca)||!p.marca?marcasDe(cfg,p.presentacion):[p.marca].concat(marcasDe(cfg,p.presentacion)),p.marca,'— marca —')}</select></td>
       <td data-label="Presentación *"><select ${dis} onchange="hlCampo('produccion',${i},'presentacion',this.value)">${opciones(cfg.presentaciones.includes(p.presentacion)||!p.presentacion?cfg.presentaciones:[p.presentacion].concat(cfg.presentaciones),p.presentacion,'—')}</select></td>
       <td data-label="Estación *"><select ${dis} onchange="hlCampo('produccion',${i},'estacion',this.value)">${opciones(cfg.estaciones.includes(p.estacion)||!p.estacion?cfg.estaciones:[p.estacion].concat(cfg.estaciones),p.estacion,'— estación —')}</select></td>
-      <td data-label="${PR().id==='VASOS'?'Vaso usado':'Bolsa usada'}"><select ${dis} onchange="hlCampo('produccion',${i},'bolsa',this.value)" aria-label="Bolsa usada">${opciones(bolsasDe(cfg,p),texto(p.bolsa)||texto(p.marca),PR().id==='VASOS'?'— vaso —':'— bolsa —')}</select></td>
+      ${(()=>{const ob=N.exigeBolsa(p.marca),falta=ob&&!texto(p.bolsa);      // 16/12/2026: San Fernando elige la bolsa (sin preselección)
+        return `<td data-label="${PR().id==='VASOS'?'Vaso usado':'Bolsa usada'}${ob?' *':''}"><select ${dis} onchange="hlCampo('produccion',${i},'bolsa',this.value)" aria-label="Bolsa usada"${falta?' class="hl-bolsa-falta" data-hl-bolsa-falta="1"':''}>${opciones(bolsasDe(cfg,p),ob?texto(p.bolsa):(texto(p.bolsa)||texto(p.marca)),ob?'— elige la bolsa —':PR().id==='VASOS'?'— vaso —':'— bolsa —')}</select>${falta?`<div class="hl-bolsa-hint">Obligatorio para ${esc(texto(p.marca))}${RQ}</div>`:''}</td>`;})()}
       <td data-label="Lote${loteDeFila(r,p).manual&&num(p.bolsas)>0?' *':''}">${(()=>{const L=loteDeFila(r,p);
         if(L.manual||fin)return `<input ${dis} maxlength="40" value="${esc(p.lote)}" placeholder="${L.manual?'a mano (obligatorio)':''}" oninput="hlCampo('produccion',${i},'lote',this.value)" aria-label="Lote del producto"${L.manual?' class="hl-lote-man"':''}>`;
         return `<input readonly tabindex="-1" id="hl-lote-${i}" class="hl-lote-auto" value="${esc(L.lote)}" placeholder="automático" title="${esc(L.lote?'Lote automático: turno + marca + máquina + semana + día juliano':L.motivo)}" aria-label="Lote automático">`;})()}</td>
@@ -1381,9 +1389,9 @@
   }
   window.hlDato=(k,v)=>{if(!S.ed)return;S.ed[k]=v;cambio(false);};
   window.hlCampo=(lista,i,k,v)=>{if(!S.ed||!S.ed[lista][i])return;
-    if(lista==='produccion'&&k==='bolsa'&&texto(v).toLowerCase()===texto(S.ed[lista][i].marca).toLowerCase())v='';      // la bolsa de la propia marca no se anota
+    if(lista==='produccion'&&k==='bolsa'&&!exigeBolsa(S.ed[lista][i].marca)&&texto(v).toLowerCase()===texto(S.ed[lista][i].marca).toLowerCase())v='';      // la bolsa de la propia marca no se anota (salvo San Fernando, 16/12/2026)
     S.ed[lista][i][k]=v;
-    if(lista==='produccion'&&k==='marca'&&texto(S.ed[lista][i].bolsa).toLowerCase()===texto(v).toLowerCase())S.ed[lista][i].bolsa='';if(lista==='produccion'&&k==='presentacion'&&S.ed[lista][i].marca&&!marcasDe(config(),v).includes(S.ed[lista][i].marca))S.ed[lista][i].marca='';cambio(k==='presentacion'||k==='motivo'||(lista==='produccion'&&k==='marca'));};
+    if(lista==='produccion'&&k==='marca'&&!exigeBolsa(v)&&texto(S.ed[lista][i].bolsa).toLowerCase()===texto(v).toLowerCase())S.ed[lista][i].bolsa='';if(lista==='produccion'&&k==='presentacion'&&S.ed[lista][i].marca&&!marcasDe(config(),v).includes(S.ed[lista][i].marca))S.ed[lista][i].marca='';cambio(k==='presentacion'||k==='motivo'||(lista==='produccion'&&(k==='marca'||(k==='bolsa'&&exigeBolsa(S.ed[lista][i].marca)))));};
   window.hlAgregar=lista=>{if(!S.ed)return;const c=config();
     S.ed[lista].push(lista==='produccion'?{marca:'',presentacion:c.presentaciones[0]||'',estacion:'',lote:'',bolsas:'',horas:'',vence:''}:lista==='paradas'?{inicio:'',equipo:'',motivo:'',minutos:'',nota:''}:{item:c.mermas[0]||'',marca:(()=>{const ms=[...new Set((S.ed.produccion||[]).map(p=>texto(p.marca)).filter(Boolean))];return ms.length===1?ms[0]:'';})(),presentacion:(()=>{const ps=[...new Set((S.ed.produccion||[]).map(p=>texto(p.presentacion)).filter(Boolean))];return ps.length===1?ps[0]:(c.presentaciones||[]).length===1?c.presentaciones[0]:'';})(),cantidad:'',unidad:'UND'});cambio(true);};
   window.hlQuitar=(lista,i)=>{if(!S.ed)return;S.ed[lista].splice(i,1);cambio(true);};
