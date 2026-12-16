@@ -135,7 +135,8 @@
       // Etiqueta del bloque: la del horario configurado de la línea (p. ej. «Intermedio 14:00–22:00»), o la general del bloque.
       const etq=b=>{let t='';try{t=typeof f.etiquetaBloque==='function'?f.etiquetaBloque(L.codigo,f.fecha,b):'';}catch(_){t='';}return t||BLOQUE_TXT[b];};
       return {...L,hoja:HOJA[L.codigo],cuadros,paradas,mermas,insumos,personal,soloTareo,stretch,obsSup,motivo,bloques:bloques.length?bloques.map(etq).join(' / '):'—',
-        supervisor:[...new Set(cuadros.map(c=>c.supervisor).filter(Boolean))].join(', ')};
+        supervisor:[...new Set(cuadros.map(c=>c.supervisor).filter(Boolean))].join(', '),
+        preliminar:(Array.isArray(f.sinFinalizar)?f.sinFinalizar:[]).filter(x=>x&&x.linea===L.codigo)};   // 16/12/2026: reportes EN REGISTRO de la línea
     });
     const apoyo=[];
     (f.tareos||[]).filter(t=>t&&t.fecha===f.fecha&&String(t.area||'Producción')!=='Mantenimiento'&&enBloque(t.turno)).forEach(t=>{
@@ -145,7 +146,8 @@
     lineas.forEach(l=>{l.personal=dedup(l.personal);l.soloTareo=dedup(l.soloTareo);});
     if(f.simulado)observaciones.push({nivel:'info',texto:'Factores, identidades y cantidades de este archivo son simulados.'});
     lineas.forEach(l=>l.insumos.filter(i=>i.conTransferencias).slice(0,1).forEach(()=>observaciones.push({nivel:'info',texto:`${l.nombre}: «Entregado» incluye transferencias netas entre líneas.`})));
-    return {fecha:f.fecha,bloque:f.bloque?N.bloqueDe(f.bloque):'',turnoTexto:f.bloque?BLOQUE_TXT[N.bloqueDe(f.bloque)]:'',simulado:!!f.simulado,lineas,apoyo:dedup(apoyo),observaciones,conversionesEtiquetas:f.conversionesEtiquetas||[]};
+    return {fecha:f.fecha,bloque:f.bloque?N.bloqueDe(f.bloque):'',turnoTexto:f.bloque?BLOQUE_TXT[N.bloqueDe(f.bloque)]:'',simulado:!!f.simulado,lineas,apoyo:dedup(apoyo),observaciones,conversionesEtiquetas:f.conversionesEtiquetas||[],
+      preliminar:lineas.some(l=>l.preliminar.length),descargadoEn:Number(f.ahora)||Date.now()};
   }
   /* Personal de un bloque = el del reporte del supervisor (como el Reporte diario). Si la persona también está en el Tareo (mismo nombre,
      sin importar el orden de las palabras ni tildes), se toman del Tareo el código, las horas y la asistencia. Quien solo está en el Tareo no entra
@@ -279,6 +281,16 @@
     if(enlace){ws.mergeCells(`${col(ncols-2)}2:${ult}2`);const c=ws.getCell(`${col(ncols-2)}2`);c.value={text:enlace.texto,hyperlink:enlace.destino};c.font=font({size:10,bold:true,color:C.blanco,underline:true});c.alignment={horizontal:'right',vertical:'middle'};}
     if(simulado){ws.mergeCells(`${col(ncols-2)}3:${ult}3`);const c=ws.getCell(`${col(ncols-2)}3`);c.value='DATOS SIMULADOS';c.font=font({size:9,bold:true,color:'7A1F1F'});c.fill=fill('FDE2E2');c.alignment={horizontal:'center'};}
   }
+  /* PRELIMINAR (16/12/2026): fila roja en la fila 5 cuando la línea tiene un reporte del supervisor sin finalizar. */
+  const ddmmhh=ms=>{const d=new Date(ms),p=n=>String(n).padStart(2,'0');return `${p(d.getDate())}/${p(d.getMonth()+1)} ${p(d.getHours())}:${p(d.getMinutes())}`;};
+  function textoPreliminar(lista,ms){
+    const sup=[...new Set((lista||[]).map(x=>x.supervisor).filter(Boolean))].join(', ');
+    return `⚠ PRELIMINAR — reporte EN REGISTRO, sin finalizar${sup?' ('+sup+')':''}. Descargado ${ddmmhh(ms)}`;
+  }
+  function filaPreliminar(ws,ncols,texto){
+    ws.mergeCells(5,1,5,ncols);const c=ws.getCell(5,1);c.value=texto;
+    c.font=font({size:10,bold:true,color:'FFFFFF'});c.fill=fill('C62828');c.alignment={horizontal:'left',vertical:'middle',indent:1};ws.getRow(5).height=20;
+  }
   function seccion(ws,fila,ncols,texto){
     const c=ws.getCell(fila,1);c.value=texto;c.font=font({size:10.5,bold:true,color:C.marino});
     for(let i=1;i<=ncols;i++)ws.getCell(fila,i).border={bottom:borde(C.acento,'medium')};
@@ -328,6 +340,7 @@
     const marcas=[...new Set(l.cuadros.map(c=>c.marca+' '+c.presentacion))];
     encabezado(ws,NC,'GLACIAL · Línea '+l.nombre,`Fecha operativa ${fechaTxt(m.fecha)}${m.turnoTexto?"  ·  Turno "+m.turnoTexto:""}  ·  Cierre general de Producción`,
       `Unidad: ${l.unidad}   ·   Bloque: ${l.bloques}   ·   ${marcas.length} marca${marcas.length===1?'':'s'}${marcas.length?': '+marcas.join(', '):''}${l.motivo?'   ·   '+l.motivo:''}`,m.simulado,{texto:'← Resumen general',destino:"#'Resumen general'!A1"});
+    if(l.preliminar&&l.preliminar.length)filaPreliminar(ws,NC,textoPreliminar(l.preliminar,m.descargadoEn));
     seccion(ws,6,NC,'RESUMEN DE LA LÍNEA '+l.nombre);
     // Posiciones (se calculan antes para que las tarjetas apunten a los totales).
     let r=12;
@@ -490,10 +503,12 @@
   /* ---------- Resumen general (14 columnas A..N) ---------- */
   function hojaResumen(ws,m,pos,opc){
     const NC=14;
-    [14,20,16,11,18,13,12,13,12,12,14,14,22,20,11,10].forEach((w,i)=>{ws.getColumn(i+1).width=w;});
+    [14,20,16,11,18,13,12,13,12,12,14,14,22,20,11,10,22].forEach((w,i)=>{ws.getColumn(i+1).width=w;});
     const turnos=m.lineas.filter(l=>l.cuadros.length).reduce((acc,l)=>{(acc[l.bloques]=acc[l.bloques]||[]).push(l.nombre);return acc;},{});
     encabezado(ws,NC,'GLACIAL · Resumen general de Producción',`Fecha operativa ${fechaTxt(m.fecha)}${m.turnoTexto?"  ·  Turno "+m.turnoTexto:""}  ·  Cierre general de Producción`,
       'Turnos:  '+(Object.keys(turnos).map(k=>`${k} → ${turnos[k].join(' · ')}`).join('     |     ')||'sin producción registrada'),m.simulado,null);
+    if(m.preliminar){const ls=m.lineas.filter(l=>l.preliminar&&l.preliminar.length).map(l=>l.nombre);
+      filaPreliminar(ws,NC,`⚠ PRELIMINAR — ${ls.join(', ')}: reporte EN REGISTRO, sin finalizar (supervisor). Descargado ${ddmmhh(m.descargadoEn)}`);}
     seccion(ws,6,NC,'RESUMEN DEL CIERRE');
     const L=m.lineas;
     const rango=(l,colL,ini,fin)=>ref(l.hoja,`${colL}${pos[l.codigo][ini]}:${colL}${pos[l.codigo][fin]}`);
@@ -517,7 +532,7 @@
     ],2);
 
     seccion(ws,12,NC,'RESUMEN POR LÍNEA');
-    const cab=['Línea','Unidad','Programado','Producido','Saldo','Cumplimiento','Paradas prog. (h)','Paradas no prog. (h)','Cuadros producidos','Personal','Supervisor','Cierre','Motivo / observación','Bloque','Muestras de calidad','CO2 (kg)'];cab.numDesde=2;
+    const cab=['Línea','Unidad','Programado','Producido','Saldo','Cumplimiento','Paradas prog. (h)','Paradas no prog. (h)','Cuadros producidos','Personal','Supervisor','Cierre','Motivo / observación','Bloque','Muestras de calidad','CO2 (kg)','Estado del reporte'];cab.numDesde=2;
     cabeceraTabla(ws,13,cab);
     L.forEach((l,i)=>{
       const f=filaL+i,P=pos[l.codigo],t=P.prodTot,h=l.hoja;
@@ -530,6 +545,10 @@
       const s=celda(ws,f,10,{f:`IF(${ref(h,'Q'+t)}="","",${ref(h,'Q'+t)})`});if(!l.supervisor)s.fill=fill(C.porCompletar);
       celda(ws,f,11,{f:ref(h,'P'+t)},{align:'center'});celda(ws,f,12,l.motivo||'—',{wrap:true});celda(ws,f,13,l.bloques);
       celda(ws,f,14,{f:ref(h,'T'+t)},{fmt:FMT.miles});celda(ws,f,15,{f:ref(h,'U'+t)},{fmt:FMT.dec2});   // 08/12/2026
+      // 16/12/2026: estado del reporte del supervisor (EN REGISTRO = el dato puede cambiar).
+      if(l.preliminar&&l.preliminar.length)celda(ws,f,16,'EN REGISTRO · preliminar',{bold:true,fill:C.ambar,color:C.ambarTx,align:'center'});
+      else if(l.cuadros.some(c=>c.producido>0))celda(ws,f,16,'Finalizado',{fill:C.verde,color:C.verdeTx,align:'center'});
+      else celda(ws,f,16,'—',{align:'center'});
       alterna(ws,f,NC,i);
     });
     ws.mergeCells(filaU+1,1,filaU+1,NC);
@@ -667,7 +686,7 @@
     let factores=D.cache.factores,insumos=D.cache.insumos;
     if(!D.cache.listo.factores){const [a,b]=await Promise.all([db.collection('apFactores').get(),db.collection('apInsumos').get()]);factores=a.docs.map(d=>d.data());insumos=b.docs.map(d=>d.data());}
     const I=global.glacialIncidencias;
-    return modelo({fecha,lineas:opc&&opc.lineas,bloque:opc&&opc.bloque,programaciones:typeof loadProgramaciones==='function'?loadProgramaciones():[],records:typeof loadRecordsOficiales==='function'?loadRecordsOficiales():(typeof loadRecords==='function'?loadRecords():[]),
+    return modelo({fecha,lineas:opc&&opc.lineas,bloque:opc&&opc.bloque,sinFinalizar:sinFinalizarDe(fecha,opc),ahora:Date.now(),programaciones:typeof loadProgramaciones==='function'?loadProgramaciones():[],records:typeof loadRecordsOficiales==='function'?loadRecordsOficiales():(typeof loadRecords==='function'?loadRecords():[]),
       produccionAlCorte:global.glacialProduccionPaletasAlCorte,unidadesPorPaleta:typeof obtenerUnidadesPorPalet==='function'?obtenerUnidadesPorPalet:null,
       mermas:extra.mermas,conciliaciones:extra.conciliaciones,movimientos:D.cache.movimientos.concat(extra.movimientos.filter(x=>!D.cache.movimientos.some(y=>y.opId===x.opId))),
       factores,insumos,tareos:typeof obtenerTareos==='function'?obtenerTareos():[],
@@ -682,6 +701,13 @@
       etiquetaBloque:(linea,f,b)=>{const H=global.glacialHorarios;if(!H||typeof H.resolver!=='function')return '';const r=H.resolver(linea,f,b==='NOCHE'?'NOCHE':'DÍA');
         return r&&r.origen==='REGLA'?`${r.etiqueta} ${r.horario}`:'';},
       motivoSinProduccion:(linea,f)=>{if(!I||typeof I.doc!=='function')return '';const b=opc&&opc.bloque?N.bloqueDe(opc.bloque):'';const d=b?I.doc(f,b,linea):(I.doc(f,'DIA',linea)||I.doc(f,'NOCHE',linea));return d&&d.motivo?'Sin producción: '+d.motivo+(d.descripcion?' ('+d.descripcion+')':''):'';}});
+  }
+  /* 16/12/2026: reportes del supervisor SIN FINALIZAR de esa fecha y turno (los borradores, no solo el oficial). El Excel sale PRELIMINAR. */
+  function sinFinalizarDe(fecha,opc){
+    const GI=global.GlacialIndicadores;
+    if(!GI||typeof GI.reportesSinFinalizarTurno!=='function')return [];
+    const recs=typeof loadRecords==='function'?loadRecords():[];
+    return GI.reportesSinFinalizarTurno(recs,fecha,opc&&opc.bloque,{lineas:opc&&opc.lineas});
   }
   /* Nombre del archivo: general (todas las líneas) o por línea. */
   const nombreArchivo=(fecha,lineas,bloque)=>{const t=bloque?(N.bloqueDe(bloque)==='NOCHE'?'_Noche':'_Dia'):'';
@@ -701,6 +727,6 @@
     return nombre;
   }
 
-  global.glacialReporteGeneral={modelo,modeloDeFecha,nombreArchivo,escribir,exportar,graficos,asegurarExcelJS,HOJA,FMT};
+  global.glacialReporteGeneral={modelo,modeloDeFecha,sinFinalizarDe,textoPreliminar,nombreArchivo,escribir,exportar,graficos,asegurarExcelJS,HOJA,FMT};
   global.glacialReporteGeneral.filasEtiquetas=filasEtiquetas;      // 04/12/2026: hoja «Etiquetas (kg)» (por kg, no por rollo)
 })(typeof window!=='undefined'?window:globalThis);

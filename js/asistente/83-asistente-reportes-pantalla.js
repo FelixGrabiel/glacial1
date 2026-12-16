@@ -37,17 +37,19 @@
     const el=lineasElegidas(),todas=el.length===N().LINEAS.length,turno=AP.bloque==='NOCHE'?'Noche':'Mañana + Intermedio';
     const chk=N().LINEAS.map(l=>`<label class="ap-chk"><input type="checkbox" ${el.includes(l.codigo)?'checked':''} onchange="apRepLinea('${l.codigo}',this.checked)"> ${u.esc(l.nombre)}</label>`).join('');
     const RD=window.glacialReporteDiarioAsistente;
+    const sf=sinFinalizar(AP.fecha,AP.bloque,todas?null:el),pre=sf.length>0,txtDesc=pre?'Descargar PRELIMINAR':'Descargar Excel';
     return u.tarjeta('Reportes del día',`<p class="ap-sub">Día operativo <b>${u.esc(AP.fecha)}</b> · turno <b>${turno}</b> (cámbialos arriba).</p>
       <div class="ap-rep-paso"><b>1. Líneas</b> <button type="button" class="ap-btn ap-btn-o ap-btn-s" onclick="apRepTodas(${todas?'false':'true'})">${todas?'Quitar todas':'Marcar todas'}</button></div>
       <div class="ap-chks">${chk}</div>
+      ${avisoSinFinalizar(sf)}
       <div class="ap-rep-paso"><b>2. ¿Qué necesitas?</b></div>
       <div class="ap-2 ap-2-rep">
         <div class="ap-rep"><h4>${u.ico('excel')} Reporte General</h4><p class="ap-mut">Producción, paradas, <b>mermas y personal</b> (del Asistente y del reporte del supervisor), consumo y saldos de insumos, y hoja «Datos». ${todas?'Todas las líneas en un archivo.':'Solo las líneas marcadas.'} <i>Lo envía el Asistente una vez al día.</i></p>
           <div class="ap-acc"><button type="button" class="ap-btn ap-btn-o" onclick="apRepPrevia(apRepModo())">${u.ico('lista')} Previsualizar</button>
-          <button type="button" class="ap-btn ap-btn-excel" onclick="apRepDescargar(apRepModo())">${u.ico('excel')} Descargar Excel</button></div></div>
+          <button type="button" class="ap-btn ap-btn-excel" onclick="apRepDescargar(apRepModo())">${u.ico('excel')} ${txtDesc}</button></div></div>
         ${RD?`<div class="ap-rep"><h4>${u.ico('lista')} Reporte diario por línea</h4><p class="ap-mut">Cómo le fue al turno en cada línea: producción efectiva (PT), indicadores (OEE…), tiempos, paradas, mermas e insumos <b>separados por marca</b>, y hoja «Datos». Una línea o todas: un reporte por línea, con imagen para WhatsApp. <i>Lo envía el supervisor al cerrar su turno.</i></p>
           <div class="ap-acc"><button type="button" class="ap-btn ap-btn-o" onclick="rdPrevia(apRepLineas())">${u.ico('lista')} Previsualizar</button>
-          <button type="button" class="ap-btn ap-btn-excel" onclick="rdExcel(apRepLineas())">${u.ico('excel')} Descargar Excel</button>
+          <button type="button" class="ap-btn ap-btn-excel" onclick="rdExcel(apRepLineas())">${u.ico('excel')} ${txtDesc}</button>
           <button type="button" class="ap-btn" onclick="rdImagen(apRepLineas())">Imagen WhatsApp</button></div></div>`:''}
       </div>
       <details class="ap-rep-guia"><summary>¿Qué reporte necesito?</summary><ul>
@@ -56,6 +58,36 @@
         <li>El <b>Reporte General</b> sale vacío en mermas o personal solo si nadie los registró (ni el Asistente ni el supervisor).</li>
         <li>Para WhatsApp de un turno → <b>Reporte diario por línea › Imagen WhatsApp</b>.</li></ul></details>`,{icono:'excel'});
   }
+  /* ---------- reportes del supervisor SIN FINALIZAR (16/12/2026, pedido de la Asistente) ----------
+     Antes de descargar: aviso ámbar con los reportes EN REGISTRO del turno (línea, supervisor, producción) y un botón para avisar por WhatsApp.
+     Se puede descargar igual, pero el botón dice «Descargar PRELIMINAR» y el Excel lleva la marca PRELIMINAR. No se ocultan los datos. */
+  function sinFinalizar(fecha,bloque,lineas){
+    const rg=RG();
+    try{return rg&&typeof rg.sinFinalizarDe==='function'?rg.sinFinalizarDe(fecha,{bloque,lineas:lineas&&lineas.length?lineas:null}):[];}catch(_){return [];}
+  }
+  function avisoSinFinalizar(sf){
+    const u=U();if(!sf||!sf.length)return '';
+    const fmtN=n=>u.fmt?u.fmt(n,0):String(Math.round(n));
+    const filas=sf.map(x=>`<li><b>${u.esc(x.linea)}</b> · ${u.esc(turnoTxt(x.turno))}${x.supervisor?' · '+u.esc(x.supervisor):''} · ${fmtN(x.produccion)} und</li>`).join('');
+    return `<div class="ap-msg ap-msg-aviso ap-sinfin" role="alert" data-ap-sinfin="${sf.length}">${u.ico('alerta')}<span><b>${sf.length===1?'Hay 1 reporte de producción SIN FINALIZAR':'Hay '+sf.length+' reportes de producción SIN FINALIZAR'} en este turno.</b>
+      Sus números pueden cambiar: el Excel saldrá como <b>PRELIMINAR</b>.<ul class="ap-sinfin-lista">${filas}</ul>
+      <button type="button" class="ap-btn ap-btn-o ap-btn-s" onclick="apRepCopiarAviso()">📋 Copiar aviso para WhatsApp</button><span class="ap-sinfin-ok" aria-live="polite"></span></span></div>`;
+  }
+  const turnoTxt=t=>{const x=String(t||'').toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');return x.includes('NOCHE')?'Noche':x.includes('INTER')?'Intermedio':'Día';};
+  window.apRepCopiarAviso=async()=>{
+    const u=U(),GI=window.GlacialIndicadores,el=lineasElegidas(),todas=el.length===N().LINEAS.length;
+    const sf=sinFinalizar(u.AP.fecha,u.AP.bloque,todas?null:el);
+    const t=GI&&GI.mensajeSinFinalizarTurno?GI.mensajeSinFinalizarTurno(sf,u.AP.fecha,u.AP.bloque):'';
+    if(!t)return false;
+    let ok=false;
+    try{await navigator.clipboard.writeText(t);ok=true;}catch(_){
+      try{const ta=document.createElement('textarea');ta.value=t;ta.setAttribute('readonly','');ta.style.position='fixed';ta.style.opacity='0';document.body.appendChild(ta);ta.select();ok=document.execCommand('copy');ta.remove();}catch(__){ok=false;}
+    }
+    window.__glxUltimoAvisoSinFinalizar=t;
+    document.querySelectorAll('.ap-sinfin-ok').forEach(x=>{x.textContent=ok?' Copiado. Pégalo en el grupo de WhatsApp.':' No se pudo copiar automáticamente.';});
+    if(!ok)document.querySelectorAll('.ap-sinfin').forEach(x=>{if(!x.querySelector('textarea'))x.insertAdjacentHTML('beforeend',`<textarea readonly rows="6" style="width:100%">${u.esc(t)}</textarea>`);});
+    return ok;
+  };
   window.apRepModo=()=>lineasElegidas().length===N().LINEAS.length?'general':'lineas';
   window.apRepLineas=()=>lineasElegidas().slice();
   window.apRepTodas=on=>{SEL.lineas=on?N().LINEAS.map(l=>l.codigo):[];const u=U();if(u)u.pintar();};
@@ -140,13 +172,14 @@
         <td data-label="Mermas">${l.mermas.length?(mp?u.pill(mp+' pendiente(s)','ambar','reloj'):u.pill(l.mermas.length+' validada(s)','verde','check')):'<span class="ap-mut">—</span>'}</td>
         <td data-label="Detalle"><button type="button" class="ap-btn ap-btn-o ap-btn-s">Ver y corregir ${u.ico('flecha')}</button></td></tr>`;}).join('');
     const sel=m.lineas.find(l=>l.codigo===PV.linea);
-    return `${msg}<p class="ap-sub">Esto es lo que irá al Excel. Lo marcado con ✎ lo puedes corregir aquí: se guarda en el dato original, con tu nombre y motivo.${ed?'':' <b>Tu usuario es solo de consulta: no puede corregir.</b>'}</p>
+    const pvSf=sinFinalizar(PV.fecha,PV.bloque,PV.lineas);
+    return `${msg}${avisoSinFinalizar(pvSf)}<p class="ap-sub">Esto es lo que irá al Excel. Lo marcado con ✎ lo puedes corregir aquí: se guarda en el dato original, con tu nombre y motivo.${ed?'':' <b>Tu usuario es solo de consulta: no puede corregir.</b>'}</p>
       ${obs?`<ul class="ap-obs">${obs}</ul>`:''}
       ${u.tabla(['Línea','Turno','#Programado','#Producido','#Cumpl.','#Paradas','Consumo','Mermas',''],filas,'ap-t-click')}
       ${sel?detalleLinea(sel,ed):u.pie('Toca una línea para ver su detalle y corregir.')}
       <div class="ap-acc ap-acc-wrap"><button type="button" class="ap-btn ap-btn-o" onclick="apRepRefrescar()">${u.ico('reloj')} Actualizar</button>
         ${window.glacialVistaExcel?`<button type="button" class="ap-btn ap-btn-o" onclick="apRepVerExcel()">${u.ico('excel')} Ver como Excel</button>`:''}
-        <button type="button" class="ap-btn ap-btn-excel" onclick="apRepDescargarPrevia()">${u.ico('excel')} Descargar Excel</button>
+        <button type="button" class="ap-btn ap-btn-excel" onclick="apRepDescargarPrevia()">${u.ico('excel')} ${pvSf.length?'Descargar PRELIMINAR':'Descargar Excel'}</button>
         <button type="button" class="ap-btn" onclick="closeModal()">Cerrar</button></div>`;
   }
   window.apRepLineaSel=cod=>{PV.linea=PV.linea===cod?'':cod;PV.editMerma='';dibujar();};

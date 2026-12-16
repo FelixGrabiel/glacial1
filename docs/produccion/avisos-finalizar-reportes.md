@@ -37,3 +37,32 @@ const r2 = await page.evaluate(() => window.glacialAvisos.pendientesFinalizar({l
 6. Comando opcional `PENDIENTES` (o `PENDIENTES PET1`) para pedirlo a demanda, con la misma lista de personas autorizadas de AVANCE/CIERRE.
 
 El cambio en el bot lo hace quien mantiene `glacial-whatsapp`; en esta página no hace falta nada más.
+
+## Reportes sin finalizar: Asistente, Excel PRELIMINAR y cierre de turno (16/12/2026)
+
+Pedido de la Asistente de Producción: «si no está finalizado no me debería figurar… como a mí me figura, asumo que todo está ok».
+No se ocultan los datos (se perderían cifras reales); se **avisa** y se **marca**.
+
+1. **Asistente › Reportes del día** (`js/asistente/83-asistente-reportes-pantalla.js`): antes de descargar sale un aviso ámbar
+   con los reportes del turno elegido que siguen EN REGISTRO o REABIERTO (línea, turno, supervisor, producción) y el botón
+   «📋 Copiar aviso para WhatsApp». Se puede descargar igual: el botón dice **«Descargar PRELIMINAR»**.
+2. **Excel** (`js/asistente/73-reporte-general.js`): la hoja de la línea afectada lleva en la fila 5 una franja roja
+   «⚠ PRELIMINAR — reporte EN REGISTRO, sin finalizar (supervisor). Descargado dd/mm hh:mm»; el Resumen general lleva la misma franja
+   con las líneas y una columna «Estado del reporte» («EN REGISTRO · preliminar» en ámbar o «Finalizado» en verde).
+   El nombre del archivo no cambia (las correcciones guardadas de la vista Excel se buscan por nombre).
+3. **Centro de alertas**: el rol «Asistente de Producción» (o el permiso `asistenteProduccion`) recibe «Reporte sin finalizar»
+   de todas las líneas (`ambito()` en `js/produccion/46-proyeccion-avisos.js`).
+4. **Paletas › Cierre de turno** (`js/produccion/16f-cierre-marcas.js`): «Enviar cierre de turno» queda deshabilitado mientras
+   no haya un reporte FINALIZADO de esa línea, fecha y turno. Sale un recuadro rojo «⛔ Falta finalizar el reporte de producción»
+   con «Abrir el reporte» (o «Falta el reporte de producción» / «Ir al reporte» si no existe). La franja de arriba dice
+   «Finaliza el reporte de producción antes de enviar». El reporte no lee datos del cierre de turno, así que no hay bloqueo circular.
+
+Cálculo (funciones puras):
+- `GlacialIndicadores.reportesSinFinalizarTurno(registros, fecha, bloque, {lineas})`: EN_REGISTRO/REABIERTO con producción, sin un
+  FINALIZADO del mismo línea|fecha|turno; bloque `DIA` = Día + Intermedio, `NOCHE` = Noche (manda `grupoTurno` NOCHE). Sin gracia ni
+  límite de días. `mensajeSinFinalizarTurno(lista, fecha, bloque)` arma el texto de WhatsApp.
+- `glacialCierreMarcas.reporteDelTurno(registros, ctx)`: `{finalizado, id, estado}`; compara por bloque y, si hay reporte del turno
+  exacto, usa ese. `validarEnvio({..., reporte})` y `cabecera({..., reporte})` lo usan.
+
+Pruebas: `tests/sin-finalizar-turno.test.js`, `tests/reporte-preliminar.test.js`, `tests/asistente-sin-finalizar.e2e.js`,
+`tests/cierre-marcas.e2e.js`.

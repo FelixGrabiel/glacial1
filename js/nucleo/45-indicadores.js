@@ -641,6 +641,40 @@
     });
     return res.sort((x,y)=>y.atrasoMin-x.atrasoMin||String(x.linea).localeCompare(String(y.linea)));
   }
+  /* REPORTES SIN FINALIZAR DE UN TURNO (16/12/2026, pedido de la Asistente de Producción: «si no está finalizado no me debería figurar»).
+     Para la fecha operativa y el bloque que va a descargar (DIA = Día + Intermedio, NOCHE; sin bloque, los dos): los reportes EN_REGISTRO o
+     REABIERTO con producción cuyo turno (línea|fecha|turno) NO tiene otro reporte FINALIZADO. Sin gracia ni límite de días: es lo que falta
+     para que el Excel sea definitivo. o.lineas limita a esas líneas. Devuelve [{id,linea,fecha,turno,estadoRegistro,supervisor,produccion,cuadros}]. */
+  function reportesSinFinalizarTurno(registros,fecha,bloque,opciones){
+    const o=opciones||{},arr=(Array.isArray(registros)?registros:[]).filter(r=>r&&!r.eliminado&&!r.eliminadoEn&&r.fecha===fecha);
+    const blq=x=>{const t=turnoEntrega(x);return t==='NOCHE'?'NOCHE':'DIA';};
+    const bloqueDeReg=r=>String(r.grupoTurno||'').toUpperCase()==='NOCHE'?'NOCHE':blq(r.turno);
+    const quiero=bloque?blq(bloque):null;
+    const lineas=Array.isArray(o.lineas)&&o.lineas.length?o.lineas:null;
+    const fin=new Set();
+    arr.forEach(r=>{if(String(r.estadoRegistro||'')==='FINALIZADO')fin.add(r.linea+'|'+turnoEntrega(r.turno));});
+    const res=[];
+    arr.forEach(r=>{
+      if(!['EN_REGISTRO','REABIERTO'].includes(String(r.estadoRegistro||'')))return;
+      if(quiero&&bloqueDeReg(r)!==quiero)return;
+      if(lineas&&!lineas.includes(r.linea))return;
+      if(fin.has(r.linea+'|'+turnoEntrega(r.turno)))return;
+      const cuadros=(Array.isArray(r.cuadros)?r.cuadros:[]).filter(c=>c&&String(c.marca||'').trim()&&(num(c.produccion&&c.produccion.efectiva)>0||num(c.produccion&&c.produccion.sopladas)>0));
+      if(!cuadros.length)return;
+      res.push({id:String(r.id||''),linea:r.linea,fecha:r.fecha,turno:r.turno,estadoRegistro:r.estadoRegistro,supervisor:String(r.registradoPor||r.supervisor||'').trim(),
+        produccion:cuadros.reduce((t,c)=>t+num(c.produccion&&c.produccion.efectiva),0),cuadros:cuadros.length});
+    });
+    return res.sort((x,y)=>String(x.linea).localeCompare(String(y.linea))||String(x.turno).localeCompare(String(y.turno)));
+  }
+  /* Texto para WhatsApp (botón «Copiar aviso»). */
+  function mensajeSinFinalizarTurno(lista,fecha,bloque){
+    if(!Array.isArray(lista)||!lista.length)return '';
+    const fmt=n=>Math.round(num(n)).toLocaleString('es-PE');
+    const cab='⚠ Reportes de producción SIN FINALIZAR · '+ddmm(fecha)+(bloque?' · turno '+(blq2(bloque)==='NOCHE'?'Noche':'Día + Intermedio'):'');
+    return [cab].concat(lista.map(x=>'• '+x.linea+' · '+nombreBloque(x.turno,'reporte')+(x.supervisor?' · '+x.supervisor:'')+' · '+fmt(x.produccion)+' und'))
+      .concat(['Por favor, finalicen el reporte para cerrar el día. Mientras tanto el Excel sale como PRELIMINAR.']).join('\n');
+  }
+  const blq2=x=>turnoEntrega(x)==='NOCHE'?'NOCHE':'DIA';
   /* ENTREGAS DE TURNO PENDIENTES. Cada turno con producción registrada (DÍA, INTERMEDIO, NOCHE) debe tener su entrega al siguiente supervisor
      (colección entregasTurno, id «AAAA-MM-DD_DIA|INTERMEDIO|NOCHE»). Avisa cuando el turno terminó hace al menos graciaMin (60) y hasta diasMax (3) días
      y no hay entrega. entregadas = lista de ids ya entregados. Una entrega por fecha y turno (no por línea).
@@ -792,7 +826,7 @@
     BLOQUES_INICIALES,NOMBRES_TURNO,nombreBloque,normalizarBloques,horarioBloque,bloqueVigente,claveBloque,pausasPrevistas,pausasPendientesMin,proyeccionCierre,analisisProyeccion,
     estadoLineaDesdeItems,PRIORIDAD_ESTADO_LINEA,desgloseLineaPorMarca,produccionPlanYFuera,
     resumenIndicadores,DEFINICIONES,LINEAS_CON_SOPLADAS,faltaSopladas,
-    reportesSinFinalizar,textoReporteSinFinalizar,mensajeReportesSinFinalizar,registrosOficiales
+    reportesSinFinalizar,textoReporteSinFinalizar,mensajeReportesSinFinalizar,reportesSinFinalizarTurno,mensajeSinFinalizarTurno,registrosOficiales
   });
 
   raiz.GlacialIndicadores=API;

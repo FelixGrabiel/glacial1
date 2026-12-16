@@ -116,6 +116,8 @@
     if(rol==='Administrador')return {tipos:TODOS.concat(['sistema']),lineas:null,tareo:'todas'};              // «sistema» (salud del servidor) solo para el Administrador
     if(JEFATURA.includes(rol))return {tipos:TODOS.slice(),lineas:null,tareo:'todas'};
     if(rol==='Supervisor'||rol==='Supervisor de Producción')return {tipos:TODOS.slice(),lineas:u.linea||null,tareo:'Producción'};
+    /* 16/12/2026: la Asistente de Producción descarga el Reporte General; recibe «Reporte sin finalizar» de todas las líneas (antes no veía nada). */
+    if(rol==='Asistente de Producción'||tiene('asistenteProduccion'))return {tipos:['finalizar'].concat(tiene('planificacion')?['sinprogramacion']:[]),lineas:null,tareo:null};
     if(tiene('planificacion'))return {tipos:['sinprogramacion'],lineas:null,tareo:null};     // quien planifica recibe los avisos de Planificación (saldos, solicitudes)
     if(rol==='Mantenimiento'||tiene('moduloMantenimiento')||tiene('control_operativo_lineas')||tiene('recibirAlertasProduccion'))
       return {tipos:['parada'],lineas:null,tareo:null};
@@ -306,7 +308,7 @@
       });
     }
 
-    /* h) reportes de producción sin finalizar (bloques ya terminados): para supervisores de la línea, Jefatura y Administrador. El mismo cálculo lo usa el bot (pendientesFinalizar). */
+    /* h) reportes de producción sin finalizar (bloques ya terminados): para supervisores de la línea, Jefatura, Administrador y Asistente de Producción. El mismo cálculo lo usa el bot (pendientesFinalizar). */
     if(a.tipos.includes('finalizar')){
       pendientesFinalizar().items.forEach(x=>{
         if(!enAmbito(a,x.linea))return;
