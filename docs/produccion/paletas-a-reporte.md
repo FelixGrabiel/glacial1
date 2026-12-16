@@ -22,3 +22,24 @@ Producciones con la PT escrita a mano (sin `autoPaletas`), las que repiten un pr
 - `js/produccion/35e-paletas-a-reporte.js` (`glacialPaletasAReporte`: diferencias, pendientes, pasar, htmlPaletas, htmlHistorial).
 - Enganches: `16-paletas.js` (antes de «Últimos registros») y `07-historial.js` (columna Producción).
 - `tests/paletas-a-reporte.e2e.js`.
+
+## Producción finalizada en un reporte que sigue en registro (16/12/2026)
+
+**Caso real: PET1, 15/12, noche.**
+- La Producción 3 (Fontlife 2.5 L) se finalizó con 8,424 UND (26 paletas).
+- Después la Asistente agregó en Paletas 2 registros: completa 30 y saldo 186. Paletas daba 9,906 UND.
+- El reporte seguía **EN REGISTRO**, así que el aviso no salía: antes solo aparecía con el reporte entero FINALIZADO.
+- El autollenado tampoco actualiza producciones finalizadas. El reporte se quedaba en 8,424 sin forma de pasarlo.
+
+**Cómo funciona ahora.** `diferencias()` también revisa los reportes que no están finalizados. En ellos solo toma las producciones con `estadoCuadro: 'FINALIZADO'`. Las producciones abiertas siguen actualizándose solas, como antes.
+
+**Dónde sale el aviso:**
+- **En Paletas:** «⚠️ La producción ya está finalizada en el reporte». Dice que el reporte sigue en registro y qué producción es.
+- **En el Historial:** el mismo chip «⚠️ Paletas: …» con el botón «Pasar al reporte».
+- **En el formulario** (Nuevo registro), debajo de esa producción: «⚠️ Paletas cambió después de finalizar esta producción».
+  - El botón queda habilitado, aunque el resto de la producción finalizada siga bloqueado (`aplicarBloqueoCuadrosFinalizados` deja pasar `[data-par-aviso]`).
+  - Si el formulario de este equipo tiene ese reporte abierto, toma el número nuevo (se mezcla con lo que se esté escribiendo).
+
+**Qué no cambia:** el permiso y la auditoría son los mismos. La producción sigue FINALIZADA y el reporte sigue EN REGISTRO.
+
+**Prueba:** `tests/paletas-a-reporte-produccion.e2e.js`.
