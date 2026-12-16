@@ -100,3 +100,8 @@ Prueba: `tests/avance-paradas-exceden.e2e.js`. Solo página; nada que aplicar en
 
 Pedido del dueño: el **Consumo (L/H)** es el **ratio real (con paradas)** multiplicado por los litros de la presentación (625 ml, 1 L, 2.5 L, 7 L, 20 L). Antes se multiplicaba por el ratio **sin** paradas, y con paradas casi iguales al tiempo (B7L noche 28/11 a las 04:03) daba **20,580 L/H**. Ahora, con los datos de ese avance: PET2 625 ml ≈ 2,841 L/H, B7L ≈ 2,723 L/H, Cajas 20L ≈ 814 L/H.
 `avRatioRealDe(produccion, minutosTranscurridos)` en `29-avance-produccion.js` (línea, formato y avances guardados al volver a abrirlos). Prueba: `tests/avance-paradas-exceden.e2e.js`.
+
+## Requisito: reporte de producción FINALIZADO (16/12/2026)
+
+«Enviar cierre de turno» se habilita solo cuando el reporte de producción de esa línea, fecha y turno está FINALIZADO.
+Ver `docs/produccion/avisos-finalizar-reportes.md` (sección del 16/12/2026).

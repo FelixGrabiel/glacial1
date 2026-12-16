@@ -52,6 +52,7 @@
     if(pend) return { nivel: 'aviso', cerradas, total, pendientes: pend, mensaje: 'Hay registros sin subir: espera la sincronización' + (o.enLinea === false ? ' (sin conexión)' : '') };
     const faltan = lista.slice(0, -1).filter(t => t.estado !== 'cerrado').length;
     if(faltan) return { nivel: 'aviso', cerradas, total, pendientes: pend, mensaje: 'Cierra ' + faltan + ' marca' + (faltan === 1 ? '' : 's') + ' anterior' + (faltan === 1 ? '' : 'es') + ' antes de enviar' };
+    if(o.reporte && !o.reporte.finalizado) return { nivel: 'aviso', cerradas, total, pendientes: pend, mensaje: o.reporte.id ? 'Finaliza el reporte de producción antes de enviar' : 'Falta el reporte de producción del turno' };
     return { nivel: 'ok', cerradas, total, pendientes: pend, mensaje: 'Todo listo para envío rápido' };
   }
   /** ¿Se puede enviar? (la pantalla deshabilita el botón; el servidor lo vuelve a revisar) */
@@ -59,6 +60,7 @@
     const m = [], lista = o.tramos || [];
     if(!o.puede) m.push('Tu usuario no puede cerrar el turno.');
     if(o.sinServidor) m.push('Falta aplicar la migración glacial_69 en Supabase.');
+    if(o.reporte && !o.reporte.finalizado) m.push(o.reporte.id ? 'Falta finalizar el reporte de producción del turno.' : 'Falta el reporte de producción del turno (regístralo y finalízalo).');
     if(o.enviado) m.push('El cierre de este turno ya se envió.');
     if(!lista.length) m.push('No hay secuencia del turno.');
     if(num(o.pendientes)) m.push(num(o.pendientes) + ' registro(s) de paletas sin subir.');
@@ -70,6 +72,22 @@
     if(ult && ult.estado !== 'cerrado' && o.revisadoUltimo === false) m.push('Marca «Revisé las paradas de ' + ult.marca + '».');
     if(ult && ult.estado !== 'cerrado'){ const s = o.saldoUltimo; if(!(s === '' || s === undefined || s === null || (Number.isInteger(Number(s)) && Number(s) >= 0))) m.push('El saldo de ' + ult.marca + ' debe ser un entero ≥ 0.'); }
     return { ok: !m.length, motivos: m };
+  }
+  /* 16/12/2026 (pedido de la Asistente de Producción): el cierre de turno se envía DESPUÉS de finalizar el reporte de producción.
+     Estado del reporte de esa línea, fecha y turno: finalizado si hay uno FINALIZADO; si no, el borrador más reciente (id) para abrirlo.
+     El turno se compara por bloque (Día/Intermedio vs Noche); si hay uno del mismo turno exacto, manda ese. */
+  const turnoN = t => { const x = String(t || '').toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''); return x.includes('NOCHE') ? 'NOCHE' : x.includes('INTER') ? 'INTERMEDIO' : 'DIA'; };
+  const bloqueN = r => String(r && r.grupoTurno || '').toUpperCase() === 'NOCHE' ? 'NOCHE' : (turnoN(r && r.turno) === 'NOCHE' ? 'NOCHE' : 'DIA');
+  function reporteDelTurno(registros, ctx){
+    if(!ctx) return { finalizado: true, id: '' };
+    const b = turnoN(ctx.turno) === 'NOCHE' ? 'NOCHE' : 'DIA';
+    let lista = (Array.isArray(registros) ? registros : []).filter(r => r && !r.eliminado && !r.eliminadoEn && r.linea === ctx.linea && r.fecha === ctx.fecha && bloqueN(r) === b);
+    const exactos = lista.filter(r => turnoN(r.turno) === turnoN(ctx.turno));
+    if(exactos.length) lista = exactos;
+    if(lista.some(r => r.estadoRegistro === 'FINALIZADO')) return { finalizado: true, id: String(lista.find(r => r.estadoRegistro === 'FINALIZADO').id || '') };
+    const t = r => num(r.actualizadoEn) || Date.parse(r.timestamp) || num(r.creadoEn) || 0;
+    const ult = lista.slice().sort((x, y) => t(y) - t(x))[0];
+    return { finalizado: false, id: ult ? String(ult.id || '') : '', estado: ult ? ult.estadoRegistro : '' };
   }
   const secuenciaPayload = lista => (lista || []).map(t => ({ tramo_id: String(t.id), marca: t.marca, presentacion: t.presentacion }));
   const enteroSaldo = s => (s === '' || s === undefined || s === null) ? 0 : Math.max(0, Math.round(Number(s)));
@@ -95,7 +113,7 @@
       paradas_revisadas: !!o.revisadoUltimo, resumen: resumenPayload(o.resumenUltimo) };
     return p;
   }
-  const NUCLEO = { estadoTramos, paletasDelTramo, cabecera, validarEnvio, payloadCerrar, payloadEnviar, secuenciaPayload, resumenPayload };
+  const NUCLEO = { estadoTramos, paletasDelTramo, cabecera, validarEnvio, reporteDelTurno, payloadCerrar, payloadEnviar, secuenciaPayload, resumenPayload };
   if(typeof module !== 'undefined' && module.exports) module.exports = NUCLEO;
   if(typeof window === 'undefined' || !root.document) return;
 
@@ -203,6 +221,7 @@
     s.textContent = `.ct{display:grid;gap:12px}.ct-franja{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;border-radius:12px;padding:12px 14px;font-weight:700}
 .ct-ok{background:#e7f6ec;border:1px solid #9fd8b3;color:#14532d}.ct-aviso{background:#fff7e6;border:1px solid #f5c26b;color:#7a4a00}.ct-enviado{background:#e8f1fb;border:1px solid #b7d3ee;color:#0b4f8a}
 .ct-franja b{font-size:16px}.ct-chip{background:rgba(255,255,255,.7);border-radius:999px;padding:3px 10px;font-size:12.5px;font-weight:700}
+.ct-rep{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;background:#fde8e8;border:1px solid #f19999;border-radius:12px;padding:12px 14px;color:#9b1c1c}.ct-rep small{display:block;margin-top:2px;color:#7f1d1d}.ct-rep>div{flex:1;min-width:200px}
 .ct-pend{display:flex;gap:10px;align-items:center;justify-content:space-between;background:#fff8db;border:1px solid #f2cf63;border-radius:12px;padding:12px 14px;color:#7a4a00}
 .ct-pend b{display:block;font-size:15px}.ct-pend small{display:block;font-size:13px}
 .ct-tarjetas{display:grid;gap:10px}.ct-t{display:grid;gap:10px;border:1px solid #dce5eb;border-radius:14px;padding:14px;background:#fff}
@@ -262,6 +281,7 @@
         <button type="button" class="ct-btn" onclick="ctConfirmarCerrar('${esc(String(t.id))}')" ${rev && !S.ocupado ? '' : 'disabled'}>${S.ocupado === String(t.id) ? 'Cerrando…' : 'Cerrar marca'}</button>
         <button type="button" class="ct-btn ct-btn-o ct-ancho" onclick="ctCancelarCierre()">Cancelar</button></div></div>`;
   }
+  const reporteActual = c => { try{ return reporteDelTurno(typeof loadRecords === 'function' ? loadRecords() : [], c); }catch(_){ return { finalizado: true, id: '' }; } };
   function html(){
     const c = ctxActual(); if(!c) return '';
     const e = S.porTurno.get(clave(c));
@@ -270,11 +290,15 @@
     if(!e){ cargar(c).then(pintar); }
     enVivo(c);
     const M = modelo(c), L = M.L, cola = colaEstado(), ok = puede(), enviado = !!(e && e.cierre);
-    const cab = cabecera({ tramos: L, pendientes: cola.pendientes, rechazados: cola.rechazados, enviado, enLinea: navigator.onLine });
+    const rep = reporteActual(c);
+    const cab = cabecera({ tramos: L, pendientes: cola.pendientes, rechazados: cola.rechazados, enviado, enLinea: navigator.onLine, reporte: rep });
     const k = clave(c), ultimo = L[L.length - 1];
     const revUlt = ultimo && ultimo.estado !== 'cerrado' ? S.revisado[k + '|' + ultimo.id] === true : undefined;
     const val = validarEnvio({ tramos: L, pendientes: cola.pendientes, rechazados: cola.rechazados, enviado, puede: ok, sinServidor: !!(e && e.falta), saldoUltimo: ultimo ? S.saldo[k + '|' + ultimo.id] : '',
-      paradasPendientes: M.bloquean.length, revisadoUltimo: revUlt });
+      paradasPendientes: M.bloquean.length, revisadoUltimo: revUlt, reporte: rep });
+    const repHtml = !enviado && !rep.finalizado && L.length ? `<div class="ct-rep" role="alert" data-ct-rep="${esc(rep.id || 'ninguno')}"><div><b>⛔ ${rep.id ? 'Falta finalizar el reporte de producción' : 'Falta el reporte de producción'}</b>
+      <small>${rep.id ? 'El reporte de ' + esc(c.linea) + ' de este turno está ' + (rep.estado === 'REABIERTO' ? 'REABIERTO' : 'EN REGISTRO') + '.' : 'No hay reporte de ' + esc(c.linea) + ' para este turno.'} Finalízalo primero: la Asistente de Producción descarga el reporte del día con esos números. Luego envía el cierre de turno.</small></div>
+      ${ok ? `<button type="button" class="ct-btn ct-btn-o" onclick="ctAbrirReporte('${esc(rep.id || '')}')">${rep.id ? 'Abrir el reporte' : 'Ir al reporte'}</button>` : ''}</div>` : '';
     const tarjeta = t => {
       const i = t.i, idS = k + '|' + t.id, r = M.R[i], lp = M.A.porTramo[i] || [], ac = acumuladoDe(c, t);
       const fin = typeof textoFinTramoPaletas === 'function' ? textoFinTramoPaletas(t) : '';
@@ -312,7 +336,7 @@
       <h4 style="margin:0;color:#033350;">Cierre de turno</h4>
       <div class="ct-franja ct-${cab.nivel}" role="status"><b>${cab.nivel === 'ok' ? '✔ ' : cab.nivel === 'enviado' ? '✉ ' : '⚠ '}${esc(cab.mensaje)}</b>
         <span class="ct-chip">${cab.pendientes} pendiente${cab.pendientes === 1 ? '' : 's'} por subir</span><span class="ct-chip">${cab.cerradas} de ${cab.total} marca${cab.total === 1 ? '' : 's'} cerrada${cab.cerradas === 1 ? '' : 's'}</span></div>
-      ${pendHtml}
+      ${pendHtml}${repHtml}
       ${e && e.error ? `<div class="ct-msg ct-msg-e">${esc(e.error)}</div>` : ''}${S.msg ? `<div class="ct-msg ${S.msg.ok ? 'ct-msg-k' : 'ct-msg-e'}">${esc(S.msg.texto)}</div>` : ''}${enviadoHtml}
       ${L.length ? `<div class="ct-tarjetas">${L.map(tarjeta).join('')}</div>` : ''}
       ${totalHtml}
@@ -396,12 +420,17 @@
     catch(e){ S.msg = { ok: false, texto: 'No se reabrió: ' + msgError(e).texto }; }
     S.ocupado = ''; await cargar(c, true); if(typeof renderPaletasTab === 'function') renderPaletasTab(); else pintar();
   };
+  W.ctAbrirReporte = id => {
+    const c = ctxActual(); if(!c) return;
+    if(id && typeof cargarReporteParaCorreccion === 'function'){ cargarReporteParaCorreccion(id); return; }
+    if(typeof state !== 'undefined' && typeof renderMain === 'function'){ state.currentLine = c.linea; state.currentTab = 'nuevo'; renderMain(); }
+  };
   W.ctEnviar = async () => {
     const c = ctxActual(); if(!c || S.ocupado || !puede()) return;
     const k = clave(c), M = modelo(c), L = M.L, cola = colaEstado(), e = S.porTurno.get(k) || {};
     const u = L[L.length - 1], saldo = u ? (S.saldo[k + '|' + u.id] === undefined || S.saldo[k + '|' + u.id] === '' ? '0' : S.saldo[k + '|' + u.id]) : '0';
     const revUlt = u && u.estado !== 'cerrado' ? S.revisado[k + '|' + u.id] === true : undefined;
-    const v = validarEnvio({ tramos: L, pendientes: cola.pendientes, rechazados: cola.rechazados, enviado: !!e.cierre, puede: true, sinServidor: !!e.falta, saldoUltimo: saldo, paradasPendientes: M.bloquean.length, revisadoUltimo: revUlt });
+    const v = validarEnvio({ tramos: L, pendientes: cola.pendientes, rechazados: cola.rechazados, enviado: !!e.cierre, puede: true, sinServidor: !!e.falta, saldoUltimo: saldo, paradasPendientes: M.bloquean.length, revisadoUltimo: revUlt, reporte: reporteActual(c) });
     if(!v.ok){ S.msg = { ok: false, texto: v.motivos.join(' ') }; pintar(); return; }
     S.ocupado = 'ENVIO'; S.msg = null; pintar();
     const q = Q(); e.eventoEnvio = e.eventoEnvio || (q ? q.uuid() : crypto.randomUUID());      // el mismo evento si se reintenta (respuesta perdida)

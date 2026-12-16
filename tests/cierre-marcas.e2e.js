@@ -79,6 +79,7 @@ const ok = (c, m) => { console.log((c ? '✔ ' : '✘ FALLA ') + m); if (!c) fal
       }
       return { data: null, error: null };
     } };
+    _recordsCache = [{ id: 'rep-1', linea: 'PET1', fecha: hoy, turno, estadoRegistro: 'FINALIZADO', registradoPor: 'Leandro', cuadros: [] }];   // reporte del turno finalizado (16/12/2026)
     state.currentLine = 'PET1'; state.currentTab = 'paletas'; renderSidebar(); renderMain();
   });
   await P.waitForSelector('#ct-panel', { timeout: 8000 });
@@ -117,7 +118,17 @@ const ok = (c, m) => { console.log((c ? '✔ ' : '✘ FALLA ') + m); if (!c) fal
   ok(/Todo listo para envío rápido/.test(t) && /2 de 3 marcas cerradas/.test(t) && await P.evaluate(() => !!document.querySelector('.ct-franja.ct-ok')), 'franja verde «Todo listo para envío rápido» con 2 de 3');
   ok(/se cierra con «Enviar cierre de turno»/.test(t) && /este tramo: 0/.test(t) && await P.evaluate(() => document.querySelector('.ct-enviar').disabled) && /Revisé las paradas de Scala/.test(t), 'la última (Scala retoma) se cierra con el envío; pide «Revisé las paradas de Scala»');
   await P.check('#ct-panel .ct-check input[type=checkbox]');
-  ok(!(await P.evaluate(() => document.querySelector('.ct-enviar').disabled)), 'con la revisión marcada, «Enviar» habilitado');
+  // 16/12/2026: sin reporte de producción FINALIZADO del turno no se envía el cierre
+  await P.evaluate(() => { window.__recs = _recordsCache; _recordsCache = []; glacialCierreMarcas.pintar(); });
+  t = await panel();
+  ok(/Falta el reporte de producción/.test(t) && !/Todo listo/.test(t) && await P.evaluate(() => document.querySelector('.ct-enviar').disabled), 'sin reporte del turno: «⛔ Falta el reporte de producción» y envío deshabilitado');
+  await P.evaluate(() => { _recordsCache = [{ id: 'rep-1', linea: 'PET1', fecha: __ctx.hoy, turno: __ctx.turno, estadoRegistro: 'EN_REGISTRO', registradoPor: 'Leandro', cuadros: [] }]; glacialCierreMarcas.pintar(); });
+  t = await panel();
+  ok(/Falta finalizar el reporte de producción/.test(t) && /EN REGISTRO/.test(t) && /Abrir el reporte/.test(t) && await P.evaluate(() => document.querySelector('.ct-enviar').disabled && document.querySelector('.ct-rep').dataset.ctRep === 'rep-1'), 'reporte EN REGISTRO: recuadro rojo con «Abrir el reporte» y envío deshabilitado');
+  await cap('cierre-2b-falta-reporte');
+  await P.evaluate(() => { _recordsCache = [Object.assign({}, _recordsCache[0], { estadoRegistro: 'FINALIZADO' })]; glacialCierreMarcas.pintar(); });
+  t = await panel();
+  ok(!/Falta finalizar el reporte/.test(t) && !(await P.evaluate(() => document.querySelector('.ct-enviar').disabled)), 'con el reporte FINALIZADO y la revisión marcada, «Enviar» habilitado');
   // con un registro sin subir: se bloquea
   await P.evaluate(() => { window.__pend = glacialPaletasCola.pendientes; glacialPaletasCola.pendientes = () => [{}]; glacialCierreMarcas.pintar(); });
   t = await panel();
