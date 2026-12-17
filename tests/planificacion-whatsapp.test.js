@@ -61,4 +61,12 @@ ok(W.mismoNumero('+51 987 654 321','987654321')&&!W.mismoNumero('987654321','987
  const c20=r3.programaciones[1].lineas.find(x=>x.linea==='C20L');ok(c20&&c20.horario==='14:00–22:00','«De 02:00 a 10:00 PM» → 14:00–22:00');
  ok(W.leer('*Programación 10/12 Turno Dia\n*Pet 1 2.5L\n. Merkta: 100',cat).errores.length===0,'tipeo de una letra cambiada de lugar (Merkta → Merkat)');
  ok(W.leer('*Programación 10/12 Turno Dia\n*Pet 1 2.5L\n. Gla: 100',cat).errores.some(e=>/no conozco la marca «Gla»/.test(e)),'texto muy corto o muy distinto: sigue siendo error');}
+
+// 17/12/2026: «*Pet:2 625 ml x15*» (dos puntos entre Pet y 2) es PET2, no PET1
+{
+  const t='*Programación 16/12 Turno Noche\n\n *Pet 1 2.5L (De 07:00 PM a 07:00 AM)*\n. Aro: 2000\n. Scala: Resto del turno.\n\n*Pet:2 625 ml x15 (De 07:00 PM a 07:00 AM)*\n. Merkat: 6000\n. Scala: Resto del turno.\n';
+  const x=W.leer(t,Object.assign({},cat,{hoy:'2026-12-16'}));
+  const L2=x.programaciones[0]&&x.programaciones[0].lineas.find(l=>l.linea==='PET2');
+  ok(!x.errores.length&&L2&&pasos(L2)==='Merkat|Pack_Regular_625mlx15und/ln|6000 ; Scala|Pack_Regular_625mlx15und/ln|CIERRE','«Pet:2 625 ml x15» se lee como PET2 625 ml x15 /ln'+(x.errores.length?': '+x.errores.join(' | '):''));
+}
 console.log(fallas?fallas+' falla(s)':'todo correcto');process.exit(fallas?1:0);
