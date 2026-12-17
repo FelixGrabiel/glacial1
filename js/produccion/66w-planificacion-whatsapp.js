@@ -40,8 +40,8 @@
   function lineaDe(t){
     const n=norm(t);
     if(/^\W*hielo\b/.test(n))return 'HIELO';
-    if(/\bpet\s*-?\s*2(?![.,]\d)/.test(n))return 'PET2';
-    if(/\bpet\s*-?\s*1(?![.,]\d)/.test(n))return 'PET1';
+    if(/\bpet\s*[-:]?\s*2(?![.,]\d)/.test(n))return 'PET2';      // 17/12/2026: también «Pet:2»
+    if(/\bpet\s*[-:]?\s*1(?![.,]\d)/.test(n))return 'PET1';
     if(/\bpet\b/.test(n))return 'PET1';
     if(/\bb\s*7\s*l\b|bidon(?:es)?\s*(?:de\s*)?(7|10)\s*(?:l|lt|lts|litros)\b/.test(n))return 'B7L';
     if(/\bc\s*20\s*l\b|caja(?:s)?\s*(?:de\s*)?20\s*(?:l|lt|lts|litros)\b/.test(n))return 'C20L';

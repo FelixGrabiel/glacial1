@@ -31,7 +31,7 @@ El permiso de Planificación no basta: sin la casilla no se carga. Al 25/11/2026
 | «Programación 24/11 Turno Noche» (Día / Intermedio) | fecha (año más cercano a hoy) y turno |
 | «Pet 2.5 L», «Pet 1 2.5L» | PET1 Pack Regular 2.5L x6 |
 | «Cuisine Co **+ sticker**», «Cuisine **C/S**», «Cuisine pack x6 C/S» | PET1 Pack c/Sticker 2.5L x6 («pack», «x6», «2.5L» pegados a la marca se leen como presentación) |
-| «Pet 2 1L», «PET2 1L» | PET2, **siempre línea nueva (/ln)** |
+| «Pet 2 1L», «PET2 1L», «Pet:2 625 ml» | PET2, **siempre línea nueva (/ln)** |
 | … «con tapa plana» | TP 1L x6 /ln (sin tapa plana: indicar x6 o x12) |
 | «Bidones 7L» / «10L» | B7L 7 Litros / 10 Litros |
 | «Cajas 20L» | C20L Caja 20 Litros |
