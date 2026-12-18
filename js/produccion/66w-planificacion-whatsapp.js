@@ -139,7 +139,7 @@
     const lista=presDe(linea,o),p=norm(pista);
     const tp=/tapa\s*plana|\btp\b/.test(p),sticker=/sticker/.test(p);
     const x=(/\bx\s*(\d+)\b/.exec(p)||[])[1];
-    const tam=/\b2[.,]5\s*l/.test(p)?'2.5L':/\b1[.,]5\s*l/.test(p)?'1.5L':/\b1\s*l\b|\b1\s*litro/.test(p)?'1L':/\b625\b/.test(p)?'625ml':/\b380\b/.test(p)?'380ml':/\b10\s*l/.test(p)?'10L':'';
+    const tam=/\b2[.,]5\s*l/.test(p)?'2.5L':/\b1[.,]5\s*l/.test(p)?'1.5L':/\b1\s*(?:l|lt|lts|litros?)\b/.test(p)?'1L':/\b625(?!\d)/.test(p)?'625ml':/\b380(?!\d)/.test(p)?'380ml':/\b10\s*l/.test(p)?'10L':'';
     const elegir=(cands,que)=>{
       if(x)cands=cands.filter(c=>new RegExp('x'+x+'und','i').test(c));
       if(cands.length===1)return {presentacion:cands[0]};
@@ -184,7 +184,9 @@
       if(!prog){out.errores.push('«'+txt.trim()+'» está antes del título «Programación dd/mm Turno …».');return null;}
       let s=prog.lineas.find(x=>x.linea===linea);
       if(!s){s={linea,pista:'',horario:'',notas:[],filas:[]};prog.lineas.push(s);}
-      s.pista+=' '+txt;
+      // la misma línea repetida con otra presentación («*Pet2 625 ml x15*» … «*PET2: 1 Lt x12*»): desde ahí manda la nueva
+      const cambiaPres=s.filas.length&&/\d\s*(?:l|lt|lts|litros?|ml)\b|\bx\s*\d/i.test(sinTildes(txt.replace(/\(.*?\)/g,' ')));
+      s.pista=cambiaPres?' '+txt:s.pista+' '+txt;
       const h=horario(txt);if(h&&!s.horario)s.horario=h;
       const extra=sinTildes(txt).replace(/[*_]/g,' ').replace(/\(?\s*de\s*\d{1,2}(:\d{2})?\s*(a\.?\s*m\.?|p\.?\s*m\.?)?\s*a\s*\d{1,2}(:\d{2})?\s*(a\.?\s*m\.?|p\.?\s*m\.?)?\s*\)?/i,' ');
       if(/no\s*para/i.test(extra))s.notas.push('NO PARA');

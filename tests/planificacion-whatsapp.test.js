@@ -69,4 +69,17 @@ ok(W.mismoNumero('+51 987 654 321','987654321')&&!W.mismoNumero('987654321','987
   const L2=x.programaciones[0]&&x.programaciones[0].lineas.find(l=>l.linea==='PET2');
   ok(!x.errores.length&&L2&&pasos(L2)==='Merkat|Pack_Regular_625mlx15und/ln|6000 ; Scala|Pack_Regular_625mlx15und/ln|CIERRE','«Pet:2 625 ml x15» se lee como PET2 625 ml x15 /ln'+(x.errores.length?': '+x.errores.join(' | '):''));
 }
+// 18/12/2026: «625ml» / «380ml» pegados, «1 Lt», y la misma línea PET2 repetida con otra presentación en el mismo turno
+{
+  const o=Object.assign({},cat,{hoy:'2026-12-17'});
+  const p2=t=>{const x=W.leer('*Programación 17/12 Turno Noche\n'+t,o);return {x,L:x.programaciones[0]&&x.programaciones[0].lineas.find(l=>l.linea==='PET2')};};
+  let r=p2('*Pet 2 625ml x15 (De 07:00 PM a 07:00 AM)*\n. Aro: 15000\n. Scala Con Gas: Resto del turno');
+  ok(!r.x.errores.length&&pasos(r.L)==='Aro|Pack_Regular_625mlx15und/ln|15000 ; Scala_Gas|Pack_Regular_625mlx15und/ln|CIERRE','«625ml» pegado se reconoce como 625 ml'+(r.x.errores.length?': '+r.x.errores.join(' | '):''));
+  r=p2('*Pet 2 380ml x24*\n. Scala: 1000');
+  ok(!r.x.errores.length&&pasos(r.L)==='Scala|Pack_Regular_380mlx24und/ln|1000','«380ml» pegado se reconoce como 380 ml');
+  r=p2('*PET2 1 Lt x12*\n. Scala: 1000');
+  ok(!r.x.errores.length&&pasos(r.L)==='Scala|Pack_Regular_SC_1Lx12und/ln|1000','«1 Lt» se reconoce como 1L');
+  r=p2('*Pet2 625 ml x15 (De 7:00 AM a 07:00 PM)*\n. Bells CON GAS: 4000\n\n*PET2: 1 Lt x12\n. Scala: Resto del turno');
+  ok(!r.x.errores.length&&pasos(r.L)==='Bells_Gas|Pack_Regular_625mlx15und/ln|4000 ; Scala|Pack_Regular_SC_1Lx12und/ln|CIERRE'&&r.L.horario==='07:00–19:00','PET2 repetido con otra presentación: cada tramo usa la suya y se mantiene el horario'+(r.x.errores.length?': '+r.x.errores.join(' | '):''));
+}
 console.log(fallas?fallas+' falla(s)':'todo correcto');process.exit(fallas?1:0);
