@@ -274,7 +274,9 @@ const MARCAS_POR_LINEA = {
     'Yaqua Farmacias',
     'Cuisine',
     'Merkat',
-    'Fontlife'
+    'Fontlife',
+    // botella producida sin etiqueta (sin marca) · 18/12/2026
+    'SIN ETIQUETA'
   ],
 
   B7L: [
