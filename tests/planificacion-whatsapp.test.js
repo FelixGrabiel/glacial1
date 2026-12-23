@@ -85,4 +85,7 @@ ok(W.mismoNumero('+51 987 654 321','987654321')&&!W.mismoNumero('987654321','987
 // 18/12/2026: marca «SIN ETIQUETA» en PET2 (botella sin marca)
 {const x=W.leer('*Programación 18/12 Turno Dia\n*PET2 625 ml x15*\n. Sin etiqueta: 4000',Object.assign({},cat,{hoy:'2026-12-18'}));
  ok(!x.errores.length&&pasos(x.programaciones[0].lineas[0])==='SIN ETIQUETA|Pack_Regular_625mlx15und/ln|4000','PET2: «Sin etiqueta» se reconoce como la marca SIN ETIQUETA'+(x.errores.length?': '+x.errores.join(' | '):''));}
+// 23/12/2026: «CON GAS» escrito en el título de la sección vale para sus marcas (mensaje real del grupo)
+{const x=W.leer('*Programación 23/12 Turno Dia\n\n Pet 2 625 ml x15 CON GAS (De 7:00 AM a 07:00 PM) \n. Scala: Todo el turno',Object.assign({},cat,{hoy:'2026-12-23'}));
+ ok(!x.errores.length&&pasos(x.programaciones[0].lineas[0])==='Scala_Gas|Pack_Regular_625mlx15und/ln|CIERRE','título «CON GAS»: Scala → Scala_Gas'+(x.errores.length?': '+x.errores.join(' | '):''));}
 console.log(fallas?fallas+' falla(s)':'todo correcto');process.exit(fallas?1:0);
