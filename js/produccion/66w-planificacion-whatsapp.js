@@ -190,6 +190,9 @@
       const h=horario(txt);if(h&&!s.horario)s.horario=h;
       const extra=sinTildes(txt).replace(/[*_]/g,' ').replace(/\(?\s*de\s*\d{1,2}(:\d{2})?\s*(a\.?\s*m\.?|p\.?\s*m\.?)?\s*a\s*\d{1,2}(:\d{2})?\s*(a\.?\s*m\.?|p\.?\s*m\.?)?\s*\)?/i,' ');
       if(/no\s*para/i.test(extra))s.notas.push('NO PARA');
+      // «*Pet 2 625 ml x15 CON GAS*» en el título vale como «Cambio a CON GAS» para las marcas de esa sección
+      const gasTit=/\b(con|sin)\s+gas\b/i.exec(extra);
+      if(gasTit)s.gas=gasTit[1].toLowerCase()==='con';else if(cambiaPres)s.gas=false;
       const tapa=/(con\s+)?tapa\s+plana(\s+[a-z]+)?/i.exec(extra);if(tapa)s.notas.push(tapa[0].replace(/^con\s+/i,'').replace(/^t/,'T').trim());
       return s;
     };
