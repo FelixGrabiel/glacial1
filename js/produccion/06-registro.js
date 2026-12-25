@@ -3551,6 +3551,102 @@ function copiaReporteParaFirestore(r){
   return copia;
 }
 
+/* 25/12/2026 · Turno cruzado: el reporte dice NOCHE pero todas sus producciones son de horario de Día (o al revés). Pasó varias veces:
+   el reporte de Día se creó después de las 19:00 (nace NOCHE) o se eligió el turno equivocado, y luego «ya está en otro reporte
+   finalizado de este turno» bloqueaba al turno correcto. Devuelve {sugerido:'DÍA'|'NOCHE', rango:'07:00–19:00'} o null. Intermedio no se revisa. */
+function _minHHMM(t){ const m=/^(\d{1,2}):(\d{2})$/.exec(String(t||'').trim()); return m?Number(m[1])*60+Number(m[2]):null; }
+function turnoCruzadoReporte(r){
+  if(!r || !Array.isArray(r.cuadros)) return null;
+  const turno=String(r.turno||'').toUpperCase();
+  const esNoche=turno.includes('NOCHE'), esDia=turno==='DÍA'||turno==='DIA';
+  if(!esNoche && !esDia) return null;
+  const con=r.cuadros.filter(c=>c && String(c.marca||'').trim() && _minHHMM(c.horaInicio)!==null);
+  if(!con.length) return null;
+  const DIA_INI=6*60+30, DIA_FIN=19*60, TOPE=19*60+30;
+  const deDia=c=>{ const i=_minHHMM(c.horaInicio), f=_minHHMM(c.horaFin);
+    return i>=DIA_INI && i<DIA_FIN && (f===null || (f>i && f<=TOPE)); };
+  const deNoche=c=>{ const i=_minHHMM(c.horaInicio); return i>=DIA_FIN || i<DIA_INI; };
+  const ini=con.map(c=>_minHHMM(c.horaInicio)), fins=con.map(c=>_minHHMM(c.horaFin)).filter(x=>x!==null);
+  const hh=m=>String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0');
+  if(esNoche && con.every(deDia)){
+    return {sugerido:'DÍA', rango:hh(Math.min(...ini))+'–'+(fins.length?hh(Math.max(...fins)):'…')};
+  }
+  if(esDia && con.every(deNoche)){
+    return {sugerido:'NOCHE', rango:con.map(c=>c.horaInicio+'–'+(c.horaFin||'…')).join(', ')};
+  }
+  return null;
+}
+/* Reporte NOCHE recién creado entre las 19:00 y las 23:59 y sin producción todavía: puede ser el de Día cerrado tarde. */
+function nocheTempranaSinProduccion(r){
+  if(!r || !String(r.turno||'').toUpperCase().includes('NOCHE')) return false;
+  if(reporteExisteEnServidor(r)) return false;
+  const conMarca=(r.cuadros||[]).some(c=>c && String(c.marca||'').trim() && num(c.produccion&&c.produccion.efectiva)>0);
+  if(conMarca) return false;
+  let min=null;
+  try{ min=window.GlacialFecha?window.GlacialFecha.ahoraLima().minutos:null; }catch(_){ min=null; }
+  if(min===null){ const d=new Date(); min=d.getHours()*60+d.getMinutes(); }
+  return min>=19*60;
+}
+/* Cambia el turno del reporte en pantalla (el botón de los avisos): mismo camino que elegirlo en el selector «Turno». */
+function cambiarTurnoReporte(turno){
+  if(!draft || reporteEstaBloqueado() || !['DÍA','INTERMEDIO','NOCHE'].includes(turno)) return;
+  marcarReporteTocadoPorUsuario();
+  updateField('turno',turno);
+  mostrarToastReporte('Turno cambiado a '+turno+'.');
+}
+function bloqueReporte(r){
+  const t=String((r&&r.turno)||'').toUpperCase();
+  return (r&&r.grupoTurno==='NOCHE')||t.includes('NOCHE')?'NOCHE':'DIA';
+}
+/* 25/12/2026 · Otro reporte ABIERTO (EN REGISTRO / REABIERTO) de la misma línea, fecha y bloque (Día+Intermedio / Noche) que ya existe
+   en el servidor, para no crear un segundo reporte del mismo turno: se ofrece abrir ese. */
+function reporteAbiertoMismoTurno(r=draft){
+  if(!r || !r.linea || !r.fecha) return null;
+  const b=bloqueReporte(r);
+  return loadRecords()
+    .filter(x=>x && x.id && x.id!==r.id && x.linea===r.linea && x.fecha===r.fecha && bloqueReporte(x)===b &&
+      ['EN_REGISTRO','REABIERTO'].includes(x.estadoRegistro||'EN_REGISTRO'))
+    .sort((a,c)=>num(c.actualizadoEn||0)-num(a.actualizadoEn||0))[0] || null;
+}
+function resumenMarcasReporte(r){
+  return (r&&r.cuadros||[]).filter(c=>c&&String(c.marca||'').trim())
+    .map(c=>String(c.marca).trim()+(num(c.produccion&&c.produccion.efectiva)>0?' '+Math.round(num(c.produccion.efectiva)).toLocaleString('es-PE'):'')).join(' + ');
+}
+async function abrirReporteExistente(id){
+  // Lo que quedaba por guardar del reporte en pantalla (si ya existe) se guarda antes de cambiar.
+  if(draft && reporteExisteEnServidor(draft) && (_autosaveReporteTimer||_autosaveReportePendiente)){
+    if(_autosaveReporteTimer){ clearTimeout(_autosaveReporteTimer); _autosaveReporteTimer=null; }
+    try{ await guardarAvanceReporte({silencioso:true}); }catch(_){ /* se reintenta luego */ }
+  }
+  const x=loadRecords().find(r=>r && r.id===id);
+  if(!x) return;
+  draft=JSON.parse(JSON.stringify(x));
+  fijarBaseReporte(x);
+  if(typeof normalizarCuadros==='function') normalizarCuadros(draft);
+  renderFormTab();
+  mostrarToastReporte('Se abrió el reporte EN REGISTRO que ya existía.');
+}
+function avisosTurnoReporteHtml(){
+  if(!draft || reporteEstaBloqueado()) return '';
+  const out=[];
+  const otro=reporteAbiertoMismoTurno(draft);
+  if(otro){
+    const marcas=resumenMarcasReporte(otro), nuevo=!reporteExisteEnServidor(draft);
+    const quien=[otro.registradoPor,marcas].filter(Boolean).map(escaparHtml).join(', ');
+    out.push(`<div class="reporte-faltantes reporte-aviso-duplicado" style="background:#fff7e6;border-color:#f5c26b;color:#8a4b00">⚠ ${nuevo?'Ya existe':'Hay otro'} reporte <b>EN REGISTRO</b> de ${escaparHtml(otro.linea)} · ${escaparHtml(otro.fecha)} · ${escaparHtml(otro.turno||'')}${quien?' ('+quien+')':''}. ${nuevo?'Lo que escribas aquí se sumará a ese reporte.':'Revisa que las producciones no queden duplicadas en los dos.'}
+      <div style="margin-top:6px"><button type="button" class="btn btn-primary btn-sm" data-no-autosave onclick="abrirReporteExistente('${escaparHtml(otro.id)}')">Abrir ese reporte</button></div></div>`);
+  }
+  const cruce=turnoCruzadoReporte(draft);
+  if(cruce){
+    out.push(`<div class="reporte-faltantes reporte-aviso-turno" style="background:#fdecec;border-color:#f2a7a7;color:#8a1f1f">⚠ Este reporte dice turno <b>${escaparHtml(draft.turno)}</b>, pero sus producciones son de ${escaparHtml(cruce.rango)} (horario de ${cruce.sugerido==='DÍA'?'Día':'Noche'}). Si es del turno ${cruce.sugerido}, cámbialo antes de finalizar.
+      <div style="margin-top:6px"><button type="button" class="btn btn-primary btn-sm" data-no-autosave onclick="cambiarTurnoReporte('${cruce.sugerido}')">Cambiar a turno ${cruce.sugerido}</button></div></div>`);
+  }else if(nocheTempranaSinProduccion(draft)){
+    out.push(`<div class="reporte-faltantes reporte-aviso-turno" style="background:#eef6fb;border-color:#cfe3ef;color:#0f3a55">🌙 Estás creando el reporte de <b>NOCHE</b> del ${escaparHtml(draft.fecha)}. ¿Es el reporte del turno Día?
+      <button type="button" class="btn btn-ghost btn-sm" data-no-autosave onclick="cambiarTurnoReporte('DÍA')">Cambiar a DÍA</button></div>`);
+  }
+  return out.join('');
+}
+
 function asegurarIdReporte(){
   if(!draft) return;
   if(!draft.id) draft.id='r_'+Date.now()+'_'+Math.random().toString(36).slice(2,7);
@@ -4000,6 +4096,7 @@ function renderEstadoCierreReporte(){
         </div>
         ${(()=>{const fin=bloqueado||reporteExisteEnServidor(draft)?null:reporteFinalizadoDelTurno(draft);return fin
           ?`<div class="reporte-faltantes reporte-aviso-finalizado" style="background:#fff7e6;border-color:#f5c26b;color:#8a4b00">⚠ El reporte de ${escaparHtml(draft.linea)} · ${escaparHtml(draft.fecha)} · ${escaparHtml(draft.turno)} ya fue <b>FINALIZADO</b>${fin.finalizadoPor?' por '+escaparHtml(fin.finalizadoPor):''}. Este formulario no se guarda mientras no escribas nada. Úsalo solo si hubo otra marca que no está en ese reporte; para corregir el finalizado, ábrelo desde el Historial.</div>`:'';})()}
+        ${avisosTurnoReporteHtml()}
         ${!bloqueado && faltan.length
           ? `<div class="reporte-faltantes" id="reporte-faltantes"><b>Falta para finalizar (${faltan.length}):</b> ${faltan.map(t=>`<button type="button" class="reg-falta" data-no-autosave data-falta="${escaparHtml(t)}" onclick="irAFaltanteRegistro(this.dataset.falta)">${escaparHtml(t)}</button>`).join(' ')}</div>`
           : !bloqueado
@@ -4022,7 +4119,22 @@ function renderEstadoCierreReporte(){
     </div>`;
 }
 
+/* 25/12/2026 · «Finalizar» a prueba de doble toque. Antes, con dos toques seguidos, el segundo validaba el reporte de siempre y, mientras
+   su confirmación estaba abierta, el primero terminaba y dejaba en pantalla un reporte NUEVO vacío (blankRecord): al aceptar, el segundo
+   guardaba y finalizaba ese reporte vacío (B7L 24/12: un DÍA 07:00–19:00 con 0 und «finalizado» 2 s después del de Noche).
+   Ahora: un solo «Finalizar» a la vez, el reporte que se finaliza es el que se confirmó (si cambió en pantalla, se cancela) y se vuelve
+   a validar justo antes de guardar. */
+var _finalizandoReporte=false;
+function botonFinalizarOcupado(ocupado){
+  try{
+    document.querySelectorAll('button[onclick^="finalizarReporteProduccion"]').forEach(b=>{
+      if(ocupado){ b.dataset.textoAntes=b.dataset.textoAntes||b.textContent; b.disabled=true; b.textContent='⏳ Finalizando…'; }
+      else if(b.dataset.textoAntes){ b.textContent=b.dataset.textoAntes; delete b.dataset.textoAntes; }
+    });
+  }catch(_){ /* sin pantalla */ }
+}
 async function finalizarReporteProduccion(){
+  if(_finalizandoReporte) return;                      // ya hay un «Finalizar» en curso (doble toque)
   if(!draft || reporteEstaBloqueado()) return;
   if(!puedeEscribirRegistro()){
     alert('Estás en modo VISUALIZAR (solo consulta): no se puede finalizar el reporte.\n\nCambia a modo TRABAJAR para finalizarlo.');
@@ -4040,7 +4152,21 @@ async function finalizarReporteProduccion(){
   const enUso=unidadesEnUsoReporte();
   const avisoLotes=(sinLotes.length?`\n\n⚠ Sin lotes de insumo marcados (no se podrán rastrear):\n• ${sinLotes.join('\n• ')}\n\nSi los usaste, cancela y márcalos en «Lotes de insumo usados».`:'')+
     (enUso.length?`\n\nℹ En uso sin peso final:\n• ${enUso.join('\n• ')}\n\nSi se acabó en este turno, cancela y registra su peso final (0 si se terminó). Si sigue en la máquina, continúa.`:'');
-  if(!confirm(`¿Finalizar reporte ${draft.linea} — ${draft.turno}?\n\nDespués de finalizar quedará bloqueado y solo un usuario con permiso podrá reabrirlo.${avisoLotes}`)) return;
+  const cruce=typeof turnoCruzadoReporte==='function'?turnoCruzadoReporte(draft):null;
+  const avisoTurno=cruce?`\n\n⚠ Este reporte dice turno ${draft.turno}, pero sus producciones son de ${cruce.rango} (horario de ${cruce.sugerido==='DÍA'?'Día':'Noche'}). Si es del turno ${cruce.sugerido}, cancela y pulsa «Cambiar a turno ${cruce.sugerido}».`:'';
+  const objetivo=draft;
+  _finalizandoReporte=true;
+  botonFinalizarOcupado(true);
+  let confirmado=false;
+  try{ confirmado=confirm(`¿Finalizar reporte ${draft.linea} — ${draft.turno}?\n\nDespués de finalizar quedará bloqueado y solo un usuario con permiso podrá reabrirlo.${avisoTurno}${avisoLotes}`); }
+  catch(_){ confirmado=false; }
+  // Mientras la confirmación estaba abierta, el reporte en pantalla cambió (otro «Finalizar», otra línea, otro turno): no se finaliza nada.
+  if(!confirmado || draft!==objetivo || reporteEstaBloqueado() || validarReporteParaFinalizar().length){
+    _finalizandoReporte=false;
+    botonFinalizarOcupado(false);
+    if(confirmado && draft===objetivo && !reporteEstaBloqueado()) renderFormTab();
+    return;
+  }
 
   guardandoRegistro=true;
   asegurarIdReporte();
@@ -4057,6 +4183,9 @@ async function finalizarReporteProduccion(){
     if(previo===null && _autosaveReporteGuardando){ await new Promise(r=>setTimeout(r,1200)); previo=await guardarAvanceReporte({silencioso:true}); }
     if(reporteEstaBloqueado()) return;                 // otra persona ya lo finalizó: se muestra su versión
     if(previo===false) throw new Error('No se pudo guardar el avance antes de finalizar. No se perdió nada: inténtalo de nuevo en un momento.');
+    // Se vuelve a revisar justo antes de cerrar: un reporte sin datos nunca queda FINALIZADO.
+    const faltanAhora=validarReporteParaFinalizar();
+    if(faltanAhora.length){ mostrarToastReporte('Faltan '+faltanAhora.length+' dato'+(faltanAhora.length===1?'':'s')+' para finalizar.'); renderFormTab(); return; }
 
     const antesFinalizar={estadoRegistro:draft.estadoRegistro,finalizadoEn:draft.finalizadoEn,finalizadoPor:draft.finalizadoPor,actualizadoEn:draft.actualizadoEn,
       actualizadoPor:draft.actualizadoPor,auditoria:Array.isArray(draft.auditoria)?draft.auditoria.slice():draft.auditoria};
@@ -4106,6 +4235,8 @@ async function finalizarReporteProduccion(){
     renderFormTab();
   }finally{
     guardandoRegistro=false;
+    _finalizandoReporte=false;
+    botonFinalizarOcupado(false);
   }
 }
 
@@ -6218,6 +6349,16 @@ function updateField(
     name === 'turno'
   ){
 
+    // 25/12/2026 · Al pasar un reporte a otro turno donde ya hay un reporte de la misma línea y fecha, se avisa antes (21/12: un reporte
+    // de Noche pasado a DÍA quedó duplicado con el de Día y bloqueó su cierre).
+    const yaHay=bloqueReporte({turno:val})!==bloqueReporte({turno:previo})
+      ? loadRecords().find(x=>x && x.id!==draft.id && x.linea===draft.linea && x.fecha===draft.fecha && bloqueReporte(x)===bloqueReporte({turno:val}))
+      : null;
+    if(yaHay && typeof confirm==='function' && !confirm(`Ya existe un reporte ${yaHay.estadoRegistro==='FINALIZADO'?'FINALIZADO':'EN REGISTRO'} de ${draft.linea} · ${draft.fecha} · ${yaHay.turno}${yaHay.registradoPor?' ('+yaHay.registradoPor+')':''}.\n\nSi cambias este a ${val}, quedarán dos reportes del mismo turno y las producciones se pueden duplicar.\n\n¿Cambiar el turno de todos modos?`)){
+      draft.turno=previo;
+      renderFormTab();
+      return;
+    }
     draft.grupoTurno=grupoTurnoReporte(val);
 
     // Si el cuadro conserva las horas por defecto del turno anterior (nadie las editó), pasan a las del turno nuevo (p. ej. DÍA → NOCHE).
