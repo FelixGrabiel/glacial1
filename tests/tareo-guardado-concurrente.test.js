@@ -48,6 +48,8 @@ const persona=(cl,id,clave)=>{const t=cl.vista().find(x=>x.id===id);return t&&t.
      ok(persona(a,'tareo-1','T0').horaSalida==='17:00',M+'3. la salida que llegó primero (17:00) no se pisa en silencio');
      ok(opB&&opB.estado==='conflicto'&&/Otro usuario cambió horaSalida a «17:00»/.test(opB.error),M+'3. B ve «Conflicto: revisar» con el valor del otro usuario');
      ok(b.sb.TareoEd.sinConfirmar().length===1,M+'3. el cambio de B se conserva como pendiente de revisión (no se descarta)');
+     b.log.confirmas.length=0;
+     ok(b.sb.TareoEd.avisoSalida()===''&&b.sb.confirmarAbandonoRotacionPendiente()===true&&b.log.confirmas.length===0,M+'3. un conflicto (que esperar no resuelve) no bloquea la salida con el aviso');
      b.sb.TareoEd.reintentar();await espera(500);
      ok(persona(a,'tareo-1','T0').horaSalida==='17:30'&&b.sb.TareoEd.sinConfirmar().length===0,M+'3. Reintentar tras revisar deja el valor de B (decisión explícita)');}
 
@@ -83,6 +85,38 @@ const persona=(cl,id,clave)=>{const t=cl.vista().find(x=>x.id===id);return t&&t.
      ok(persona(a2,'tareo-1','T5').asistencia==='Asistió',M+'6/7. tras recargar con conexión: el pendiente se recupera y se guarda');
      ok(t1.personal.length===6&&t1.personal.filter(p=>a2.sb.tareoClavePersona(p)==='T5').length===1,M+'6. se confirma una sola vez: sin filas duplicadas');
      ok(![...almacenA.keys()].some(k=>/pendientes/.test(k)),M+'6. confirmado: el pendiente se borra del equipo');}
+
+    /* 5b: aviso de salida mientras se guarda; un cambio de una persona que otro quitó del tareo no queda atascado tras recargar */
+    {const almacenA=new Map();
+     const {nube,a}=montar({porDocumento,almacenA});
+     nube.caida=true;nube.codigoCaida='unavailable';
+     a.sb.tareoMarcarAsistio('T4');
+     await espera(400);
+     const av=a.sb.TareoEd.avisoSalida();
+     ok(/1 cambio\(s\) del tareo/.test(av)&&/sin conexión/.test(av),M+'5b. sin conexión: el aviso de salida dice cuántos cambios se están guardando');
+     a.log.confirmas.length=0;
+     ok(a.sb.confirmarAbandonoRotacionPendiente()===true&&a.log.confirmas.length===1,M+'5b. al navegar se pregunta antes de salir');
+     // otro usuario (o una depuración de duplicados) quita a T4 del tareo; luego el equipo recarga con red
+     nube.caida=false;
+     const doc=nube.items.find(x=>x.id==='tareo-1');doc.personal=doc.personal.filter(p=>p.trabajadorId!=='T4');
+     const a2=cargarCliente(nube,{usuario:'ana-sup',almacen:almacenA});a2.abrir('tareo-1');
+     nube.oyentes.forEach(f=>f(clonar(nube.items)));
+     await espera(500);
+     ok(a2.sb.TareoEd.sinConfirmar().length===0,M+'5b. el cambio de una persona que ya no está se descarta: no queda «sin confirmar» para siempre');
+     ok(![...almacenA.keys()].some(k=>/pendientes/.test(k)),M+'5b. y se borra del equipo (antes se renovaba en cada recarga)');
+     a2.log.confirmas.length=0;
+     ok(a2.sb.confirmarAbandonoRotacionPendiente()===true&&a2.log.confirmas.length===0,M+'5b. sin nada por guardar, salir no muestra el aviso');}
+
+    /* 3c: «Descartar» quita el conflicto y deja el valor de la nube */
+    {const {a,b}=montar({porDocumento,latenciaCommit:10});
+     a.sb.tareoMarcarAsistio('T2');await espera(300);a.abrir('tareo-1');b.abrir('tareo-1');
+     a.sb.actualizarHoraSalidaTareo('T2','17:00');b.sb.actualizarHoraSalidaTareo('T2','17:30');
+     await espera(600);
+     const opB=b.sb.TareoEd.estado().find(o=>o.estado==='conflicto');
+     ok(!!opB,M+'3c. hay un conflicto para descartar');
+     if(opB)b.sb.TareoEd.descartarFila(opB.tareoId,opB.claveFila);
+     await espera(100);
+     ok(b.sb.TareoEd.sinConfirmar().length===0&&persona(a,'tareo-1','T2').horaSalida==='17:00',M+'3c. Descartar lo quita de pendientes y se mantiene lo guardado en la nube');}
 
     /* 8: pulsar varias veces */
     {const {nube,a}=montar({porDocumento});

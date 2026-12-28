@@ -125,16 +125,10 @@ window.addEventListener('beforeunload', function(evento){
 
 function confirmarAbandonoRotacionPendiente(){
 
-    // Cambios del tareo todavía no confirmados en la nube (45-tareo-edicion-continua.js): se avisa antes de salir.
-    if(window.TareoEd && window.TareoEd.sinConfirmar().length){
-
-        const salir = confirm(
-            'Hay cambios del tareo que todavía no se confirmaron en la nube.\n\n' +
-            'Si sales ahora podrías perderlos. ¿Salir de todas formas?'
-        );
-
-        if(!salir) return false;
-    }
+    // Cambios del tareo que todavía se están guardando (45-tareo-edicion-continua.js): se avisa antes de salir.
+    // Solo los que esperar puede salvar; un conflicto o un cambio imposible de guardar no bloquea la navegación.
+    const avisoTareo = window.TareoEd && typeof window.TareoEd.avisoSalida === 'function' ? window.TareoEd.avisoSalida() : '';
+    if(avisoTareo && !confirm(avisoTareo)) return false;
 
     if(!window._tareoRotacionPendiente){
         return true;

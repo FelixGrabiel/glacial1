@@ -271,6 +271,35 @@
     return op;
   }
   const sinConfirmar = tareoId => ops.filter(o => o.estado !== 'guardado' && (!tareoId || o.tareoId === tareoId));
+  /* Cambios que TODAVÍA se pueden guardar quedándose en la pantalla (enviándose o a la espera de reintentar). Los conflictos y los
+     errores de permisos/tamaño no se resuelven esperando: se muestran en la fila con Reintentar/Descartar y no bloquean la salida. */
+  const porGuardar = tareoId => ops.filter(o => (!tareoId || o.tareoId === tareoId) && (o.estado === 'pendiente' || o.estado === 'guardando' ||
+    (o.estado === 'error' && o.tipoError !== 'permisos' && o.tipoError !== 'tamano')));
+  /* Texto del aviso al salir; '' si no hay nada que esperar. */
+  function avisoSalida(){
+    const l = porGuardar();
+    if(!l.length) return '';
+    const nombres = [...new Set(l.map(o => o.nombre).filter(Boolean))];
+    const quien = nombres.length ? ' (' + nombres.slice(0, 3).join(', ') + (nombres.length > 3 ? ' y ' + (nombres.length - 3) + ' más' : '') + ')' : '';
+    const sinRed = l.some(o => o.tipoError === 'sin_conexion');
+    return 'Hay ' + l.length + ' cambio(s) del tareo' + quien + ' que todavía se están guardando en la nube' + (sinRed ? ' (sin conexión)' : '') + '.\n\n' +
+      'Espera unos segundos a que aparezca «Guardado en la nube ✓». Si sales ahora podrías perderlos. ¿Salir de todas formas?';
+  }
+  /* Quita a mano un cambio que no se puede guardar (conflicto o error). */
+  function descartarFila(tareoId, claveFila){
+    for(let i = ops.length - 1; i >= 0; i--){
+      const o = ops[i];
+      if(o.tareoId === tareoId && o.claveFila === claveFila && (o.estado === 'conflicto' || o.estado === 'error')) ops.splice(i, 1);
+    }
+    notificar();
+  }
+  function descartarNoGuardables(tareoId){
+    for(let i = ops.length - 1; i >= 0; i--){
+      const o = ops[i];
+      if((!tareoId || o.tareoId === tareoId) && (o.estado === 'conflicto' || (o.estado === 'error' && (o.tipoError === 'permisos' || o.tipoError === 'tamano')))) ops.splice(i, 1);
+    }
+    notificar();
+  }
   const hayOpsSinEnviar = tareoId => ops.some(o => o.estado === 'pendiente' && (!tareoId || o.tareoId === tareoId));
   const hayPendientes = () => sinConfirmar().length > 0 || (typeof window._tareoEscriturasPendientes === 'number' && window._tareoEscriturasPendientes > 0);
 
@@ -324,7 +353,14 @@
             ' mientras editabas; se conservó su valor. Revisa y pulsa Reintentar si quieres dejar el tuyo.';
           r.op.forzar = false;
         }else if(r.ok){ r.op.estado = 'guardado'; r.op.tGuardado = ahora; r.op.error = ''; r.op.tipoError = ''; }
-        else{
+        else if(r.motivo === 'tareo_no_encontrado' || (r.motivo === 'no_encontrada' && r.op.restaurada)){
+          // El tareo ya no existe, o la persona ya no está en él desde una sesión anterior (otro usuario la quitó, o se depuró un duplicado):
+          // no hay dónde guardar el cambio y reintentar nunca lo resolverá. Antes quedaba para siempre como «sin confirmar» (24 h en este
+          // equipo, renovándose) y el aviso de salida aparecía en cada navegación. Se descarta y queda constancia en la consola.
+          r.op.estado = 'descartado';
+          console.warn('Tareo: se descartó un cambio de ' + (r.op.nombre || r.op.clave) + ' en ' + r.op.tareoId + ' porque ' +
+            (r.motivo === 'tareo_no_encontrado' ? 'el tareo ya no existe.' : 'la persona ya no está en ese tareo.'));
+        }else{
           r.op.estado = 'conflicto'; r.op.tipoError = 'identidad';
           r.op.error = r.motivo === 'ambigua' ? 'La fila es ambigua (varias personas con la misma identificación).'
             : r.motivo === 'tareo_no_encontrado' ? 'El tareo ya no existe.' : 'No se encontró a la persona en el tareo guardado.';
@@ -339,6 +375,7 @@
       if(c.reintentable) programarReintento();
     }).finally(() => {
       window._tareoEscriturasPendientes = Math.max(0, (window._tareoEscriturasPendientes || 0) - 1);
+      for(let i = ops.length - 1; i >= 0; i--) if(ops[i].estado === 'descartado') ops.splice(i, 1);
       notificar();
       limpiarConfirmadas();
       if(hayOpsSinEnviar()) enviar();
@@ -390,7 +427,7 @@
     if(!guardadas.length) return;
     guardadas.forEach(g => {
       if(!g || ops.some(o => o.id === g.id)) return;            // la misma operación no se agrega dos veces
-      ops.push(Object.assign({}, g, {estado: 'pendiente', error: '', tGuardado: 0}));
+      ops.push(Object.assign({}, g, {estado: 'pendiente', error: '', tGuardado: 0, restaurada: true}));
       secuencia = Math.max(secuencia, guardadas.length);
     });
     console.info('Tareo: se recuperaron ' + guardadas.length + ' cambio(s) pendientes de sincronización de este equipo.');
@@ -553,6 +590,12 @@
         const b = document.createElement('button');
         b.type = 'button'; b.className = 'tar2-est-btn'; b.textContent = 'Reintentar';
         b.onclick = reintentar; sp.appendChild(b);
+        const fila = tr.getAttribute('data-tareo-fila'), tid = vista.tareoId;
+        const d = document.createElement('button');
+        d.type = 'button'; d.className = 'tar2-est-btn'; d.textContent = 'Descartar';
+        d.title = 'Quitar este cambio sin guardarlo (se mantiene lo que está en la nube)';
+        d.onclick = () => { if(confirm('¿Descartar el cambio pendiente de esta fila? Se mantendrá lo que está guardado en la nube.')) descartarFila(tid, fila); };
+        sp.appendChild(d);
       }
     });
     const g = document.getElementById('tareo-estado-guardado');
@@ -576,6 +619,12 @@
           const b = document.createElement('button');
           b.type = 'button'; b.className = 'tar2-est-btn'; b.textContent = 'Reintentar'; b.onclick = reintentar;
           g.appendChild(b);
+          if(conf.length || perm.length){
+            const tid = vista.tareoId, d = document.createElement('button');
+            d.type = 'button'; d.className = 'tar2-est-btn'; d.textContent = 'Descartar';
+            d.onclick = () => { if(confirm('¿Descartar los cambios que no se pudieron guardar? Se mantendrá lo que está guardado en la nube.')) descartarNoGuardables(tid); };
+            g.appendChild(d);
+          }
         }
       }
     }
@@ -592,7 +641,7 @@
 
   /* Avisa al cerrar la pestaña con cambios sin confirmar. */
   window.addEventListener('beforeunload', evento => {
-    if(sinConfirmar().length){ evento.preventDefault(); evento.returnValue = ''; return ''; }
+    if(porGuardar().length){ evento.preventDefault(); evento.returnValue = ''; return ''; }
   });
 
   function estilos(){
@@ -928,7 +977,7 @@
     registrarInclusion, inclusionesPara, aplicarInclusiones, personaDeInclusion,
     CAMPOS, nuevoTs, nuevoFilaId, clavesUnicas, claveFila, asegurarFilaIds, asignarIds, faltanIds, resolver, tsDe, mezclarPersona, mezclarListas, capturaTs,
     resetVista, deduplicarPersonal, captura, diferencias, aplicarMarcas, aplicarOp, registrarOp, enviar, reintentar, reconciliar, hayOpsSinEnviar, hayPendientes,
-    sinConfirmar, legacyIniciar, legacyTerminar, ordenarVista, reordenarVista, registrarRender, sincronizarVista, pintarEstados,
+    sinConfirmar, porGuardar, avisoSalida, descartarFila, descartarNoGuardables, legacyIniciar, legacyTerminar, ordenarVista, reordenarVista, registrarRender, sincronizarVista, pintarEstados,
     campoActivo, alCambiar, firma, estado: () => ops.map(o => Object.assign({}, o)),
     setClaveMain(ks){ vista.claveMain = ks.slice(); }
   };
