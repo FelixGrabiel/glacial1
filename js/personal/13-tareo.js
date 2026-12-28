@@ -7015,6 +7015,10 @@ function tareoHistorialCoincide(tareo, f) {
         if (f.estado === 'AUSENCIAS' && !c.ausencias) return false;
     }
 
+    // «Finalizar tareo»: finalizados (con finalizadoEn) o todavía sin finalizar.
+    if (f.estado === 'FINALIZADOS' && !tareoEstaFinalizado(tareo)) return false;
+    if (f.estado === 'SIN_FINALIZAR' && tareoEstaFinalizado(tareo)) return false;
+
     const q = tareoNormalizarTexto(f.texto);
 
     if (q) {
@@ -7033,6 +7037,27 @@ function tareoHistorialCoincide(tareo, f) {
     }
 
     return true;
+}
+
+/* ¿El supervisor pulsó «✅ Finalizar tareo»? (finalizarTareoActual guarda finalizadoEn). */
+function tareoEstaFinalizado(tareo) {
+    return Number((tareo && tareo.finalizadoEn) || 0) > 0;
+}
+
+/* Celda «Estado» del Historial: Finalizado (cuándo y quién) o En curso. */
+function tareoEstadoCeldaHistorial(tareo) {
+
+    if (!tareoEstaFinalizado(tareo)) {
+        return '<span class="tareo-fin-badge abierto" title="Todavía no se pulsó «Finalizar tareo»">En curso</span>';
+    }
+
+    const d = new Date(Number(tareo.finalizadoEn));
+    const dos = n => String(n).padStart(2, '0');
+    const cuando = dos(d.getDate()) + '/' + dos(d.getMonth() + 1) + ' ' + dos(d.getHours()) + ':' + dos(d.getMinutes());
+    const detalle = cuando + (tareo.finalizadoPor ? ' · ' + tareo.finalizadoPor : '');
+
+    return '<span class="tareo-fin-badge ok">✓ Finalizado</span>' +
+        '<small style="display:block;white-space:nowrap;margin-top:3px" class="small-muted">' + escaparHTML(detalle) + '</small>';
 }
 
 /* Celda «Por día» del Historial: cuántas personas por día tiene el tareo y, de cada una, su nombre y sus horas (o qué le falta). */
@@ -7232,6 +7257,8 @@ function renderHistorialTareo() {
                             <option value="PENDIENTES" ${tareoFiltroHistorial.estado === 'PENDIENTES' ? 'selected' : ''}>Con personal sin registrar</option>
                             <option value="TARDANZAS" ${tareoFiltroHistorial.estado === 'TARDANZAS' ? 'selected' : ''}>Con tardanzas</option>
                             <option value="AUSENCIAS" ${tareoFiltroHistorial.estado === 'AUSENCIAS' ? 'selected' : ''}>Con ausencias</option>
+                            <option value="FINALIZADOS" ${tareoFiltroHistorial.estado === 'FINALIZADOS' ? 'selected' : ''}>Finalizados</option>
+                            <option value="SIN_FINALIZAR" ${tareoFiltroHistorial.estado === 'SIN_FINALIZAR' ? 'selected' : ''}>Sin finalizar</option>
                         </select>
                     </div>
 
@@ -7259,6 +7286,7 @@ function renderHistorialTareo() {
                                         <th>Fecha</th>
                                         <th>Área</th>
                                         <th>Turno</th>
+                                        <th>Estado</th>
                                         <th>Personal</th>
                                         <th>Presentes</th>
                                         <th>Ausencias</th>
@@ -7302,6 +7330,10 @@ function renderHistorialTareo() {
                                                         <span class="tareo-shift-badge ${tareo.turno === 'Noche' ? 'night' : 'day'}">
                                                             ${escaparHTML(tareo.turno)}
                                                         </span>
+                                                    </td>
+
+                                                    <td>
+                                                        ${tareoEstadoCeldaHistorial(tareo)}
                                                     </td>
 
                                                     <td>${c.total}</td>
