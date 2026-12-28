@@ -2548,7 +2548,7 @@ function crearPersonalTareo(
 
     // Personas que ya no trabajan (exclusión permanente de un tareo anterior de esta área): no se vuelven a traer.
     const excluida = window.TareoEd
-        ? window.TareoEd.filtroExclusion({ id: '', area: areaTareo, fecha })
+        ? window.TareoEd.filtroExclusion({ id: '', area: areaTareo, fecha, turno: normalizarTurno(turno) || 'Día' })
         : () => false;
 
     const base = baseBruta.filter(trabajador => !excluida(trabajador));
@@ -2560,6 +2560,16 @@ function crearPersonalTareo(
                 areaTareo
             )
         );
+
+    /*
+       28/12/2026: personas agregadas con «Agregar personal · Desde una fecha en adelante» antes de que existiera este tareo
+       (no están en la rotación). Antes no llegaban a los tareos creados después.
+    */
+    if (window.TareoEd && typeof window.TareoEd.aplicarInclusiones === 'function') {
+        const borrador = { id: '', area: areaTareo, fecha, turno: normalizarTurno(turno) || 'Día', personal };
+        window.TareoEd.aplicarInclusiones(borrador);
+        return ordenarPersonalTareo(borrador.personal);
+    }
 
     return ordenarPersonalTareo(
         personal
@@ -4096,6 +4106,16 @@ function tareoAbrir(area, fecha, turno) {
                 : area === 'Maquinistas'
                     ? tareoSincronizarPersonalMaquinistas(existente)
                     : tareoSincronizarPersonalMantenimiento(existente);
+
+        // Reglas «Desde una fecha en adelante» registradas después de crear este tareo (o antes de este arreglo, si se repiten).
+        if (
+            window.TareoEd &&
+            typeof window.TareoEd.aplicarInclusiones === 'function' &&
+            tareoPuedeEditar(tareoActualizado) &&
+            window.TareoEd.aplicarInclusiones(tareoActualizado)
+        ) {
+            guardarTareoEnMemoria(tareoActualizado);
+        }
 
         tareoActualId = tareoActualizado.id;
 
