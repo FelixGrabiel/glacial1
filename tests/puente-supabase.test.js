@@ -564,6 +564,30 @@ const ids = l => (l || []).map(x => x.id).join(',');
        'ante textos con letras (otro orden en la base), tipos distintos u objetos decide el servidor (se vuelve a consultar)');
   }
 
+  /* 28/12/2026 (sistema lento): el cambio de UN documento ya no repite la consulta entera; se lee solo ese documento. */
+  {
+    const S = crearServidor(), A = crearDispositivo(S, 'A'), B = crearDispositivo(S, 'B');
+    for (let i = 1; i <= 3; i++) await A.db.collection('tareos').doc('t' + i).set({ fecha: '2026-12-2' + i, personal: [{ id: 'p' + i, n: 'X' }] });
+    await quieto(60);
+    const vistas = [];
+    B.db.collection('tareos').onSnapshot(s => vistas.push({ ids: s.docs.map(d => d.id).join(), t2: (s.docs.find(d => d.id === 't2') || { data: () => ({}) }).data(), cambios: s.docChanges().map(c => c.type + ':' + c.doc.id).join() }));
+    await quieto(80);
+    const c0 = B.llamadas.fs_consulta || 0, a0 = A.llamadas.fs_consulta || 0;
+    await A.db.collection('tareos').doc('t2').update({ estado: 'cerrado' });
+    await quieto(120);
+    const u = vistas[vistas.length - 1];
+    ok((B.llamadas.fs_consulta || 0) === c0 && u.t2.estado === 'cerrado' && u.ids === 't1,t2,t3' && u.cambios === 'modified:t2',
+      'un guardado de un tareo llega a la consulta de otro equipo sin repetirla entera (' + ((B.llamadas.fs_consulta || 0) - c0) + ' consultas extra)');
+    ok(Array.isArray(u.t2.personal) && u.t2.personal.length === 1 && u.t2.personal[0].id === 'p2', 'el documento releído trae sus listas como la consulta');
+    await A.db.collection('tareos').doc('t3').delete();
+    await quieto(120);
+    ok(vistas[vistas.length - 1].ids === 't1,t2' && (B.llamadas.fs_consulta || 0) === c0, 'un documento borrado sale de la consulta sin repetirla');
+    await A.db.collection('tareos').doc('t0').set({ fecha: '2026-12-20' });
+    await quieto(120);
+    ok(vistas[vistas.length - 1].ids === 't0,t1,t2', 'un documento nuevo entra en su lugar (aquí sí se repite la consulta)');
+    ok((A.llamadas.fs_consulta || 0) === a0, 'los guardados propios tampoco repiten las consultas del equipo que guarda');
+  }
+
   console.log(fallas ? '\n✘ ' + fallas + ' falla(s)' : '\n✔ Puente Supabase: todas las pruebas pasaron');
   process.exit(fallas ? 1 : 0);
 })().catch(e => { console.error('ERROR EN LA PRUEBA', e); process.exit(1); });
