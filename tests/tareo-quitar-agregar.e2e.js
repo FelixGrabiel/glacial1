@@ -95,6 +95,31 @@ const ok = (c, t) => { console.log((c ? '✔ ' : '✘ FALLA ') + t); if (!c) fal
   await montar();
   await P.evaluate(() => { tareoActualId = 'm0'; tareoAbrirAgregarPersonal(); document.getElementById('tareo-agregar-select').value = 'w9'; tareoAgregarPersonal(); });
   ok(await tiene('m0', 'Zoe Nueva') && !(await tiene('m-1', 'Zoe Nueva')) && !(await tiene('m1', 'Zoe Nueva')), '«solo este tareo»: se agrega únicamente aquí (comportamiento anterior)');
+  /* ---------- Agregar: buscador de «Ya registrado» ---------- */
+  await montar();
+  await P.evaluate(() => {
+    _workersCache.push({ id: 'w10', nombre: 'Ana María Peña', dni: '47000002', cargo: 'Técnico electricista', estado: 'Activo', area: 'Mantenimiento' },
+      { id: 'w11', nombre: 'Bruno Díaz', dni: '47000003', cargo: 'Técnico', estado: 'Activo', area: 'Mantenimiento' });
+    tareoActualId = 'm0'; tareoAbrirAgregarPersonal();
+  });
+  const opciones = () => P.evaluate(() => [...document.querySelectorAll('#tareo-agregar-select option')].map(o => o.textContent.split(' — ')[0]));
+  ok(await P.evaluate(() => document.activeElement && document.activeElement.id === 'tareo-agregar-buscar'), 'el buscador aparece y queda listo para escribir');
+  ok((await opciones()).length === 3, 'sin texto muestra a todos los disponibles');
+  await P.fill('#tareo-agregar-buscar', 'pena ana');
+  ok(JSON.stringify(await opciones()) === '["Ana María Peña"]', 'busca por nombre sin tildes, sin mayúsculas y en cualquier orden');
+  ok(/1 de 3/.test(await P.evaluate(() => document.getElementById('tareo-agregar-conteo').innerText)), 'el conteo dice cuántos coinciden');
+  await P.fill('#tareo-agregar-buscar', '47000003');
+  ok(JSON.stringify(await opciones()) === '["Bruno Díaz"]', 'busca por DNI');
+  await P.fill('#tareo-agregar-buscar', 'electricista');
+  ok(JSON.stringify(await opciones()) === '["Ana María Peña"]', 'busca por cargo');
+  await P.evaluate(() => tareoAgregarPersonal());
+  ok(await tiene('m0', 'Ana María Peña') && !(await tiene('m0', 'Bruno Díaz')), 'agrega a la persona encontrada');
+  await P.evaluate(() => { tareoAbrirAgregarPersonal(); });
+  await P.fill('#tareo-agregar-buscar', 'nadie así');
+  ok(await P.evaluate(() => /Sin coincidencias/.test(document.getElementById('tareo-agregar-select').innerText)), 'sin coincidencias lo dice');
+  const antes = await P.evaluate(() => obtenerTareos().find(t => t.id === 'm0').personal.length);
+  await P.evaluate(() => tareoAgregarPersonal());
+  ok(await P.evaluate(n => obtenerTareos().find(t => t.id === 'm0').personal.length === n && window.__alertas.some(a => /Elige un trabajador/.test(a)), antes), 'sin coincidencias no agrega a nadie y avisa');
   // El guardado en la nube es un simulador sin respuesta en esta prueba (error conocido del propio simulador); cualquier otro error sí cuenta.
   const errores = D.errores.filter(e => !/error guardando \(validacion\)/.test(e));
   ok(errores.length === 0, 'sin errores de consola' + (errores.length ? ' → ' + errores.slice(0, 3).join(' | ') : ''));
