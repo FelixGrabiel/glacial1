@@ -618,7 +618,10 @@
      ========================================================= */
   const idsDe = p => (typeof tareoIdentidades === 'function' ? tareoIdentidades(p) : []);
   const entradasDe = t => (t && Array.isArray(t.personalExcluido) ? t.personalExcluido : []);
-  /* Devuelve una función persona → ¿excluida? para un tareo (existente o un {area, fecha} de un tareo por crear). */
+  /* Una regla «incluir desde» de un solo turno (e.turno) no cuenta para tareos del otro turno. Si el turno del tareo no se conoce, cuenta. */
+  const turnoNorm = t => (typeof normalizarTurno === 'function' ? normalizarTurno(t) : String(t || ''));
+  const turnoDeReglaAplica = (e, tareo) => !(e && e.incluir && e.turno && tareo && tareo.turno && turnoNorm(e.turno) !== turnoNorm(tareo.turno));
+  /* Devuelve una función persona → ¿excluida? para un tareo (existente o un {area, fecha, turno} de un tareo por crear). */
   function filtroExclusion(tareo){
     const candidatas = [];
     try{
@@ -626,7 +629,7 @@
       entradasDe(tareo).forEach(e => candidatas.push(e));
       if(!(tareo && tareo._soloPropias)) obtenerTareos().forEach(t => {
         if(!t || t.id === (tareo && tareo.id) || tareoAreaDe(t) !== area) return;
-        entradasDe(t).forEach(e => { if(e && e.permanente && String(tareo.fecha || '') >= String(e.desde || '')) candidatas.push(e); });
+        entradasDe(t).forEach(e => { if(e && e.permanente && String(tareo.fecha || '') >= String(e.desde || '') && turnoDeReglaAplica(e, tareo)) candidatas.push(e); });
       });
     }catch(_){ /* sin exclusiones */ }
     if(!candidatas.length) return () => false;
@@ -827,6 +830,75 @@
       tareo.personalExcluido = [...entradasDe(tareo), {clave: claveBase(base), ids, nombre: base.nombre || '', en: nuevoTs(), activa: false, permanente: false, desde: tareo.fecha}];
     }
   }
+  /* =========================================================
+     INCLUIR DESDE UNA FECHA (28/12/2026)
+     ---------------------------------------------------------
+     «Agregar personal · Desde una fecha en adelante» llegaba solo a los tareos YA creados; los que se creaban después salían de la
+     rotación y la persona no aparecía. Ahora además queda una REGLA en el tareo donde se agregó: una entrada más de
+     personalExcluido con incluir:true y activa:false (así no excluye, viaja y se mezcla igual que las bajas, y «la más nueva por
+     persona gana»: una baja posterior la anula y ella anula una baja anterior). Lleva los datos de la persona, desde y turno
+     ('' = ambos turnos). Cada tareo de esa área con fecha >= desde (y del turno, si se eligió uno) la recibe al crearse o al abrirse.
+     ========================================================= */
+  function registrarInclusion(tareo, base, opc){
+    if(!tareo || !base) return null;
+    const o = opc || {};
+    const ids = idsDe(base);
+    if(!ids.length) return null;
+    const entrada = {
+      clave: claveBase(base), ids, incluir: true, activa: false, permanente: true,
+      desde: String(o.desde || tareo.fecha || ''), turno: o.turno ? turnoNorm(o.turno) : '',
+      trabajadorId: base.trabajadorId || base.id || '', nombre: base.nombre || '', dni: base.dni || '', tipoDocumento: base.tipoDocumento || '',
+      cargo: base.cargo || '', linea: base.linea || '', nuevoIngreso: !!o.nuevoIngreso, por: o.por || '', en: nuevoTs()
+    };
+    // Una sola entrada por persona en este tareo (la clave identifica la fila guardada): la nueva reemplaza a las anteriores.
+    tareo.personalExcluido = [...entradasDe(tareo).filter(e => !(e && (e.ids || []).some(i => ids.includes(i)))), entrada];
+    return entrada;
+  }
+  /* Reglas «incluir» que alcanzan a un tareo (existente o {area, fecha, turno} por crear) y que no anuló una baja/quitar más nueva. */
+  function inclusionesPara(tareo){
+    if(!tareo) return [];
+    const area = typeof tareoAreaDe === 'function' ? tareoAreaDe(tareo) : tareo.area;
+    const fecha = String(tareo.fecha || '');
+    const reglas = [];
+    try{
+      obtenerTareos().forEach(t => {
+        if(!t || tareoAreaDe(t) !== area) return;
+        entradasDe(t).forEach(e => {
+          if(!e || !e.incluir || !e.permanente || e.activa) return;
+          if(!fecha || fecha < String(e.desde || '9999') || !turnoDeReglaAplica(e, tareo)) return;
+          const i = reglas.findIndex(x => (x.ids || []).some(id => (e.ids || []).includes(id)));
+          if(i < 0) reglas.push(e); else if(num(e.en) > num(reglas[i].en)) reglas[i] = e;
+        });
+      });
+    }catch(_){ return []; }
+    if(!reglas.length) return [];
+    const excluida = filtroExclusion(tareo);
+    return reglas.filter(e => !excluida({trabajadorId: e.trabajadorId, nombre: e.nombre, dni: e.dni, tipoDocumento: e.tipoDocumento}));
+  }
+  /* Persona de tareo armada desde una regla «incluir» (queda como agregada a mano, así la sincronización con la rotación la conserva). */
+  function personaDeInclusion(e, area){
+    const p = tareoNuevaPersona({trabajadorId: e.trabajadorId, nombre: e.nombre, dni: e.dni, tipoDocumento: e.tipoDocumento, cargo: e.cargo, linea: e.linea}, area);
+    p.agregadoManual = true; p.nuevoIngreso = !!e.nuevoIngreso; p.agregadoPor = e.por || ''; p.agregadoEn = num(e.en) || Date.now();
+    p.incluidoDesde = e.desde || '';
+    p.actualizadoEn = nuevoTs();
+    return p;
+  }
+  /* Agrega a un tareo las personas de las reglas «incluir» que todavía no están. Devuelve cuántas agregó (no guarda). */
+  function aplicarInclusiones(tareo){
+    if(!tareo) return 0;
+    const area = typeof tareoAreaDe === 'function' ? tareoAreaDe(tareo) : tareo.area;
+    const lista = Array.isArray(tareo.personal) ? tareo.personal : [];
+    const nuevas = [];
+    inclusionesPara(tareo).forEach(e => {
+      const base = {trabajadorId: e.trabajadorId, nombre: e.nombre, dni: e.dni, tipoDocumento: e.tipoDocumento};
+      const esta = x => (typeof tareoMismaPersonaFlexible === 'function' && tareoMismaPersonaFlexible(x, base)) || idsDe(x).some(i => (e.ids || []).includes(i));
+      if(lista.some(esta) || nuevas.some(esta)) return;
+      nuevas.push(personaDeInclusion(e, area));
+    });
+    if(nuevas.length) tareo.personal = typeof ordenarPersonalTareo === 'function' ? ordenarPersonalTareo([...lista, ...nuevas]) : [...lista, ...nuevas];
+    return nuevas.length;
+  }
+
   function htmlQuitados(tareo){
     const lista = entradasDe(tareo).filter(e => e && e.activa);
     if(!lista.length) return '';
@@ -853,6 +925,7 @@
 
   window.TareoEd = {
     filtroExclusion, mezclarExcluidos, filtrarExcluidos, quitarPersonal, ejecutarQuitar: (clave, opc) => quitarPersonal(clave, opc || {alcance: 'este'}), alcanceQuitar, qmAlcance, qmFecha, qmCerrar, qmConfirmar, restaurarPersona, levantarExclusion, htmlQuitados, descartarOps,
+    registrarInclusion, inclusionesPara, aplicarInclusiones, personaDeInclusion,
     CAMPOS, nuevoTs, nuevoFilaId, clavesUnicas, claveFila, asegurarFilaIds, asignarIds, faltanIds, resolver, tsDe, mezclarPersona, mezclarListas, capturaTs,
     resetVista, deduplicarPersonal, captura, diferencias, aplicarMarcas, aplicarOp, registrarOp, enviar, reintentar, reconciliar, hayOpsSinEnviar, hayPendientes,
     sinConfirmar, legacyIniciar, legacyTerminar, ordenarVista, reordenarVista, registrarRender, sincronizarVista, pintarEstados,

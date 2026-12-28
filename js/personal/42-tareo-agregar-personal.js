@@ -7,7 +7,8 @@
      · "Personal nuevo": alguien que acaba de ingresar y todavía no está
        registrado. Se pide nombre, DNI, cargo y línea (Producción).
    La persona se agrega a este tareo y, si se elige «desde una fecha en adelante», también a los tareos ya creados de la misma
-   área desde esa fecha (este turno o ambos; no duplica y respeta tareos cerrados y permisos). No crea ni cambia trabajadores:
+   área desde esa fecha (este turno o ambos; no duplica y respeta tareos cerrados y permisos) y, desde el 28/12/2026, a los que
+   se creen después: queda una regla «incluir» en este tareo (ver TareoEd.registrarInclusion en 45). No crea ni cambia trabajadores:
    RRHH la verá en Incidencias del Excel como "sin cargo verificado" hasta
    que la registre en Trabajadores (se enlaza luego por DNI).
 
@@ -65,7 +66,7 @@
     let t='Se agregará a este tareo y a '+n+' tareo'+(n===1?'':'s')+' más ya creado'+(n===1?'':'s')+' de '+tareoAreaDe(tareo)+' desde el '+(typeof formatearFecha==='function'?formatearFecha(alcance.desde):alcance.desde)+
       (alcance.turnos==='este'?' (solo turno '+normalizarTurno(tareo.turno)+')':' (ambos turnos)')+'. Donde ya esté, no se duplica.';
     if(o.bloqueados)t+=' '+o.bloqueados+' cerrado'+(o.bloqueados===1?'':'s')+' o sin permiso no se tocan.';
-    return t+' Los tareos que se creen después se arman con la rotación.';
+    return t+' También quedará en los tareos que se creen después.';
   }
 
   function candidatosRegistrados(tareo){
@@ -248,6 +249,13 @@
     tareo.personal=tareo.personal||[];
     tareo.personal.push(persona);
     tareo.personal=ordenarPersonalTareo(tareo.personal);
+
+    // «Desde una fecha»: además queda una regla en este tareo para que los tareos que se creen (o abran) después también la tengan.
+    if(alcance.tipo==='desde'&&window.TareoEd&&typeof window.TareoEd.registrarInclusion==='function'){
+      window.TareoEd.registrarInclusion(tareo,base,{
+        desde:alcance.desde,turno:alcance.turnos==='este'?normalizarTurno(tareo.turno):'',por:nombreUsuario(),nuevoIngreso
+      });
+    }
 
     guardarTareoEnMemoria(tareo);
 
