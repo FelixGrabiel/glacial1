@@ -271,6 +271,35 @@
     return op;
   }
   const sinConfirmar = tareoId => ops.filter(o => o.estado !== 'guardado' && (!tareoId || o.tareoId === tareoId));
+  /* Cambios que TODAVÍA se pueden guardar quedándose en la pantalla (enviándose o a la espera de reintentar). Los conflictos y los
+     errores de permisos/tamaño no se resuelven esperando: se muestran en la fila con Reintentar/Descartar y no bloquean la salida. */
+  const porGuardar = tareoId => ops.filter(o => (!tareoId || o.tareoId === tareoId) && (o.estado === 'pendiente' || o.estado === 'guardando' ||
+    (o.estado === 'error' && o.tipoError !== 'permisos' && o.tipoError !== 'tamano')));
+  /* Texto del aviso al salir; '' si no hay nada que esperar. */
+  function avisoSalida(){
+    const l = porGuardar();
+    if(!l.length) return '';
+    const nombres = [...new Set(l.map(o => o.nombre).filter(Boolean))];
+    const quien = nombres.length ? ' (' + nombres.slice(0, 3).join(', ') + (nombres.length > 3 ? ' y ' + (nombres.length - 3) + ' más' : '') + ')' : '';
+    const sinRed = l.some(o => o.tipoError === 'sin_conexion');
+    return 'Hay ' + l.length + ' cambio(s) del tareo' + quien + ' que todavía se están guardando en la nube' + (sinRed ? ' (sin conexión)' : '') + '.\n\n' +
+      'Espera unos segundos a que aparezca «Guardado en la nube ✓». Si sales ahora podrías perderlos. ¿Salir de todas formas?';
+  }
+  /* Quita a mano un cambio que no se puede guardar (conflicto o error). */
+  function descartarFila(tareoId, claveFila){
+    for(let i = ops.length - 1; i >= 0; i--){
+      const o = ops[i];
+      if(o.tareoId === tareoId && o.claveFila === claveFila && (o.estado === 'conflicto' || o.estado === 'error')) ops.splice(i, 1);
+    }
+    notificar();
+  }
+  function descartarNoGuardables(tareoId){
+    for(let i = ops.length - 1; i >= 0; i--){
+      const o = ops[i];
+      if((!tareoId || o.tareoId === tareoId) && (o.estado === 'conflicto' || (o.estado === 'error' && (o.tipoError === 'permisos' || o.tipoError === 'tamano')))) ops.splice(i, 1);
+    }
+    notificar();
+  }
   const hayOpsSinEnviar = tareoId => ops.some(o => o.estado === 'pendiente' && (!tareoId || o.tareoId === tareoId));
   const hayPendientes = () => sinConfirmar().length > 0 || (typeof window._tareoEscriturasPendientes === 'number' && window._tareoEscriturasPendientes > 0);
 
@@ -324,7 +353,14 @@
             ' mientras editabas; se conservó su valor. Revisa y pulsa Reintentar si quieres dejar el tuyo.';
           r.op.forzar = false;
         }else if(r.ok){ r.op.estado = 'guardado'; r.op.tGuardado = ahora; r.op.error = ''; r.op.tipoError = ''; }
-        else{
+        else if(r.motivo === 'tareo_no_encontrado' || (r.motivo === 'no_encontrada' && r.op.restaurada)){
+          // El tareo ya no existe, o la persona ya no está en él desde una sesión anterior (otro usuario la quitó, o se depuró un duplicado):
+          // no hay dónde guardar el cambio y reintentar nunca lo resolverá. Antes quedaba para siempre como «sin confirmar» (24 h en este
+          // equipo, renovándose) y el aviso de salida aparecía en cada navegación. Se descarta y queda constancia en la consola.
+          r.op.estado = 'descartado';
+          console.warn('Tareo: se descartó un cambio de ' + (r.op.nombre || r.op.clave) + ' en ' + r.op.tareoId + ' porque ' +
+            (r.motivo === 'tareo_no_encontrado' ? 'el tareo ya no existe.' : 'la persona ya no está en ese tareo.'));
+        }else{
           r.op.estado = 'conflicto'; r.op.tipoError = 'identidad';
           r.op.error = r.motivo === 'ambigua' ? 'La fila es ambigua (varias personas con la misma identificación).'
             : r.motivo === 'tareo_no_encontrado' ? 'El tareo ya no existe.' : 'No se encontró a la persona en el tareo guardado.';
@@ -339,6 +375,7 @@
       if(c.reintentable) programarReintento();
     }).finally(() => {
       window._tareoEscriturasPendientes = Math.max(0, (window._tareoEscriturasPendientes || 0) - 1);
+      for(let i = ops.length - 1; i >= 0; i--) if(ops[i].estado === 'descartado') ops.splice(i, 1);
       notificar();
       limpiarConfirmadas();
       if(hayOpsSinEnviar()) enviar();
@@ -390,7 +427,7 @@
     if(!guardadas.length) return;
     guardadas.forEach(g => {
       if(!g || ops.some(o => o.id === g.id)) return;            // la misma operación no se agrega dos veces
-      ops.push(Object.assign({}, g, {estado: 'pendiente', error: '', tGuardado: 0}));
+      ops.push(Object.assign({}, g, {estado: 'pendiente', error: '', tGuardado: 0, restaurada: true}));
       secuencia = Math.max(secuencia, guardadas.length);
     });
     console.info('Tareo: se recuperaron ' + guardadas.length + ' cambio(s) pendientes de sincronización de este equipo.');
@@ -553,6 +590,12 @@
         const b = document.createElement('button');
         b.type = 'button'; b.className = 'tar2-est-btn'; b.textContent = 'Reintentar';
         b.onclick = reintentar; sp.appendChild(b);
+        const fila = tr.getAttribute('data-tareo-fila'), tid = vista.tareoId;
+        const d = document.createElement('button');
+        d.type = 'button'; d.className = 'tar2-est-btn'; d.textContent = 'Descartar';
+        d.title = 'Quitar este cambio sin guardarlo (se mantiene lo que está en la nube)';
+        d.onclick = () => { if(confirm('¿Descartar el cambio pendiente de esta fila? Se mantendrá lo que está guardado en la nube.')) descartarFila(tid, fila); };
+        sp.appendChild(d);
       }
     });
     const g = document.getElementById('tareo-estado-guardado');
@@ -576,6 +619,12 @@
           const b = document.createElement('button');
           b.type = 'button'; b.className = 'tar2-est-btn'; b.textContent = 'Reintentar'; b.onclick = reintentar;
           g.appendChild(b);
+          if(conf.length || perm.length){
+            const tid = vista.tareoId, d = document.createElement('button');
+            d.type = 'button'; d.className = 'tar2-est-btn'; d.textContent = 'Descartar';
+            d.onclick = () => { if(confirm('¿Descartar los cambios que no se pudieron guardar? Se mantendrá lo que está guardado en la nube.')) descartarNoGuardables(tid); };
+            g.appendChild(d);
+          }
         }
       }
     }
@@ -592,7 +641,7 @@
 
   /* Avisa al cerrar la pestaña con cambios sin confirmar. */
   window.addEventListener('beforeunload', evento => {
-    if(sinConfirmar().length){ evento.preventDefault(); evento.returnValue = ''; return ''; }
+    if(porGuardar().length){ evento.preventDefault(); evento.returnValue = ''; return ''; }
   });
 
   function estilos(){
@@ -618,7 +667,10 @@
      ========================================================= */
   const idsDe = p => (typeof tareoIdentidades === 'function' ? tareoIdentidades(p) : []);
   const entradasDe = t => (t && Array.isArray(t.personalExcluido) ? t.personalExcluido : []);
-  /* Devuelve una función persona → ¿excluida? para un tareo (existente o un {area, fecha} de un tareo por crear). */
+  /* Una regla «incluir desde» de un solo turno (e.turno) no cuenta para tareos del otro turno. Si el turno del tareo no se conoce, cuenta. */
+  const turnoNorm = t => (typeof normalizarTurno === 'function' ? normalizarTurno(t) : String(t || ''));
+  const turnoDeReglaAplica = (e, tareo) => !(e && e.incluir && e.turno && tareo && tareo.turno && turnoNorm(e.turno) !== turnoNorm(tareo.turno));
+  /* Devuelve una función persona → ¿excluida? para un tareo (existente o un {area, fecha, turno} de un tareo por crear). */
   function filtroExclusion(tareo){
     const candidatas = [];
     try{
@@ -626,7 +678,7 @@
       entradasDe(tareo).forEach(e => candidatas.push(e));
       if(!(tareo && tareo._soloPropias)) obtenerTareos().forEach(t => {
         if(!t || t.id === (tareo && tareo.id) || tareoAreaDe(t) !== area) return;
-        entradasDe(t).forEach(e => { if(e && e.permanente && String(tareo.fecha || '') >= String(e.desde || '')) candidatas.push(e); });
+        entradasDe(t).forEach(e => { if(e && e.permanente && String(tareo.fecha || '') >= String(e.desde || '') && turnoDeReglaAplica(e, tareo)) candidatas.push(e); });
       });
     }catch(_){ /* sin exclusiones */ }
     if(!candidatas.length) return () => false;
@@ -827,6 +879,75 @@
       tareo.personalExcluido = [...entradasDe(tareo), {clave: claveBase(base), ids, nombre: base.nombre || '', en: nuevoTs(), activa: false, permanente: false, desde: tareo.fecha}];
     }
   }
+  /* =========================================================
+     INCLUIR DESDE UNA FECHA (28/12/2026)
+     ---------------------------------------------------------
+     «Agregar personal · Desde una fecha en adelante» llegaba solo a los tareos YA creados; los que se creaban después salían de la
+     rotación y la persona no aparecía. Ahora además queda una REGLA en el tareo donde se agregó: una entrada más de
+     personalExcluido con incluir:true y activa:false (así no excluye, viaja y se mezcla igual que las bajas, y «la más nueva por
+     persona gana»: una baja posterior la anula y ella anula una baja anterior). Lleva los datos de la persona, desde y turno
+     ('' = ambos turnos). Cada tareo de esa área con fecha >= desde (y del turno, si se eligió uno) la recibe al crearse o al abrirse.
+     ========================================================= */
+  function registrarInclusion(tareo, base, opc){
+    if(!tareo || !base) return null;
+    const o = opc || {};
+    const ids = idsDe(base);
+    if(!ids.length) return null;
+    const entrada = {
+      clave: claveBase(base), ids, incluir: true, activa: false, permanente: true,
+      desde: String(o.desde || tareo.fecha || ''), turno: o.turno ? turnoNorm(o.turno) : '',
+      trabajadorId: base.trabajadorId || base.id || '', nombre: base.nombre || '', dni: base.dni || '', tipoDocumento: base.tipoDocumento || '',
+      cargo: base.cargo || '', linea: base.linea || '', nuevoIngreso: !!o.nuevoIngreso, por: o.por || '', en: nuevoTs()
+    };
+    // Una sola entrada por persona en este tareo (la clave identifica la fila guardada): la nueva reemplaza a las anteriores.
+    tareo.personalExcluido = [...entradasDe(tareo).filter(e => !(e && (e.ids || []).some(i => ids.includes(i)))), entrada];
+    return entrada;
+  }
+  /* Reglas «incluir» que alcanzan a un tareo (existente o {area, fecha, turno} por crear) y que no anuló una baja/quitar más nueva. */
+  function inclusionesPara(tareo){
+    if(!tareo) return [];
+    const area = typeof tareoAreaDe === 'function' ? tareoAreaDe(tareo) : tareo.area;
+    const fecha = String(tareo.fecha || '');
+    const reglas = [];
+    try{
+      obtenerTareos().forEach(t => {
+        if(!t || tareoAreaDe(t) !== area) return;
+        entradasDe(t).forEach(e => {
+          if(!e || !e.incluir || !e.permanente || e.activa) return;
+          if(!fecha || fecha < String(e.desde || '9999') || !turnoDeReglaAplica(e, tareo)) return;
+          const i = reglas.findIndex(x => (x.ids || []).some(id => (e.ids || []).includes(id)));
+          if(i < 0) reglas.push(e); else if(num(e.en) > num(reglas[i].en)) reglas[i] = e;
+        });
+      });
+    }catch(_){ return []; }
+    if(!reglas.length) return [];
+    const excluida = filtroExclusion(tareo);
+    return reglas.filter(e => !excluida({trabajadorId: e.trabajadorId, nombre: e.nombre, dni: e.dni, tipoDocumento: e.tipoDocumento}));
+  }
+  /* Persona de tareo armada desde una regla «incluir» (queda como agregada a mano, así la sincronización con la rotación la conserva). */
+  function personaDeInclusion(e, area){
+    const p = tareoNuevaPersona({trabajadorId: e.trabajadorId, nombre: e.nombre, dni: e.dni, tipoDocumento: e.tipoDocumento, cargo: e.cargo, linea: e.linea}, area);
+    p.agregadoManual = true; p.nuevoIngreso = !!e.nuevoIngreso; p.agregadoPor = e.por || ''; p.agregadoEn = num(e.en) || Date.now();
+    p.incluidoDesde = e.desde || '';
+    p.actualizadoEn = nuevoTs();
+    return p;
+  }
+  /* Agrega a un tareo las personas de las reglas «incluir» que todavía no están. Devuelve cuántas agregó (no guarda). */
+  function aplicarInclusiones(tareo){
+    if(!tareo) return 0;
+    const area = typeof tareoAreaDe === 'function' ? tareoAreaDe(tareo) : tareo.area;
+    const lista = Array.isArray(tareo.personal) ? tareo.personal : [];
+    const nuevas = [];
+    inclusionesPara(tareo).forEach(e => {
+      const base = {trabajadorId: e.trabajadorId, nombre: e.nombre, dni: e.dni, tipoDocumento: e.tipoDocumento};
+      const esta = x => (typeof tareoMismaPersonaFlexible === 'function' && tareoMismaPersonaFlexible(x, base)) || idsDe(x).some(i => (e.ids || []).includes(i));
+      if(lista.some(esta) || nuevas.some(esta)) return;
+      nuevas.push(personaDeInclusion(e, area));
+    });
+    if(nuevas.length) tareo.personal = typeof ordenarPersonalTareo === 'function' ? ordenarPersonalTareo([...lista, ...nuevas]) : [...lista, ...nuevas];
+    return nuevas.length;
+  }
+
   function htmlQuitados(tareo){
     const lista = entradasDe(tareo).filter(e => e && e.activa);
     if(!lista.length) return '';
@@ -853,9 +974,10 @@
 
   window.TareoEd = {
     filtroExclusion, mezclarExcluidos, filtrarExcluidos, quitarPersonal, ejecutarQuitar: (clave, opc) => quitarPersonal(clave, opc || {alcance: 'este'}), alcanceQuitar, qmAlcance, qmFecha, qmCerrar, qmConfirmar, restaurarPersona, levantarExclusion, htmlQuitados, descartarOps,
+    registrarInclusion, inclusionesPara, aplicarInclusiones, personaDeInclusion,
     CAMPOS, nuevoTs, nuevoFilaId, clavesUnicas, claveFila, asegurarFilaIds, asignarIds, faltanIds, resolver, tsDe, mezclarPersona, mezclarListas, capturaTs,
     resetVista, deduplicarPersonal, captura, diferencias, aplicarMarcas, aplicarOp, registrarOp, enviar, reintentar, reconciliar, hayOpsSinEnviar, hayPendientes,
-    sinConfirmar, legacyIniciar, legacyTerminar, ordenarVista, reordenarVista, registrarRender, sincronizarVista, pintarEstados,
+    sinConfirmar, porGuardar, avisoSalida, descartarFila, descartarNoGuardables, legacyIniciar, legacyTerminar, ordenarVista, reordenarVista, registrarRender, sincronizarVista, pintarEstados,
     campoActivo, alCambiar, firma, estado: () => ops.map(o => Object.assign({}, o)),
     setClaveMain(ks){ vista.claveMain = ks.slice(); }
   };

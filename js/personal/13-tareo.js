@@ -125,16 +125,10 @@ window.addEventListener('beforeunload', function(evento){
 
 function confirmarAbandonoRotacionPendiente(){
 
-    // Cambios del tareo todavía no confirmados en la nube (45-tareo-edicion-continua.js): se avisa antes de salir.
-    if(window.TareoEd && window.TareoEd.sinConfirmar().length){
-
-        const salir = confirm(
-            'Hay cambios del tareo que todavía no se confirmaron en la nube.\n\n' +
-            'Si sales ahora podrías perderlos. ¿Salir de todas formas?'
-        );
-
-        if(!salir) return false;
-    }
+    // Cambios del tareo que todavía se están guardando (45-tareo-edicion-continua.js): se avisa antes de salir.
+    // Solo los que esperar puede salvar; un conflicto o un cambio imposible de guardar no bloquea la navegación.
+    const avisoTareo = window.TareoEd && typeof window.TareoEd.avisoSalida === 'function' ? window.TareoEd.avisoSalida() : '';
+    if(avisoTareo && !confirm(avisoTareo)) return false;
 
     if(!window._tareoRotacionPendiente){
         return true;
@@ -2548,7 +2542,7 @@ function crearPersonalTareo(
 
     // Personas que ya no trabajan (exclusión permanente de un tareo anterior de esta área): no se vuelven a traer.
     const excluida = window.TareoEd
-        ? window.TareoEd.filtroExclusion({ id: '', area: areaTareo, fecha })
+        ? window.TareoEd.filtroExclusion({ id: '', area: areaTareo, fecha, turno: normalizarTurno(turno) || 'Día' })
         : () => false;
 
     const base = baseBruta.filter(trabajador => !excluida(trabajador));
@@ -2560,6 +2554,16 @@ function crearPersonalTareo(
                 areaTareo
             )
         );
+
+    /*
+       28/12/2026: personas agregadas con «Agregar personal · Desde una fecha en adelante» antes de que existiera este tareo
+       (no están en la rotación). Antes no llegaban a los tareos creados después.
+    */
+    if (window.TareoEd && typeof window.TareoEd.aplicarInclusiones === 'function') {
+        const borrador = { id: '', area: areaTareo, fecha, turno: normalizarTurno(turno) || 'Día', personal };
+        window.TareoEd.aplicarInclusiones(borrador);
+        return ordenarPersonalTareo(borrador.personal);
+    }
 
     return ordenarPersonalTareo(
         personal
@@ -4096,6 +4100,16 @@ function tareoAbrir(area, fecha, turno) {
                 : area === 'Maquinistas'
                     ? tareoSincronizarPersonalMaquinistas(existente)
                     : tareoSincronizarPersonalMantenimiento(existente);
+
+        // Reglas «Desde una fecha en adelante» registradas después de crear este tareo (o antes de este arreglo, si se repiten).
+        if (
+            window.TareoEd &&
+            typeof window.TareoEd.aplicarInclusiones === 'function' &&
+            tareoPuedeEditar(tareoActualizado) &&
+            window.TareoEd.aplicarInclusiones(tareoActualizado)
+        ) {
+            guardarTareoEnMemoria(tareoActualizado);
+        }
 
         tareoActualId = tareoActualizado.id;
 
@@ -6995,6 +7009,10 @@ function tareoHistorialCoincide(tareo, f) {
         if (f.estado === 'AUSENCIAS' && !c.ausencias) return false;
     }
 
+    // «Finalizar tareo»: finalizados (con finalizadoEn) o todavía sin finalizar.
+    if (f.estado === 'FINALIZADOS' && !tareoEstaFinalizado(tareo)) return false;
+    if (f.estado === 'SIN_FINALIZAR' && tareoEstaFinalizado(tareo)) return false;
+
     const q = tareoNormalizarTexto(f.texto);
 
     if (q) {
@@ -7013,6 +7031,27 @@ function tareoHistorialCoincide(tareo, f) {
     }
 
     return true;
+}
+
+/* ¿El supervisor pulsó «✅ Finalizar tareo»? (finalizarTareoActual guarda finalizadoEn). */
+function tareoEstaFinalizado(tareo) {
+    return Number((tareo && tareo.finalizadoEn) || 0) > 0;
+}
+
+/* Celda «Estado» del Historial: Finalizado (cuándo y quién) o En curso. */
+function tareoEstadoCeldaHistorial(tareo) {
+
+    if (!tareoEstaFinalizado(tareo)) {
+        return '<span class="tareo-fin-badge abierto" title="Todavía no se pulsó «Finalizar tareo»">En curso</span>';
+    }
+
+    const d = new Date(Number(tareo.finalizadoEn));
+    const dos = n => String(n).padStart(2, '0');
+    const cuando = dos(d.getDate()) + '/' + dos(d.getMonth() + 1) + ' ' + dos(d.getHours()) + ':' + dos(d.getMinutes());
+    const detalle = cuando + (tareo.finalizadoPor ? ' · ' + tareo.finalizadoPor : '');
+
+    return '<span class="tareo-fin-badge ok">✓ Finalizado</span>' +
+        '<small style="display:block;white-space:nowrap;margin-top:3px" class="small-muted">' + escaparHTML(detalle) + '</small>';
 }
 
 /* Celda «Por día» del Historial: cuántas personas por día tiene el tareo y, de cada una, su nombre y sus horas (o qué le falta). */
@@ -7212,6 +7251,8 @@ function renderHistorialTareo() {
                             <option value="PENDIENTES" ${tareoFiltroHistorial.estado === 'PENDIENTES' ? 'selected' : ''}>Con personal sin registrar</option>
                             <option value="TARDANZAS" ${tareoFiltroHistorial.estado === 'TARDANZAS' ? 'selected' : ''}>Con tardanzas</option>
                             <option value="AUSENCIAS" ${tareoFiltroHistorial.estado === 'AUSENCIAS' ? 'selected' : ''}>Con ausencias</option>
+                            <option value="FINALIZADOS" ${tareoFiltroHistorial.estado === 'FINALIZADOS' ? 'selected' : ''}>Finalizados</option>
+                            <option value="SIN_FINALIZAR" ${tareoFiltroHistorial.estado === 'SIN_FINALIZAR' ? 'selected' : ''}>Sin finalizar</option>
                         </select>
                     </div>
 
@@ -7239,6 +7280,7 @@ function renderHistorialTareo() {
                                         <th>Fecha</th>
                                         <th>Área</th>
                                         <th>Turno</th>
+                                        <th>Estado</th>
                                         <th>Personal</th>
                                         <th>Presentes</th>
                                         <th>Ausencias</th>
@@ -7282,6 +7324,10 @@ function renderHistorialTareo() {
                                                         <span class="tareo-shift-badge ${tareo.turno === 'Noche' ? 'night' : 'day'}">
                                                             ${escaparHTML(tareo.turno)}
                                                         </span>
+                                                    </td>
+
+                                                    <td>
+                                                        ${tareoEstadoCeldaHistorial(tareo)}
                                                     </td>
 
                                                     <td>${c.total}</td>

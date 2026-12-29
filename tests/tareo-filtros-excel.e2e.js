@@ -27,7 +27,7 @@ const esperar = ms => new Promise(r => setTimeout(r, ms));
         Pp('a1', 'Ana Ruiz', 'Maquinista', { horaSalida: '15:16', observacion: 'Permiso para llegar 9:00' }), Pp('a2', 'Beto Soto', 'Operario', { linea: 'B7L', horaSalida: '14:00' }), Pp('a3', 'Cesar Paz', 'Operario', { asistencia: 'Falta injustificada', horaIngreso: '', horaSalida: '' }), Pp('a4', 'Dora Lima', 'Operario', { asistencia: '', horaIngreso: '', horaSalida: '' })] },
       { id: 'tm1', fecha: hoy, turno: 'Día', area: 'Mantenimiento', estado: 'Abierto', jornadaNormal: 8, creadoPor: 'admin', personal: [
         Pp('t1', 'Elmer Diaz', 'Técnico', { linea: 'Mtto', horaSalida: '15:45' })] },
-      { id: 'tp2', fecha: dia(3), turno: 'Noche', area: 'Producción', estado: 'Cerrado', jornadaNormal: 8, creadoPor: 'admin', personal: [Pp('b1', 'Fabio Gil', 'Operario', { horaIngreso: '19:00', horaSalida: '03:00' })] },
+      { id: 'tp2', fecha: dia(3), turno: 'Noche', area: 'Producción', estado: 'Cerrado', jornadaNormal: 8, creadoPor: 'admin', finalizadoEn: Date.now() - 3 * 864e5, finalizadoPor: 'Admin', personal: [Pp('b1', 'Fabio Gil', 'Operario', { horaIngreso: '19:00', horaSalida: '03:00' })] },
       { id: 'tp3', fecha: dia(40), turno: 'Día', area: 'Producción', estado: 'Cerrado', jornadaNormal: 8, creadoPor: 'admin', personal: [Pp('c1', 'Gina Roca', 'Operario')] }
     ];
     window.__dia3 = dia(3);
@@ -50,6 +50,15 @@ const esperar = ms => new Promise(r => setTimeout(r, ms));
   await P.evaluate(() => tareoHistorialLimpiar());
   await P.evaluate(() => tareoHistorialSet('estado', 'PENDIENTES'));
   ok(await filasHist() === 1, 'Historial: «Con personal sin registrar» deja solo el tareo con pendientes');
+  // 28/12/2026: columna «Estado» (Finalizado / En curso) y filtros «Finalizados» / «Sin finalizar».
+  await P.evaluate(() => tareoHistorialLimpiar());
+  const estados = await P.evaluate(() => [...document.querySelectorAll('#main .tareo-table tbody .tareo-fin-badge')].map(b => b.textContent.trim()));
+  ok(estados.length === 4 && estados.filter(e => /Finalizado/.test(e)).length === 1 && estados.filter(e => e === 'En curso').length === 3, 'Historial: columna Estado ' + JSON.stringify(estados));
+  if (process.env.GLX_CAPTURAS) await P.screenshot({ path: process.env.GLX_CAPTURAS + '/historial-estado.png' });
+  await P.evaluate(() => tareoHistorialSet('estado', 'FINALIZADOS'));
+  ok(await filasHist() === 1, 'Historial: «Finalizados» deja solo el tareo finalizado');
+  await P.evaluate(() => tareoHistorialSet('estado', 'SIN_FINALIZAR'));
+  ok(await filasHist() === 3, 'Historial: «Sin finalizar» deja los otros 3');
   await P.evaluate(() => tareoHistorialLimpiar());
   ok(await filasHist() === 4, 'Historial: «Limpiar filtros» vuelve a mostrar todo');
 

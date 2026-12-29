@@ -7,7 +7,8 @@
      · "Personal nuevo": alguien que acaba de ingresar y todavía no está
        registrado. Se pide nombre, DNI, cargo y línea (Producción).
    La persona se agrega a este tareo y, si se elige «desde una fecha en adelante», también a los tareos ya creados de la misma
-   área desde esa fecha (este turno o ambos; no duplica y respeta tareos cerrados y permisos). No crea ni cambia trabajadores:
+   área desde esa fecha (este turno o ambos; no duplica y respeta tareos cerrados y permisos) y, desde el 28/12/2026, a los que
+   se creen después: queda una regla «incluir» en este tareo (ver TareoEd.registrarInclusion en 45). No crea ni cambia trabajadores:
    RRHH la verá en Incidencias del Excel como "sin cargo verificado" hasta
    que la registre en Trabajadores (se enlaza luego por DNI).
 
@@ -65,7 +66,7 @@
     let t='Se agregará a este tareo y a '+n+' tareo'+(n===1?'':'s')+' más ya creado'+(n===1?'':'s')+' de '+tareoAreaDe(tareo)+' desde el '+(typeof formatearFecha==='function'?formatearFecha(alcance.desde):alcance.desde)+
       (alcance.turnos==='este'?' (solo turno '+normalizarTurno(tareo.turno)+')':' (ambos turnos)')+'. Donde ya esté, no se duplica.';
     if(o.bloqueados)t+=' '+o.bloqueados+' cerrado'+(o.bloqueados===1?'':'s')+' o sin permiso no se tocan.';
-    return t+' Los tareos que se creen después se arman con la rotación.';
+    return t+' También quedará en los tareos que se creen después.';
   }
 
   function candidatosRegistrados(tareo){
@@ -81,6 +82,29 @@
     });
   }
 
+  /* Buscador de «Ya registrado» (28/12/2026): filtra la lista por nombre, DNI o cargo (sin tildes ni mayúsculas).
+     Se rehace el <select> en vez de ocultar opciones porque Safari (iPhone) no oculta <option hidden>. */
+  let registradosVista=[];
+  const opcionesRegistrados=lista=>lista.map(w=>
+    '<option value="'+esc(w.id)+'">'+esc(w.nombre)+' — '+esc(w.cargo||'Sin cargo')+'</option>').join('');
+  function filtrarRegistrados(lista,texto){
+    const palabras=norm(texto).split(/\s+/).filter(Boolean);
+    if(!palabras.length)return lista;
+    return lista.filter(w=>{
+      const t=norm([w.nombre,w.cargo,w.dni].filter(Boolean).join(' '));
+      return palabras.every(p=>t.includes(p));
+    });
+  }
+  window.tareoAgregarPersonalBuscar=function(texto){
+    const sel=document.getElementById('tareo-agregar-select');if(!sel)return;
+    const previo=sel.value;
+    const lista=filtrarRegistrados(registradosVista,texto);
+    sel.innerHTML=lista.length?opcionesRegistrados(lista):'<option value="">Sin coincidencias</option>';
+    if(lista.some(w=>String(w.id)===String(previo)))sel.value=previo;
+    const c=document.getElementById('tareo-agregar-conteo');
+    if(c)c.textContent='('+lista.length+(lista.length===registradosVista.length?'':' de '+registradosVista.length)+')';
+  };
+
   function dibujar(tareo){
     const root=document.getElementById('modal-root');
     if(!root)return;
@@ -91,10 +115,12 @@
     const boton=(valor,texto)=>'<button type="button" class="btn btn-sm '+(modo===valor?'btn-primary':'btn-ghost')+
       '" onclick="tareoAgregarPersonalModo(\''+valor+'\')">'+texto+'</button>';
 
+    registradosVista=registrados;
     const panelRegistrado=registrados.length
-      ? '<div class="field-sm"><label>Trabajador</label>'+
-          '<select id="tareo-agregar-select">'+registrados.map(w=>
-            '<option value="'+esc(w.id)+'">'+esc(w.nombre)+' — '+esc(w.cargo||'Sin cargo')+'</option>').join('')+'</select></div>'+
+      ? '<div class="field-sm"><label for="tareo-agregar-buscar">Buscar trabajador</label>'+
+          '<input type="search" id="tareo-agregar-buscar" autocomplete="off" placeholder="Nombre, DNI o cargo" oninput="tareoAgregarPersonalBuscar(this.value)"></div>'+
+        '<div class="field-sm" style="margin-top:10px;"><label for="tareo-agregar-select">Trabajador <span class="small-muted" id="tareo-agregar-conteo">('+registrados.length+')</span></label>'+
+          '<select id="tareo-agregar-select">'+opcionesRegistrados(registrados)+'</select></div>'+
         '<p class="small-muted" style="margin:10px 0 0;">Queda como pendiente de registrar.</p>'
       : '<p class="small-muted" style="margin:0;">No hay más trabajadores registrados para agregar. Si es un ingreso nuevo, usa «Personal nuevo».</p>';
 
@@ -136,7 +162,7 @@
           '<div class="actions-row"><button class="btn btn-primary" onclick="tareoAgregarPersonal()"'+
             (modo==='registrado'&&!registrados.length?' disabled':'')+'>Agregar</button></div>'+
         '</div></div></div>';
-    const n=document.getElementById('tan-nombre');
+    const n=document.getElementById('tan-nombre')||document.getElementById('tareo-agregar-buscar');
     if(n)n.focus();
   }
 
@@ -178,8 +204,8 @@
 
     if(modo==='registrado'){
       const id=document.getElementById('tareo-agregar-select')?.value;
-      base=trabajadores().find(w=>String(w.id)===String(id));
-      if(!base)return;
+      base=id?trabajadores().find(w=>String(w.id)===String(id)):null;
+      if(!base){alert('Elige un trabajador de la lista.');return;}
     }else{
       const nombre=(document.getElementById('tan-nombre')?.value||'').replace(/\s+/g,' ').trim().toLocaleUpperCase('es');
       const dni=tareoNormalizarDNI(document.getElementById('tan-dni')?.value);
@@ -223,6 +249,13 @@
     tareo.personal=tareo.personal||[];
     tareo.personal.push(persona);
     tareo.personal=ordenarPersonalTareo(tareo.personal);
+
+    // «Desde una fecha»: además queda una regla en este tareo para que los tareos que se creen (o abran) después también la tengan.
+    if(alcance.tipo==='desde'&&window.TareoEd&&typeof window.TareoEd.registrarInclusion==='function'){
+      window.TareoEd.registrarInclusion(tareo,base,{
+        desde:alcance.desde,turno:alcance.turnos==='este'?normalizarTurno(tareo.turno):'',por:nombreUsuario(),nuevoIngreso
+      });
+    }
 
     guardarTareoEnMemoria(tareo);
 

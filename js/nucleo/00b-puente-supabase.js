@@ -319,6 +319,29 @@
     }
     return true;
   }
+  /* Como cumpleFiltros, pero dice null cuando algún filtro no se puede decidir aquí (entonces decide el servidor). */
+  function decidirFiltros(datos, filtros){
+    let dudoso = false;
+    for (const fl of filtros || []) {
+      let v = datos;
+      for (const parte of String(fl.campo).split('.')) { v = esObj(v) ? v[parte] : undefined; }
+      const r = compararFiltro(v, fl.op, fl.valor);
+      if (r === false) return false;
+      if (r === null) dudoso = true;
+    }
+    return dudoso ? null : true;
+  }
+  /* Los datos de un documento leído con fs_leer en el mismo formato que una fila de fs_consulta: las listas partidas (fs_items) con
+     filas vivas se mezclan sobre datos, en su orden (glacial_fs.listas_de hace lo mismo en el servidor; una lista vacía no se mezcla). */
+  function datosDeLectura(r){
+    const datos = Object.assign({}, esObj(r && r.datos) ? r.datos : {});
+    const partes = esObj(r && r.partes) ? r.partes : {};
+    for (const campo of Object.keys(partes)) {
+      const lista = Array.isArray(partes[campo]) ? partes[campo] : [];
+      if (lista.length) datos[campo] = lista.map(x => x.datos);
+    }
+    return datos;
+  }
   function compararFiltro(v, op, valor){
     if (op === '==') {
       if (v === undefined || v === null) return false;
@@ -700,7 +723,7 @@
         { tabla: 'fs_docs', filtro: 'raiz=eq.' + raiz, alCambiar: f => {
             if (!f || !f.coleccion) return;
             const doc = vivos.get(claveDoc(f.coleccion, f.id)); if (doc) doc.alCambiarFila(f);
-            consultas.forEach(q => { if (q.c === f.coleccion && filaPuedeAfectar(q, f)) q.programar(); });
+            consultas.forEach(q => { if (q.c === f.coleccion && filaPuedeAfectar(q, f)) q.alCambiarDoc(f.id, f.version, !!f.eliminado_en); });
           } }
       ], estado => {
         if (canales.get(raiz) !== reg) return;                       // canal ya cerrado por nosotros
@@ -718,13 +741,22 @@
        y cada pocos minutos como red de seguridad). Es una sola consulta pequeña para todos los documentos abiertos. */
     let resincronizando = false;
     const NEGADO_REINTENTO_MS = 15 * 60 * 1000;
+    const CONSULTA_RED_SEGURIDAD_MS = 15 * 60 * 1000;
     async function resincronizar(raiz){
       const deRaiz = [...vivos.values()].filter(doc => !raiz || raizDe(doc.c) === raiz);
       /* Un documento que el servidor NEGÓ por permiso no se vuelve a pedir en cada reconexión (con Realtime inestable eran cientos de
          pedidos al día por pantalla, p. ej. ampliacionesTurno/config sin glacial_29): se reintenta como mucho cada 15 min, por si el
          permiso cambió. Al cerrar sesión las escuchas se cierran y el siguiente inicio de sesión vuelve a leer desde cero. */
       deRaiz.forEach(doc => { if (!doc.conf && !(doc.error && doc.error.code === 'permission-denied' && Date.now() - (doc.errorEn || 0) < NEGADO_REINTENTO_MS)) doc.cargar(); });
-      consultas.forEach(q => { if (!raiz || raizDe(q.c) === raiz) q.programar(); });
+      /* 28/12/2026: la red de seguridad (cada 3 min y al volver a la pestaña) ya no repite cada consulta entera cuando su canal de tiempo
+         real está conectado y la leyó hace poco: con ~240 tareos, «tareos» pesa 3 MB y cada equipo la repetía cada 3 minutos (y cada vez que
+         un celular volvía a la app), lo que saturaba la base. Al reconectar el canal (raiz) se repite siempre, como antes. */
+      consultas.forEach(q => {
+        if (raiz) { if (raizDe(q.c) === raiz) q.programar(); return; }
+        const reg = canales.get(raizDe(q.c));
+        if (reg && reg.listo && q.leidaEn && Date.now() - q.leidaEn < CONSULTA_RED_SEGURIDAD_MS) return;
+        q.programar();
+      });
       const lista = deRaiz.filter(doc => doc.conf);
       if (!lista.length || resincronizando) return;
       resincronizando = true;
@@ -764,7 +796,8 @@
         const r = ultimo.get(k);
         doc.alConfirmar(lista, r ? (Number(lista[lista.length - 1].t === 'delete' ? r.vr : r.v) || 0) : 0, ahora, idPend);
       });
-      consultas.forEach(q => { if (tocadas.has(q.c)) q.programar(0); });
+      // Un guardado propio solo vuelve a leer los documentos que tocó (o la consulta entera si tiene orden o límite: ver alCambiarDoc).
+      consultas.forEach(q => { if (tocadas.has(q.c)) ops.forEach(op => { if (op.c === q.c) q.alCambiarDoc(op.d, 0, false); }); });
     }
     function descartarPendiente(ops, idPend){
       ops.forEach(op => { const doc = vivos.get(claveDoc(op.c, op.d)); if (doc && doc.pend.some(p => p.id === idPend)) { doc.pend = doc.pend.filter(p => p.id !== idPend); doc.emitir(); } });
@@ -866,7 +899,7 @@
     }
 
     class ConsultaViva {
-      constructor(q, o){ this.q = q; this.c = q.c; this.o = o; this.filas = null; this.reloj = null; this.cerrada = false; this.corriendo = false; this.otra = false; }
+      constructor(q, o){ this.q = q; this.c = q.c; this.o = o; this.filas = null; this.reloj = null; this.cerrada = false; this.corriendo = false; this.otra = false; this.porLeer = new Set(); this.relojParche = null; this.leidaEn = 0; }
       programar(ms){
         if (this.cerrada) return;
         clearTimeout(this.reloj);
@@ -874,6 +907,51 @@
            seguido y una consulta de varios segundos, cada equipo la pedía una y otra vez y saturaba el servidor. */
         const espera = Math.min(8000, Math.round((this.ultimaDur || 0) * 1.5));
         this.reloj = setTimeout(() => this.correr(), Math.max(ms === undefined ? 120 : ms, espera));
+      }
+      /* 28/12/2026 (el sistema se puso lento): el aviso de que cambió UN documento ya no repite la consulta entera. Se lee solo ese
+         documento (fs_leer) y se reemplaza o se quita en el resultado. Antes cada guardado de un tareo hacía que cada equipo volviera a
+         pedir los ~240 tareos (3 MB, decenas de segundos con la base cargada). Se repite la consulta entera, como antes, cuando no se puede
+         decidir aquí: consultas con orden o límite, un documento NUEVO para el resultado (su lugar lo da el orden de la base), un filtro que
+         solo sabe evaluar el servidor o un fallo de la lectura. */
+      parcheable(){ return this.filas !== null && !this.q._o.length && !this.q._l; }
+      alCambiarDoc(id, version, eliminado){
+        if (this.cerrada) return;
+        if (!this.parcheable()) { this.programar(); return; }
+        const fila = this.filas.find(x => x.id === id);
+        if (!fila && eliminado) return;
+        if (fila && !eliminado && Number(version) && Number(fila.version) >= Number(version)) return;   // ya lo tenemos
+        this.porLeer.add(String(id));
+        clearTimeout(this.relojParche);
+        this.relojParche = setTimeout(() => this.leerParches(), 120);
+      }
+      async leerParches(){
+        if (this.cerrada || !this.porLeer.size) return;
+        if (this.corriendo || !this.parcheable()) { this.porLeer.clear(); this.programar(); return; }   // la lectura entera lo trae
+        const ids = [...this.porLeer]; this.porLeer.clear();
+        const cambios = []; let entera = false;
+        for (const id of ids) {
+          let r;
+          try { r = await rpc('fs_leer', { p_c: this.c, p_d: id }); }
+          catch (_) { entera = true; break; }
+          if (this.cerrada) return;
+          if (this.corriendo || !this.parcheable()) { entera = true; break; }
+          const i = this.filas.findIndex(x => x.id === id);
+          const quitar = () => { const f = this.filas[i]; this.filas = this.filas.filter((_, k) => k !== i); cambios.push({ type: 'removed', doc: new FotoFila(this.c, f), oldIndex: i, newIndex: -1 }); };
+          if (!r || !r.existe) { if (i >= 0) quitar(); continue; }
+          const datos = datosDeLectura(r);
+          const cumple = decidirFiltros(datos, this.q._f);
+          if (cumple === null || (i < 0 && cumple)) { entera = true; continue; }
+          if (i < 0) continue;
+          if (!cumple) { quitar(); continue; }
+          const ver = Number(r.version) || 0;
+          if (ver <= (Number(this.filas[i].version) || 0)) continue;
+          const nueva = { id: this.filas[i].id, datos, version: ver };
+          this.filas = this.filas.map((f, k) => k === i ? nueva : f);
+          cambios.push({ type: 'modified', doc: new FotoFila(this.c, nueva), oldIndex: i, newIndex: i });
+        }
+        if (cambios.length) { try { this.o.next(new FotoConsulta(this.c, this.filas, cambios)); } catch (e) { console.error('GLACIAL · una escucha de ' + this.c + ' falló:', e); } }
+        if (entera) this.programar();
+        else if (this.porLeer.size) this.leerParches();
       }
       async correr(){
         if (this.cerrada) return;
@@ -883,6 +961,7 @@
         try {
           const filas = await this.q._leer();
           this.ultimaDur = Date.now() - inicio;
+          this.leidaEn = Date.now();
           if (this.cerrada) return;
           const antes = this.filas, cambios = [];
           const previo = new Map((antes || []).map((f, i) => [f.id, { f, i }]));

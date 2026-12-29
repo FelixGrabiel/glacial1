@@ -347,6 +347,27 @@
     color:#4B477D;
 }
 
+/* Historial: estado «Finalizar tareo» */
+.tareo-fin-badge{
+    display:inline-flex;
+    align-items:center;
+    padding:4px 9px;
+    border-radius:20px;
+    font-size:11px;
+    font-weight:600;
+    white-space:nowrap;
+}
+
+.tareo-fin-badge.ok{
+    background:#E3F4EA;
+    color:#1E7A46;
+}
+
+.tareo-fin-badge.abierto{
+    background:#F1F3F5;
+    color:#6B7280;
+}
+
 
 /* =========================================================
    NÚMEROS
