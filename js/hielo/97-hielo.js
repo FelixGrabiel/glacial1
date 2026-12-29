@@ -436,7 +436,7 @@
     }
     return out.join('\n');
   }
-  const N={TURNOS,DEFECTO,PRODUCTOS,exigeBolsa,bolsaDistinta,productoDe,esProducto,marcasDe,modeloAvanceCierre,textoAvanceCierre,kgDe,kgNeto,kgNominal,aplicarConfigPesos,idReporte,ordenPres,totales,programado,avance,validarFinalizar,planGuardar,validarConfig,filasExcel,aplicarLotes,loteDeFila,venceDeFila,jornadaHoras,horasRegistradas,controlHoras,personasEscritas,controlPersonal};
+  const N={respaldoAplicable:(b,r,u)=>respaldoAplicable(b,r,u),TURNOS,DEFECTO,PRODUCTOS,exigeBolsa,bolsaDistinta,productoDe,esProducto,marcasDe,modeloAvanceCierre,textoAvanceCierre,kgDe,kgNeto,kgNominal,aplicarConfigPesos,idReporte,ordenPres,totales,programado,avance,validarFinalizar,planGuardar,validarConfig,filasExcel,aplicarLotes,loteDeFila,venceDeFila,jornadaHoras,horasRegistradas,controlHoras,personasEscritas,controlPersonal};
   if(typeof module!=='undefined'&&module.exports)module.exports=N;
   if(typeof window==='undefined')return;
   window.glacialHieloNucleo=N;
@@ -762,6 +762,32 @@
       <div class="hl-card"><h3>Merma</h3>${tot.merma.length?`<table><thead><tr><th>Ítem</th><th>Marca</th><th>Presentación</th><th class="n">Cantidad</th></tr></thead><tbody>${tot.merma.map(m=>`<tr><td>${esc(m.item)}</td><td>${esc(m.marca||'—')}</td><td>${esc(m.presentacion||'—')}</td><td class="n">${fmt(m.cantidad,3)} ${esc(m.unidad)}</td></tr>`).join('')}</tbody></table>`:'<div class="hl-vacio">Sin merma registrada.</div>'}</div>`;
   }
   /* ---------- Nuevo registro ---------- */
+  /* 29/12/2026 · Guardado seguro. Con la base lenta (consultas cortadas a los 8 s) el guardado automático fallaba, la pantalla solo decía
+     «No se guardó» y lo escrito vivía solo en la memoria de la página: si la app se recargaba o se renovaba la sesión, se perdía y había
+     que volver a escribirlo (Hielo Día 29/12: la lista del personal). Ahora: cada cambio queda copiado en el equipo (localStorage) hasta
+     que el servidor lo confirma; al volver a abrir el reporte se recupera solo; un guardado fallido se reintenta solo (15 s, 30 s, 60 s…)
+     y mientras haya algo sin guardar se ve una barra roja fija. Lógica pura en respaldoAplicable (node). */
+  const CLAVE_RESPALDO='glacial-hielo-pendiente:';
+  const claveRespaldo=r=>CLAVE_RESPALDO+idReporte(r.fecha,r.turno,productoDe(r));
+  function leerRespaldo(id){try{const t=localStorage.getItem(CLAVE_RESPALDO+id);const b=t?JSON.parse(t):null;return b&&b.ed?b:null;}catch(_){return null;}}
+  function borrarRespaldo(id){try{localStorage.removeItem(CLAVE_RESPALDO+id);}catch(_){/* sin almacenamiento */}}
+  function respaldar(){
+    if(!S.ed||S.ed.estado==='FINALIZADO')return;
+    try{localStorage.setItem(claveRespaldo(S.ed),JSON.stringify({ed:S.ed,base:Number(S.ed.rev||0),en:Date.now(),uid:yo().uid}));}catch(_){/* sin almacenamiento: sigue el reintento */}
+  }
+  const horaCorta=ms=>{const h=new Date(ms);return String(h.getHours()).padStart(2,'0')+':'+String(h.getMinutes()).padStart(2,'0');};
+  /** ¿Se recupera el respaldo b sobre el reporte del servidor r? 'recuperar' | 'descartar' (finalizado o ya guardado) | 'otro' (otra persona guardó después). */
+  function respaldoAplicable(b,r,uid){
+    if(!b||!b.ed)return 'descartar';
+    if(!r)return 'recuperar';                                   // aún sin la lista del servidor: se recupera y el guardado decide
+    if(r.estado==='FINALIZADO')return 'descartar';
+    if(Number(r.rev||0)===Number(b.base||0))return 'recuperar';
+    if(Number(r.rev||0)<Number(b.base||0))return 'recuperar';
+    const propio=!!uid&&String(r.actualizadoUid||'')===String(uid);
+    if(propio&&Number(b.en||0)>Number(r.actualizadoEn||0))return 'recuperar';
+    if(propio)return 'descartar';
+    return 'otro';
+  }
   function abrirEdicion(fecha,turno){
     const id=idReporte(fecha,turno,S.producto),r=cache.reportes.find(x=>x.id===id);
     S.ed=r?JSON.parse(JSON.stringify(r)):{producto:S.producto,fecha,turno,estado:'EN_REGISTRO',supervisor:yo().nombre,horaInicio:'',horaFin:'',produccion:[],paradas:[],mermas:[],observaciones:'',personas:'',personal:[],rev:0};
@@ -771,6 +797,16 @@
       S.ed.produccion=prog.length?prog.map(i=>({marca:i.marca,presentacion:i.presentacion,estacion:'',lote:'',bolsas:'',horas:'',vence:''})):[{marca:config().marcas[0]||'',presentacion:config().presentaciones[0]||'',estacion:'',lote:'',bolsas:'',horas:'',vence:''}];
     }
     S.guardado=r?'Guardado':'';
+    S.pendiente=false;
+    const b=leerRespaldo(id),que=b?respaldoAplicable(b,r,yo().uid):'';
+    if(que==='recuperar'){
+      S.ed=b.ed;S.ed.rev=r?Number(r.rev||0):Number(b.base||0);if(r)S.ed.producto=productoDe(r);
+      S.pendiente=true;S.guardado='Recuperado: cambios sin guardar de las '+horaCorta(b.en);
+      if(puedeRegistrar()){clearTimeout(temporizador);temporizador=setTimeout(()=>{temporizador=null;window.hlGuardar('GUARDAR',true);},1500);}
+    }else if(que==='otro'){
+      borrarRespaldo(id);
+      S.msg=S.avisoRespaldo={tipo:'error',texto:'Tenías cambios sin guardar de las '+horaCorta(b.en)+', pero otra persona guardó este reporte después: se muestra su versión. Revisa y vuelve a escribir lo que falte.'};
+    }else if(b)borrarRespaldo(id);
   }
   function vistaRegistro(){
     if(!S.ed)abrirEdicion(hoy(),turnoAhora());
@@ -816,7 +852,7 @@
       <td data-label="Unidad"><select ${dis} onchange="hlCampo('mermas',${i},'unidad',this.value)">${opciones(UNIDADES_MERMA,m.unidad||'UND')}</select></td>
       <td data-label="">${bloq?'':`<button type="button" class="hl-btn o x" onclick="hlQuitar('mermas',${i})" aria-label="Quitar merma">✕</button>`}</td></tr>`).join('');
     const pres=ordenPres(Object.keys(t.porPres));
-    return `<h1>${r.rev?'Reporte':'Nuevo registro'} · ${esc(PR().nombre)}</h1><p class="hl-sub">Un reporte por fecha y turno. ${fin?'<span class="hl-pill hl-ok">Finalizado</span>':'<span class="hl-pill hl-av">En registro</span>'} <span id="hl-guardado" class="hl-pill hl-gr">${esc(S.guardado||'Sin guardar')}</span></p>
+    return `<h1>${r.rev?'Reporte':'Nuevo registro'} · ${esc(PR().nombre)}</h1><p class="hl-sub">Un reporte por fecha y turno. ${fin?'<span class="hl-pill hl-ok">Finalizado</span>':'<span class="hl-pill hl-av">En registro</span>'} <span id="hl-guardado" class="hl-pill ${S.reintento&&S.pendiente?'hl-mal':'hl-gr'}"${S.reintento&&S.pendiente?' style="background:#fdecec;color:#8a1f1f"':''}>${esc(S.guardado||'Sin guardar')}</span></p>
       ${!puedeRegistrar()?'<div class="hl-msg i">Solo consulta: tu usuario no registra producción de hielo.</div>':''}
       <div class="hl-card"><h3>Datos del turno</h3><div class="hl-form">
         <label>Fecha<input type="date" value="${esc(r.fecha)}" onchange="hlCambiarTurno(this.value,null)"></label>
@@ -1367,13 +1403,14 @@
     try{localStorage.setItem('glacial-hielo-producto',id);}catch(_){/* sin almacenamiento: vale para esta sesión */}
     pintar();
   };
-  window.hlAbrir=(f,t)=>{abrirEdicion(f,t);S.vista='registro';S.msg=null;pintar();};
+  window.hlAbrir=(f,t)=>{S.avisoRespaldo=null;abrirEdicion(f,t);S.vista='registro';S.msg=S.avisoRespaldo||null;S.avisoRespaldo=null;pintar();};
   window.hlCambiarTurno=(f,t)=>{
     if(S.ed&&temporizador){clearTimeout(temporizador);temporizador=null;}
-    abrirEdicion(f||S.ed.fecha,t||S.ed.turno);S.msg=null;pintar();
+    S.avisoRespaldo=null;abrirEdicion(f||S.ed.fecha,t||S.ed.turno);S.msg=S.avisoRespaldo||null;S.avisoRespaldo=null;pintar();
   };
   function cambio(rehacer){
-    S.guardado='Cambios sin guardar';const g=document.getElementById('hl-guardado');if(g)g.textContent=S.guardado;
+    S.cambios=(S.cambios||0)+1;S.pendiente=true;respaldar();
+    if(!S.reintento)S.guardado='Cambios sin guardar';pintarEstadoGuardado();
     if(rehacer)pintar();else actualizarTotales();
     // guardado automático del borrador (no finaliza)
     if(puedeRegistrar()&&S.ed&&S.ed.estado!=='FINALIZADO'){clearTimeout(temporizador);temporizador=setTimeout(()=>{temporizador=null;window.hlGuardar('GUARDAR',true);},2500);}
@@ -1399,6 +1436,35 @@
      vieja, y chocar consigo mismo («cambió mientras se guardaba», 10 y 11/11/2026). Si hay uno en curso, el automático queda pendiente y
      sale al terminar; Guardar / Finalizar esperan a que termine. */
   let guardandoAhora=null,repetirAuto=false;
+  /* Estado del guardado en pantalla: el rótulo junto al título y, si hay algo sin guardar que falló, una barra roja fija abajo. */
+  function pintarEstadoGuardado(){
+    const g=document.getElementById('hl-guardado');
+    const falla=!!S.reintento&&S.pendiente;
+    if(g){g.textContent=S.guardado||'Sin guardar';g.className='hl-pill '+(falla?'hl-mal':'hl-gr');g.style.background=falla?'#fdecec':'';g.style.color=falla?'#8a1f1f':'';}
+    let barra=document.getElementById('hl-nosave');
+    const ver=falla&&visible();
+    if(ver&&!barra){barra=document.createElement('div');barra.id='hl-nosave';barra.setAttribute('role','alert');
+      barra.style.cssText='position:fixed;left:0;right:0;bottom:0;z-index:9999;background:#b42318;color:#fff;font-weight:700;padding:10px max(16px,env(safe-area-inset-left,0px)) calc(10px + env(safe-area-inset-bottom,0px));text-align:center;font-size:14px';
+      document.body.appendChild(barra);}
+    if(barra){if(ver)barra.textContent='⚠ NO GUARDADO · '+(S.reintentoTxt||'reintentando…')+' No cierres ni recargues la app.';else barra.remove();}
+  }
+  function programarReintento(e){
+    S.fallos=(S.fallos||0)+1;
+    const seg=Math.min(60,15*Math.pow(2,S.fallos-1));
+    clearTimeout(S.reintento);
+    S.reintento=setTimeout(()=>{S.reintento=null;if(S.ed&&S.pendiente&&S.ed.estado!=='FINALIZADO'&&puedeRegistrar())window.hlGuardar('GUARDAR',true);else pintarEstadoGuardado();},seg*1000);
+    S.reintentoTxt='se reintenta solo en '+seg+' s.';
+    S.guardado='No se guardó · se reintenta en '+seg+' s';
+    console.warn('GLACIAL · Hielo: no se guardó, se reintenta en '+seg+' s:',e&&e.message||e);
+    pintarEstadoGuardado();
+  }
+  function limpiarReintento(){clearTimeout(S.reintento);S.reintento=null;S.fallos=0;S.reintentoTxt='';}
+  if(typeof window!=='undefined'&&window.addEventListener){
+    // Al volver la conexión, se reintenta enseguida.
+    window.addEventListener('online',()=>{if(S.ed&&S.pendiente&&S.reintento){clearTimeout(S.reintento);S.reintento=null;window.hlGuardar('GUARDAR',true);}});
+    // Cerrar o recargar con cambios sin guardar: el navegador pregunta (lo escrito igual queda copiado en el equipo).
+    window.addEventListener('beforeunload',ev=>{if(S.ed&&S.pendiente&&S.ed.estado!=='FINALIZADO'){ev.preventDefault();ev.returnValue='';}});
+  }
   window.hlGuardar=async(accion,auto)=>{
     if(!S.ed)return;
     if(accion!=='GUARDAR'&&temporizador){clearTimeout(temporizador);temporizador=null;}
@@ -1407,19 +1473,27 @@
       try{await guardandoAhora;}catch(_){/* el anterior ya informó su error */}
     }
     let fin;guardandoAhora=new Promise(res=>{fin=res;});
+    const cambiosAntes=S.cambios||0,edAntes=S.ed;
     try{
       aplicarLotes(S.ed);      // lote automático al día con marca, estación, turno y fecha
       const doc=await guardarReporte(S.ed,accion);
       const enPantalla=S.ed;
       if(enPantalla&&enPantalla.fecha===doc.fecha&&enPantalla.turno===doc.turno){enPantalla.rev=doc.rev;enPantalla.estado=doc.estado;enPantalla.historial=doc.historial;}
-      const h=new Date(doc.actualizadoEn);S.guardado='Guardado '+String(h.getHours()).padStart(2,'0')+':'+String(h.getMinutes()).padStart(2,'0');
-      if(auto){const g=document.getElementById('hl-guardado');if(g)g.textContent=S.guardado;return;}
+      // Confirmado por el servidor: si no hubo cambios mientras se guardaba, la copia del equipo ya no hace falta; si los hubo, se actualiza su versión.
+      limpiarReintento();
+      if(S.ed===edAntes&&(S.cambios||0)===cambiosAntes){S.pendiente=false;borrarRespaldo(doc.id);}else if(S.ed===edAntes)respaldar();
+      if(doc.estado==='FINALIZADO')borrarRespaldo(doc.id);
+      const h=new Date(doc.actualizadoEn);S.guardado=(S.pendiente?'Cambios sin guardar · último guardado ':'Guardado ')+String(h.getHours()).padStart(2,'0')+':'+String(h.getMinutes()).padStart(2,'0');
+      if(auto){pintarEstadoGuardado();return;}
       if(accion==='FINALIZAR'){S.aFecha=doc.fecha;S.aTurno=doc.turno==='NOCHE'?'NOCHE':'DI';}
       ok(accion==='FINALIZAR'?'Reporte finalizado. En «Avance y cierre» ya sale como CIERRE.':'Reporte guardado.');
     }catch(e){
-      if(e&&e.codigo==='CONFLICTO'&&S.ed){abrirEdicion(S.ed.fecha,S.ed.turno);}
-      if(auto){S.guardado='No se guardó: '+String(e&&e.message||e);const g=document.getElementById('hl-guardado');if(g)g.textContent=S.guardado;if(e&&e.codigo==='CONFLICTO')mal(e);return;}
-      mal(e);
+      if(e&&e.codigo==='CONFLICTO'&&S.ed){limpiarReintento();borrarRespaldo(idReporte(S.ed.fecha,S.ed.turno,productoDe(S.ed)));abrirEdicion(S.ed.fecha,S.ed.turno);}
+      // Falla del servidor o de la red (no un error de datos ni de permiso): queda copiado en el equipo y se reintenta solo.
+      const deRed=!(e&&e.codigo==='CONFLICTO')&&accion==='GUARDAR'&&S.ed&&S.pendiente&&!/permiso|finalizado|Escribe|obligatori/i.test(String(e&&e.message||e));
+      if(deRed)programarReintento(e);
+      if(auto){if(!deRed){S.guardado='No se guardó: '+String(e&&e.message||e);pintarEstadoGuardado();}if(e&&e.codigo==='CONFLICTO')mal(e);return;}
+      mal(deRed?new Error('No se pudo guardar (el servidor está lento o sin conexión). Lo escrito quedó copiado en este equipo y se vuelve a intentar solo. No cierres la app.'):e);
     }finally{
       guardandoAhora=null;fin();
       // cambios hechos mientras se guardaba: un guardado automático más, ya con la versión nueva
