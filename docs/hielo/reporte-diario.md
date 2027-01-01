@@ -97,6 +97,15 @@ La tabla «Reporte por marca» del Excel, la pantalla y la imagen va separada po
 
 El modelo expone `porEstacion`. `filas`, el catálogo completo, se mantiene para el resumen por presentación y las gráficas. Pruebas: `tests/hielo-reporte-diario.test.js` y `tests/hielo-reporte-diario.e2e.js`.
 
+## Resumen de planta: rango de fechas y turno (01/01/2027)
+
+- **Desde / Hasta**: con un solo día (Desde = Hasta) se ve igual que antes. Con un rango se suman todos los días de producción del rango (máximo 62 días; se puede ir hasta 61 días hacia atrás, lo que la app tiene cargado).
+- **Turno**: *Ambos* = noche de la víspera + día (e Intermedio) de cada fecha · *Solo noche* = solo las noches, con la fecha en que **empieza** la noche · *Solo día* = Día + Intermedio. Con un solo turno desaparece la columna del otro.
+- **Atajos**: Hoy, Ayer, Esta semana (domingo → hoy), Últimos 7, Este mes.
+- Con rango: KPI «Total del rango» y promedio por día con producción, columna «Prom./día», tabla **Día por día**, gráfica de barras por día del rango, y la mezcla del mismo rango (sin el selector «Período de la mezcla»). La imagen y el texto de WhatsApp salen con el rango y el turno.
+- «¿Qué pasó en la planta?» sigue siendo de los últimos 7/14/21 días hasta la fecha «Hasta».
+- Pruebas: `node tests/hielo-planta-rango.test.js` y `tests/hielo-planta-rango.e2e.js`.
+
 ## Resumen de planta: «¿Qué pasó en la planta?» (06/12/2026)
 
 Debajo de las gráficas del Resumen de planta hay 8 gráficas más, solo de **Hielo en cubos**.
