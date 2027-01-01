@@ -21,7 +21,11 @@
    No cambia la estructura del tareo. Se audita como AGREGAR_PERSONAL.
    Respeta el bloqueo del tareo (41-tareo-bloqueo.js).
 
-   Cargar DESPUÉS de 13-tareo.js. El orden respecto a 40-tareo-auditoria.js es indiferente: la auditoría
+   «Personal nuevo» con nombre parecido a un trabajador (01/01/2027): antes de crearlo se pregunta «¿Es alguna de estas
+   personas?» (42a-tareo-parecidos.js). «Usar esta ficha» lo agrega como «Ya registrado»; «No, es otra persona» sigue con el
+   alta, pero pide al menos 3 palabras (apellidos y nombres completos).
+
+   Cargar DESPUÉS de 13-tareo.js y 42a-tareo-parecidos.js. El orden respecto a 40-tareo-auditoria.js es indiferente: la auditoría
    envuelve estas funciones al iniciar la app, cuando ya cargaron todos los scripts.
    ============================================================= */
 (function instalarAgregarPersonal(){
@@ -43,7 +47,9 @@
   const trabajadores=()=>(typeof loadWorkers==='function'?loadWorkers():[])||[];
 
   let modo='registrado';   // 'registrado' | 'nuevo'
-  let alcance={tipo:'este',desde:'',turnos:'este'};   // dónde se agrega: solo este tareo | desde una fecha en los tareos ya creados (este turno o ambos)
+  let alcance={tipo:'este',desde:'',turnos:'este'};
+  let otraPersona='';     // nombre (normalizado) que el supervisor confirmó como persona distinta a los parecidos
+  let fichaElegida=null;  // «Usar esta ficha»: id del trabajador parecido elegido   // dónde se agrega: solo este tareo | desde una fecha en los tareos ya creados (este turno o ambos)
 
   /* Tareos ya creados de la MISMA área a los que llega «desde una fecha»: fecha >= desde, turno según la elección y que se puedan modificar
      (permiso y tareo no cerrado). El tareo actual no cuenta (siempre se agrega ahí). */
@@ -126,7 +132,7 @@
 
     const panelNuevo=
       '<div class="field-sm"><label>Apellidos y nombres</label>'+
-        '<input type="text" id="tan-nombre" maxlength="80" autocomplete="off" placeholder="Ej.: PEREZ GOMEZ JUAN CARLOS"></div>'+
+        '<input type="text" id="tan-nombre" maxlength="80" autocomplete="off" placeholder="Ej.: PEREZ GOMEZ JUAN CARLOS" oninput="tareoAgregarPersonalNombreCambio()"></div>'+
       '<div class="grid grid-2">'+
         '<div class="field-sm"><label>DNI</label><input type="text" id="tan-dni" inputmode="numeric" maxlength="12" autocomplete="off" placeholder="8 dígitos"></div>'+
         '<div class="field-sm"><label>Cargo</label><select id="tan-cargo">'+cargos.map(c=>'<option>'+esc(c)+'</option>').join('')+'</select></div>'+
@@ -159,6 +165,7 @@
         '<div class="modal-body">'+
           '<div class="actions-row" style="margin:0 0 12px;gap:8px;">'+boton('registrado','Ya registrado')+boton('nuevo','Personal nuevo')+'</div>'+
           (modo==='registrado'?panelRegistrado:panelNuevo)+panelAlcance+
+          (modo==='nuevo'?'<div id="tan-parecidos" role="status"></div>':'')+
           '<div class="actions-row"><button class="btn btn-primary" onclick="tareoAgregarPersonal()"'+
             (modo==='registrado'&&!registrados.length?' disabled':'')+'>Agregar</button></div>'+
         '</div></div></div>';
@@ -181,8 +188,44 @@
   window.tareoAgregarPersonalFecha=function(v){alcance.desde=v;refrescarAlcance();};
   window.tareoAgregarPersonalTurnos=function(v){alcance.turnos=v==='ambos'?'ambos':'este';refrescarAlcance();};
 
+  /* «¿Es alguna de estas personas?»: lista de trabajadores de nombre parecido, con «Usar esta ficha» y «No, es otra persona». */
+  function mostrarParecidos(tareo,lista){
+    const caja=document.getElementById('tan-parecidos');if(!caja)return false;
+    const enTareo=new Set((tareo.personal||[]).flatMap(tareoIdentidades));
+    const ocultarDni=d=>{d=String(d||'');return d.length>=4?d[0]+'•'.repeat(d.length-3)+d.slice(-2):'';};
+    const filas=lista.map(({trabajador:w})=>{
+      const ya=tareoIdentidades(w).some(c=>enTareo.has(c));
+      const activo=norm(w.estado)==='activo';
+      const datos=[w.dni?'DNI '+ocultarDni(w.dni):'Sin DNI',w.cargo||'Sin cargo',w.area||'',activo?'':'Inactivo'].filter(Boolean).join(' · ');
+      const accion=ya?'<span class="small-muted">Ya está en este tareo</span>'
+        :!activo?'<span class="small-muted">Inactivo: pide a RRHH que lo reactive</span>'
+        :'<button type="button" class="btn btn-sm btn-primary" onclick="tareoAgregarPersonalUsarFicha(\''+esc(String(w.id))+'\')">Usar esta ficha</button>';
+      return '<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;background:#fff;border-radius:8px;padding:8px 10px;margin-top:8px;">'+
+        '<div><strong>'+esc(w.nombre)+'</strong><br><span class="small-muted">'+esc(datos)+'</span></div>'+accion+'</div>';
+    }).join('');
+    caja.innerHTML='<div style="margin-top:14px;background:var(--warn-bg,#FFF1D6);border:1px solid var(--amber,#F5B335);border-radius:10px;padding:12px;">'+
+      '<strong>¿Es alguna de estas personas? Ya figuran en Trabajadores.</strong>'+filas+
+      '<div style="margin-top:10px;"><button type="button" class="btn btn-sm btn-ghost" onclick="tareoAgregarPersonalEsOtra()">No, es otra persona: crear ficha nueva</button></div>'+
+      '<p class="small-muted" style="margin:8px 0 0;">Si es otra persona, escribe sus apellidos y nombres completos.</p></div>';
+    if(caja.scrollIntoView)caja.scrollIntoView({block:'nearest'});
+    return true;
+  }
+  window.tareoAgregarPersonalNombreCambio=function(){
+    otraPersona='';
+    const caja=document.getElementById('tan-parecidos');if(caja)caja.innerHTML='';
+  };
+  window.tareoAgregarPersonalUsarFicha=function(id){
+    fichaElegida=id;
+    window.tareoAgregarPersonal();
+  };
+  window.tareoAgregarPersonalEsOtra=function(){
+    otraPersona=norm((document.getElementById('tan-nombre')?.value||'').replace(/\s+/g,' '));
+    window.tareoAgregarPersonal();
+  };
+
   window.tareoAgregarPersonalModo=function(valor){
     modo=valor==='nuevo'?'nuevo':'registrado';
+    otraPersona='';
     const tareo=tareoObtenerActual();
     if(tareo)dibujar(tareo);
   };
@@ -191,6 +234,7 @@
     const tareo=tareoObtenerActual();
     if(!tareo||!tareoPuedeEditar(tareo))return;
     modo='registrado';
+    otraPersona='';fichaElegida=null;
     alcance={tipo:'este',desde:tareo.fecha,turnos:'este'};
     dibujar(tareo);
   };
@@ -202,8 +246,9 @@
     const area=tareoAreaDe(tareo);
     let base=null,nuevoIngreso=false,registradoEnTrabajadores=false;
 
-    if(modo==='registrado'){
-      const id=document.getElementById('tareo-agregar-select')?.value;
+    const elegida=fichaElegida;fichaElegida=null;
+    if(modo==='registrado'||elegida!=null){
+      const id=elegida!=null?elegida:document.getElementById('tareo-agregar-select')?.value;
       base=id?trabajadores().find(w=>String(w.id)===String(id)):null;
       if(!base){alert('Elige un trabajador de la lista.');return;}
     }else{
@@ -213,13 +258,21 @@
       const linea=document.getElementById('tan-linea')?.value||'';
       if(nombre.length<5||nombre.split(' ').length<2){alert('Escribe apellidos y nombres completos.');return;}
       if(dni&&!/^\d{8,12}$/.test(dni)){alert('El DNI debe tener solo números (8 dígitos).');return;}
-      if(!dni&&!confirm('No ingresaste DNI. RRHH tendrá que completarlo después.\n\n¿Agregar sin DNI?'))return;
       // ¿Ya está registrado? Se pide usar la otra opción para no duplicar al trabajador.
       const registrado=trabajadores().find(w=>w&&((dni&&tareoNormalizarDNI(w.dni)===dni)||norm(w.nombre)===norm(nombre)));
       if(registrado){
         alert('«'+registrado.nombre+'» ya figura en Trabajadores. Usa la opción «Ya registrado».');
         return;
       }
+      // ¿Nombre parecido a alguien de Trabajadores? Primero se pregunta si es esa persona (01/01/2027).
+      if(otraPersona!==norm(nombre)&&window.glacialTareoParecidos){
+        const parecidos=window.glacialTareoParecidos.buscar(nombre,trabajadores(),5);
+        if(parecidos.length&&mostrarParecidos(tareo,parecidos))return;
+      }else if(otraPersona===norm(nombre)&&nombre.split(' ').length<3){
+        alert('Como se parece a alguien que ya figura en Trabajadores, escribe apellidos y nombres completos (al menos 3 palabras).');
+        return;
+      }
+      if(!dni&&!confirm('No ingresaste DNI. RRHH tendrá que completarlo después.\n\n¿Agregar sin DNI?'))return;
       base={trabajadorId:'nuevo_'+Date.now().toString(36)+'_'+Math.random().toString(36).slice(2,6),nombre,dni,cargo,linea};
       nuevoIngreso=true;
       // «Registrar también en Trabajadores»: se crea el trabajador (activo, del área) y la persona del tareo queda enlazada a él.

@@ -157,6 +157,7 @@ _archivo/firebase/  Firebase cerrado: reglas, función de ejemplo y CORS (con LE
 | 31a-rotacion-grid.js | Cuadro de rotación tipo Excel, compartido por las rotaciones de Supervisores, Mantenimiento y Maquinistas |
 | 40-tareo-auditoria.js | Registra en `auditoriaTareos` quién cambió qué en un tareo (solo crea eventos). Rendimiento: `sembrar()` (cada snapshot) reutiliza la foto de los tareos cuya firma no cambió (WeakMap `fotosPrevias`) |
 | 41-tareo-bloqueo.js | Bloqueo de tareos por plazo (hora del servidor), correcciones de RRHH con motivo y solicitudes |
+| 42a-tareo-parecidos.js | Nombres parecidos (puro): al agregar «Personal nuevo» se pregunta «¿Es alguna de estas personas?» para no duplicar fichas. Prueba: tests/tareo-parecidos.test.js |
 | 42-tareo-agregar-personal.js | Agregar personal al tareo (ya registrado o personal nuevo) en Producción y Mantenimiento |
 | 43-distribucion-personal.js | Distribución de personal por línea: fuente compartida (`docs/personal-tareo/distribucion-personal.md`) |
 | 44-distribucion-personal-pantalla.js | Pestaña «Distribución de personal» del Tareo de Producción |
@@ -283,6 +284,7 @@ Reporte semanal de líneas de Agua (domingo a sábado, imagen para WhatsApp, avi
 38c. mantenimiento/37e-motivos-parada.js
 39. rrhh/38-tareo-rrhh-exportacion.js
 39b. mantenimiento/37f-tareo-por-tecnico.js (después de 13-tareo, 46, 37b y 38; antes de 12-init)
+40a. personal/42a-tareo-parecidos.js
 40. personal/42-tareo-agregar-personal.js
 41. personal/40-tareo-auditoria.js
 42. personal/41-tareo-bloqueo.js
