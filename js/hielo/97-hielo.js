@@ -1259,47 +1259,78 @@
       <div class="hl-card"><h3 style="margin:0 0 8px">Observaciones</h3>${obs}${(m.detalleEnvasado||[]).length?`<p><b>Detalle de envasado:</b><br>${m.detalleEnvasado.map(esc).join('<br>')}</p>`:''}</div>`;
   }
   /* ---------- Resumen de planta (Cubos + Premium + Vasos) ---------- */
-  const modeloPl=()=>RD().modeloPlanta({fecha:S.plFecha||hoy(),reportes:cache.reportes,dias:S.rDias||14});
+  /* 01/01/2027 · Rango (Desde/Hasta) y turno (Ambos / Solo noche / Solo día). S.plFecha = «Hasta»; S.plDesde = «Desde» (vacío = un solo día). */
+  const plHasta=()=>S.plFecha||hoy(),plDesde=()=>{const d=S.plDesde||plHasta();return d>plHasta()?plHasta():d;},plMin=()=>sumarDias(hoy(),-(DIAS-1));
+  const modeloPl=()=>RD().modeloPlanta({desde:plDesde(),hasta:plHasta(),turno:S.plTurno||'AMBOS',reportes:cache.reportes,dias:S.rDias||14});
   function vistaPlanta(){
     if(!RD()||!RD().modeloPlanta)return '<h1>Resumen de planta</h1><div class="hl-msg e">El resumen de planta no está disponible en esta versión.</div>';
-    const f=S.plFecha||hoy(),m=modeloPl();S._plModelo=m;
+    const f=plHasta(),m=modeloPl();S._plModelo=m;
+    const tv=m.turno,verN=tv!=='DIA',verD=tv!=='NOCHE',simple=!m.esRango&&tv==='AMBOS';
     const n2=v=>Number(v||0).toLocaleString('es-PE',{minimumFractionDigits:2,maximumFractionDigits:2}),n0=v=>Number(v||0).toLocaleString('es-PE',{maximumFractionDigits:0});
     const kpi=(t,v,s2,c)=>`<div class="hl-kpi"${c?` style="border-top:4px solid ${c}"`:''}><span>${t}</span><b>${v}</b><i>${s2}</i></div>`;
     const COLP={CUBOS:'#2a78d6',PREMIUM:'#6250d6',VASOS:'#1fa3a3'};
-    const kpis=kpi('Planta · total del día',n2(m.totalKg)+' kg','Noche '+n2(m.nocheKg)+' · Día '+n2(m.diaKg),'#0a2745')+m.productos.map(p=>kpi(esc(p.nombre),p.id==='VASOS'?n0(p.totalUnidades)+' vasos':n2(p.totalKg)+' kg',p.hayDatos?(p.id==='VASOS'?n2(p.totalKg)+' kg · '+n2(p.jabas)+' jabas':'Noche '+n2(p.noche.kg)+' · Día '+n2(p.dia.kg)):'Sin reporte',COLP[p.id])).join('');
-    const filas=m.productos.map(p=>{const sem=m.semana.dias.reduce((s2,d)=>s2+d.porProd[p.id],0);const u=p.id==='VASOS'?x=>n2(x.kg)+' kg ('+n0(x.unidades)+')':x=>n2(x.kg);
-      return `<tr><td data-label="Producto"><b>${esc(p.nombre)}</b></td><td class="n" data-label="Noche (kg)">${p.noche.reportes?u(p.noche):'—'}</td><td class="n" data-label="Día (kg)">${p.dia.reportes?u(p.dia):'—'}</td><td class="n" data-label="Total (kg)"><b>${n2(p.totalKg)}</b></td><td class="n" data-label="Semana (kg)">${n2(sem)}</td></tr>`;}).join('');
-    const par=m.paradas.length?`<div class="hl-card"><h3>Paradas con minutos (todos los productos)</h3><table><thead><tr><th>Producto</th><th>Turno</th><th>Equipo</th><th>Motivo</th><th class="n">Min</th></tr></thead><tbody>${m.paradas.map(p=>`<tr><td>${esc(PRODUCTOS[p.producto].corto)}</td><td>${esc(p.turno)}</td><td>${esc(p.equipo||'—')}</td><td>${esc(p.motivo)}</td><td class="n">${n0(p.minutos)}</td></tr>`).join('')}</tbody></table></div>`:'';
-    return `<h1>Resumen de planta · Hielo</h1><p class="hl-sub">Los tres productos juntos: la <b>noche del ${esc(fechaTxt(m.fNoche))}</b> más el <b>día del ${esc(fechaTxt(f))}</b>. Todo en kg reales (los vasos también en vasos y jabas).</p>
+    const nd=x=>[verN?'Noche '+n2(x.noche.kg):'',verD?'Día '+n2(x.dia.kg):''].filter(Boolean).join(' · ');
+    const kpis=kpi(m.esRango?'Planta · total del rango':'Planta · total del día',n2(m.totalKg)+' kg',nd({noche:{kg:m.nocheKg},dia:{kg:m.diaKg}})+(m.esRango?'<br>Prom./día '+n2(m.promedioDia)+' kg':''),'#0a2745')
+      +m.productos.map(p=>kpi(esc(p.nombre),p.id==='VASOS'?n0(p.totalUnidades)+' vasos':n2(p.totalKg)+' kg',p.hayDatos?(p.id==='VASOS'?n2(p.totalKg)+' kg · '+n2(p.jabas)+' jabas':nd(p)):'Sin reporte',COLP[p.id])).join('');
+    const u=p=>p.id==='VASOS'?x=>n2(x.kg)+' kg ('+n0(x.unidades)+')':x=>n2(x.kg);
+    const extra=p=>simple?m.semana.dias.reduce((s2,d)=>s2+d.porProd[p.id],0):(m.diasConDatos?p.totalKg/m.diasConDatos:0);
+    const colExtra=simple?'Semana '+m.semanaNum:'Prom./día';
+    const filas=m.productos.map(p=>`<tr><td data-label="Producto"><b>${esc(p.nombre)}</b></td>${verN?`<td class="n" data-label="Noche (kg)">${p.noche.reportes?u(p)(p.noche):'—'}</td>`:''}${verD?`<td class="n" data-label="Día (kg)">${p.dia.reportes?u(p)(p.dia):'—'}</td>`:''}<td class="n" data-label="Total (kg)"><b>${n2(p.totalKg)}</b></td><td class="n" data-label="${esc(colExtra)} (kg)">${n2(extra(p))}</td></tr>`).join('');
+    const totExtra=simple?m.semana.total:m.promedioDia;
+    const par=m.paradas.length?`<div class="hl-card"><h3>Paradas con minutos (todos los productos)</h3><div style="overflow-x:auto"><table><thead><tr>${m.esRango?'<th>Fecha</th>':''}<th>Producto</th><th>Turno</th><th>Equipo</th><th>Motivo</th><th class="n">Min</th></tr></thead><tbody>${m.paradas.map(p=>`<tr>${m.esRango?`<td>${esc(fechaTxt(p.fecha))}</td>`:''}<td>${esc(PRODUCTOS[p.producto].corto)}</td><td>${esc(p.turno)}</td><td>${esc(p.equipo||'—')}</td><td>${esc(p.motivo)}</td><td class="n">${n0(p.minutos)}</td></tr>`).join('')}</tbody></table></div></div>`:'';
+    const diaPorDia=m.esRango?`<div class="hl-card"><h3>Día por día</h3><div style="overflow-x:auto"><table class="hl-ed hl-rd-t"><thead><tr><th>Fecha</th>${verN?`<th class="n">${tv==='NOCHE'?'Noche':'Noche (víspera)'}</th>`:''}${verD?'<th class="n">Día</th>':''}<th class="n">Total</th><th class="n">Cubos</th><th class="n">Premium</th><th class="n">Vasos (kg)</th></tr></thead><tbody>${m.diario.map(d=>`<tr${d.hayDatos?'':' style="color:#8a9aa8"'}><td data-label="Fecha">${esc(d.nombre.slice(0,3))} ${esc(fechaTxt(d.fecha))}</td>${verN?`<td class="n" data-label="Noche">${d.hayDatos?n2(d.nocheKg):'—'}</td>`:''}${verD?`<td class="n" data-label="Día">${d.hayDatos?n2(d.diaKg):'—'}</td>`:''}<td class="n" data-label="Total"><b>${d.hayDatos?n2(d.total):'—'}</b></td><td class="n" data-label="Cubos">${d.porProd.CUBOS?n2(d.porProd.CUBOS):'—'}</td><td class="n" data-label="Premium">${d.porProd.PREMIUM?n2(d.porProd.PREMIUM):'—'}</td><td class="n" data-label="Vasos">${d.porProd.VASOS?n2(d.porProd.VASOS):'—'}</td></tr>`).join('')}
+        <tr class="tot"><td><b>TOTAL</b></td>${verN?`<td class="n"><b>${n2(m.nocheKg)}</b></td>`:''}${verD?`<td class="n"><b>${n2(m.diaKg)}</b></td>`:''}<td class="n"><b>${n2(m.totalKg)}</b></td>${m.productos.map(p=>`<td class="n"><b>${n2(p.totalKg)}</b></td>`).join('')}</tr></tbody></table></div></div>`:'';
+    const sub=simple?`Los tres productos juntos: la <b>noche del ${esc(fechaTxt(m.fNoche))}</b> más el <b>día del ${esc(fechaTxt(f))}</b>.`
+      :`Los tres productos juntos: <b>${esc(m.esRango?'del '+fechaTxt(m.desde)+' al '+fechaTxt(m.hasta):fechaTxt(f))}</b> · <b>${esc(m.turnoTxt)}</b>${m.esRango?' · '+m.numDias+' días de producción ('+m.diasConDatos+' con reportes)':''}.${tv==='NOCHE'?' Cada noche va con la fecha en que empieza.':tv==='AMBOS'?' Cada día de producción = la noche de la víspera más el día.':' Día = Día + Intermedio.'}`;
+    const vacio=simple?`No hay reportes de hielo de la noche del ${esc(fechaTxt(m.fNoche))} ni del día del ${esc(fechaTxt(f))}.`:'No hay reportes de hielo en este rango y turno.';
+    const atajos=[['hoy','Hoy'],['ayer','Ayer'],['semana','Esta semana'],['7','Últimos 7'],['mes','Este mes']].map(([k,t])=>`<button type="button" class="hl-btn o hl-pl-atajo" onclick="hlPlAtajo('${k}')">${t}</button>`).join('');
+    const turnos=[['AMBOS','Ambos'],['NOCHE','Solo noche'],['DIA','Solo día']].map(([k,t])=>`<button type="button" class="hl-btn ${tv===k?'':'o'}" aria-pressed="${tv===k}" onclick="hlPlTurno('${k}')">${t}</button>`).join('');
+    return `<h1>Resumen de planta · Hielo</h1><p class="hl-sub">${sub} Todo en kg reales (los vasos también en vasos y jabas).</p>
       ${S.msg?`<div class="hl-msg ${S.msg.tipo==='ok'?'k':'e'}" role="status">${esc(S.msg.texto)}</div>`:''}
-      <div class="hl-card"><div class="hl-acc" style="justify-content:space-between;flex-wrap:wrap;gap:10px"><span style="display:flex;gap:12px;flex-wrap:wrap"><label>Día de producción<input type="date" value="${esc(f)}" onchange="hlPlFecha(this.value)" aria-label="Día de producción del resumen de planta"></label>
-          <label>Período de la mezcla<select onchange="hlRDDias(this.value)" aria-label="Período de la mezcla de la planta">${[7,14,21].map(n=>`<option value="${n}" ${(S.rDias||14)===n?'selected':''}>Últimos ${n} días</option>`).join('')}</select></label></span>
-        ${puedeExportar()?`<span style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="hl-btn o" onclick="hlPlImagen()" ${m.hayDatos?'':'disabled'}>Descargar imagen</button><button type="button" class="hl-btn" style="background:#1fa855;border-color:#1fa855;color:#fff" onclick="hlPlCompartir()" ${m.hayDatos?'':'disabled'}>Compartir por WhatsApp</button></span>`:''}</div></div>
-      ${m.hayDatos?'':`<div class="hl-msg i">No hay reportes de hielo de la noche del ${esc(fechaTxt(m.fNoche))} ni del día del ${esc(fechaTxt(f))}.</div>`}
+      <div class="hl-card"><div class="hl-acc" style="justify-content:space-between;flex-wrap:wrap;gap:10px;align-items:flex-end"><span style="display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end">
+          <label>Desde<input type="date" value="${esc(plDesde())}" min="${esc(plMin())}" max="${esc(f)}" onchange="hlPlDesde(this.value)" aria-label="Desde (día de producción)"></label>
+          <label>Hasta<input type="date" value="${esc(f)}" min="${esc(plMin())}" onchange="hlPlFecha(this.value,true)" aria-label="Hasta (día de producción)"></label>
+          <span><span style="display:block;font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:#587087;margin-bottom:4px">Turno</span><span style="display:flex;gap:6px;flex-wrap:wrap" role="group" aria-label="Turno del resumen de planta">${turnos}</span></span>
+          ${simple?`<label>Período de la mezcla<select onchange="hlRDDias(this.value)" aria-label="Período de la mezcla de la planta">${[7,14,21].map(n=>`<option value="${n}" ${(S.rDias||14)===n?'selected':''}>Últimos ${n} días</option>`).join('')}</select></label>`:''}</span>
+        ${puedeExportar()?`<span style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="hl-btn o" onclick="hlPlImagen()" ${m.hayDatos?'':'disabled'}>Descargar imagen</button><button type="button" class="hl-btn" style="background:#1fa855;border-color:#1fa855;color:#fff" onclick="hlPlCompartir()" ${m.hayDatos?'':'disabled'}>Compartir por WhatsApp</button></span>`:''}</div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px;align-items:center"><span class="hl-sub" style="margin:0">Atajos:</span>${atajos}</div>
+        <p class="hl-sub" style="margin:8px 0 0">Se pueden ver hasta ${DIAS-1} días hacia atrás (desde el ${esc(fechaTxt(plMin()))}) y hasta ${RD().RANGO_MAX||62} días de una vez.${m.recortado?' <b>El rango era más largo: se muestran los últimos '+(RD().RANGO_MAX||62)+' días.</b>':''}</p></div>
+      ${m.hayDatos?'':`<div class="hl-msg i">${vacio}</div>`}
       <div class="hl-kpis">${kpis}</div>
-      <div class="hl-card"><h3>Producción por producto (kg reales)</h3><div style="overflow-x:auto"><table class="hl-ed hl-rd-t"><thead><tr><th>Producto</th><th class="n">Noche</th><th class="n">Día</th><th class="n">Total del día</th><th class="n">Semana ${m.semanaNum}</th></tr></thead><tbody>${filas}
-        <tr class="tot"><td><b>PLANTA</b></td><td class="n"><b>${n2(m.nocheKg)}</b></td><td class="n"><b>${n2(m.diaKg)}</b></td><td class="n"><b>${n2(m.totalKg)}</b></td><td class="n"><b>${n2(m.semana.total)}</b></td></tr></tbody></table></div></div>
+      <div class="hl-card"><h3>Producción por producto (kg reales)</h3><div style="overflow-x:auto"><table class="hl-ed hl-rd-t"><thead><tr><th>Producto</th>${verN?'<th class="n">Noche</th>':''}${verD?'<th class="n">Día</th>':''}<th class="n">${m.esRango?'Total del rango':'Total del día'}</th><th class="n">${esc(colExtra)}</th></tr></thead><tbody>${filas}
+        <tr class="tot"><td><b>PLANTA</b></td>${verN?`<td class="n"><b>${n2(m.nocheKg)}</b></td>`:''}${verD?`<td class="n"><b>${n2(m.diaKg)}</b></td>`:''}<td class="n"><b>${n2(m.totalKg)}</b></td><td class="n"><b>${n2(totExtra)}</b></td></tr></tbody></table></div></div>
+      ${diaPorDia}
       <div class="hl-card"><div id="hl-pl-graficos" class="hl-rd-graficos"></div></div>${par}
-      ${RD().analisisPlanta?`<div class="hl-card"><h3 style="margin:0 0 4px">¿Qué pasó en la planta?</h3><p class="hl-sub" style="margin:0 0 10px">Hielo en cubos · últimos ${S.rDias||14} días de producción hasta el ${esc(fechaTxt(f))}. Las máquinas son las estaciones de envasado; el kg/h sale de las horas anotadas en cada fila de producción.</p><div id="hl-pl-analisis" class="hl-rd-graficos"></div></div>`:''}`;
+      ${RD().analisisPlanta?`<div class="hl-card"><h3 style="margin:0 0 4px">¿Qué pasó en la planta?</h3><p class="hl-sub" style="margin:0 0 10px">Hielo en cubos · últimos ${S.rDias||14} días de producción hasta el ${esc(fechaTxt(f))} (noche y día). Las máquinas son las estaciones de envasado; el kg/h sale de las horas anotadas en cada fila de producción.</p>${simple?'':`<label style="display:inline-flex;gap:8px;align-items:center;margin:0 0 10px">Período del análisis<select onchange="hlRDDias(this.value)">${[7,14,21].map(n=>`<option value="${n}" ${(S.rDias||14)===n?'selected':''}>Últimos ${n} días</option>`).join('')}</select></label>`}<div id="hl-pl-analisis" class="hl-rd-graficos"></div></div>`:''}`;
   }
   function pintarGraficosPlanta(){
     const c=document.getElementById('hl-pl-graficos');if(!c||!RD()||!S._plModelo)return;
     try{const g=RD().graficosPlanta(S._plModelo);['semana','mezcla'].forEach(k=>{const w=document.createElement('div');w.className='hl-rd-g';w.appendChild(g[k]);c.appendChild(w);});}
     catch(e){c.innerHTML='<p class="hl-sub">No se pudieron dibujar las gráficas en este navegador.</p>';}    const an=document.getElementById('hl-pl-analisis');if(!an||!RD().graficosAnalisis)return;
-    try{const a=RD().analisisPlanta({fecha:S.plFecha||hoy(),reportes:cache.reportes,dias:S.rDias||14,capacidadTurnoKg:config('CUBOS').capacidadTurnoKg});
+    try{const a=RD().analisisPlanta({fecha:plHasta(),reportes:cache.reportes,dias:S.rDias||14,capacidadTurnoKg:config('CUBOS').capacidadTurnoKg});
       RD().graficosAnalisis(a).forEach(x=>{const w=document.createElement('div');w.className='hl-rd-g hl-an';w.dataset.grafico=x.clave;w.appendChild(x.canvas);if(x.texto){const p=document.createElement('p');p.className='hl-an-dato';p.textContent=x.texto;w.appendChild(p);}an.appendChild(w);});}
     catch(e){an.innerHTML='<p class="hl-sub">No se pudo armar el análisis de la planta en este navegador.</p>';}
   }
-  window.hlPlFecha=v=>{if(esFecha(v)){S.plFecha=v;S.msg=null;pintar();}};
+  /* Un solo día (hlPlFecha(v)) o solo el «Hasta» (hlPlFecha(v,true): si queda antes del «Desde», el rango se vuelve un solo día). */
+  window.hlPlFecha=(v,soloHasta)=>{if(!esFecha(v))return;S.plFecha=v;if(!soloHasta||(S.plDesde&&S.plDesde>v))S.plDesde=v;S.msg=null;pintar();};
+  window.hlPlDesde=v=>{if(!esFecha(v))return;S.plDesde=v;if(v>plHasta())S.plFecha=v;S.msg=null;pintar();};
+  window.hlPlTurno=v=>{S.plTurno=v==='NOCHE'||v==='DIA'?v:'AMBOS';S.msg=null;pintar();};
+  window.hlPlAtajo=k=>{const h=hoy();let d=h,a=h;
+    if(k==='ayer'){d=a=sumarDias(h,-1);}
+    else if(k==='semana'){const dw=new Date(h+'T12:00:00Z').getUTCDay();d=sumarDias(h,-dw);}      // la semana de la planta va de domingo a sábado
+    else if(k==='7'){d=sumarDias(h,-6);}
+    else if(k==='mes'){d=h.slice(0,8)+'01';}
+    if(d<plMin())d=plMin();S.plDesde=d;S.plFecha=a;S.msg=null;pintar();};
+  const nombrePl=()=>'Resumen-planta-Hielo-'+(plDesde()<plHasta()?plDesde()+'_a_':'')+plHasta()+(S.plTurno==='NOCHE'?'-noche':S.plTurno==='DIA'?'-dia':'')+'.png';
   window.hlPlImagen=()=>{
     if(sinExportar())return;
-    try{RD().imagenPlanta(modeloPl()).toBlob(b=>{if(!b)return mal('No se pudo crear la imagen.');rdBajar(b,'Resumen-planta-Hielo-'+(S.plFecha||hoy())+'.png');ok('Imagen generada.');},'image/png');}
+    try{RD().imagenPlanta(modeloPl()).toBlob(b=>{if(!b)return mal('No se pudo crear la imagen.');rdBajar(b,nombrePl());ok('Imagen generada.');},'image/png');}
     catch(e){mal('No se pudo generar la imagen: '+((e&&e.message)||e));}
   };
   window.hlPlCompartir=()=>{
     if(sinExportar())return;
     try{
-      const m=modeloPl(),texto=RD().resumenTextoPlanta(m),nombre='Resumen-planta-Hielo-'+(S.plFecha||hoy())+'.png';
+      const m=modeloPl(),texto=RD().resumenTextoPlanta(m),nombre=nombrePl();
       RD().imagenPlanta(m).toBlob(async b=>{
         try{
           if(!b)throw new Error('No se pudo crear la imagen.');

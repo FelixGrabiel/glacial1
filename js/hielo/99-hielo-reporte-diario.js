@@ -359,32 +359,60 @@
   const PLANTA_PRODUCTOS=['CUBOS','PREMIUM','VASOS'];
   /** Resumen de toda la planta de hielo: kg reales de Cubos, Premium y Vasos (y los vasos) del día de producción (noche + día), de la semana y del período.
    *  o = {fecha, reportes (de todos los productos), dias (7 | 14 | 21)}. Los kg salen de bolsas (o vasos) × kg reales de cada presentación. */
+  /** o = {fecha (o hasta), desde?, turno:'AMBOS'|'NOCHE'|'DIA', reportes, dias (mezcla de un solo día: 7|14|21)}.
+      01/01/2027 · RANGO Y TURNO: con desde < hasta se suman todos los días de producción del rango (máx. RANGO_MAX días).
+      · AMBOS: cada día = la NOCHE de la víspera + el DÍA (e Intermedio) de la fecha (como siempre).
+      · NOCHE: solo las noches; la fecha es la del INICIO de la noche (la noche del 30/12 = 30/12 21:00 → 31/12 07:00).
+      · DIA:   solo Día + Intermedio de la fecha.
+      Un solo día (desde = hasta) y AMBOS: igual que antes (semana y mezcla de los últimos N días). */
+  const RANGO_MAX=62;
   function modeloPlanta(o){
-    o=o||{};const N=nucleo(),fecha=o.fecha,fNoche=sumar(fecha,-1),reps=(o.reportes||[]).filter(Boolean);
+    o=o||{};const N=nucleo(),reps=(o.reportes||[]).filter(Boolean);
+    const turnoV=o.turno==='NOCHE'||o.turno==='DIA'?o.turno:'AMBOS';
+    let hasta=esFecha(o.hasta)?o.hasta:o.fecha;if(!esFecha(hasta))hasta=aFecha(Date.now());
+    let desde=esFecha(o.desde)?o.desde:hasta;if(desde>hasta){const t=desde;desde=hasta;hasta=t;}
+    let recortado=false;if((ms(hasta)-ms(desde))/86400000+1>RANGO_MAX){desde=sumar(hasta,-(RANGO_MAX-1));recortado=true;}
+    const fecha=hasta,fNoche=sumar(fecha,-1),esRango=desde<hasta;
+    const fechas=[];for(let f=desde;f<=hasta;f=sumar(f,1))fechas.push(f);
     const prodDe=r=>(N&&N.productoDe?N.productoDe(r):'CUBOS'),info=id=>(N&&N.PRODUCTOS&&N.PRODUCTOS[id])||{nombre:id,corto:id,unidad:'bolsas',unidadesPorJaba:0};
     const kgReal=l=>r2(l.reduce((s,r)=>s+(r.produccion||[]).reduce((t,p)=>t+Math.max(0,Math.round(num(p.bolsas)))*(N?N.kgDe(texto(p.presentacion)):0),0),0));
     const unid=l=>l.reduce((s,r)=>s+(r.produccion||[]).reduce((t,p)=>t+Math.max(0,Math.round(num(p.bolsas))),0),0);
-    const de=(f,ts,id)=>reps.filter(r=>r.fecha===f&&ts.includes(r.turno)&&prodDe(r)===id);
+    const de=(f,ts,id)=>reps.filter(r=>r.fecha===f&&ts.includes(r.turno)&&(!id||prodDe(r)===id));
     const NOCHE=['NOCHE'],DIA=['DÍA','INTERMEDIO'];
+    /* Reportes de un día de producción f según el turno elegido: {noche:[…], dia:[…]} */
+    const delDia=(f,id)=>({noche:turnoV==='DIA'?[]:de(turnoV==='NOCHE'?f:sumar(f,-1),NOCHE,id),dia:turnoV==='NOCHE'?[]:de(f,DIA,id)});
     const productos=PLANTA_PRODUCTOS.map(id=>{
-      const P=info(id),ln=de(fNoche,NOCHE,id),ld=de(fecha,DIA,id);
+      const P=info(id),ln=[],ld=[];fechas.forEach(f=>{const x=delDia(f,id);ln.push(...x.noche);ld.push(...x.dia);});
       const n={reportes:ln.length,unidades:unid(ln),kg:kgReal(ln)},d={reportes:ld.length,unidades:unid(ld),kg:kgReal(ld)};
       return {id,nombre:P.nombre,corto:P.corto,unidad:P.unidad,noche:n,dia:d,totalKg:r2(n.kg+d.kg),totalUnidades:n.unidades+d.unidades,jabas:P.unidadesPorJaba?r2((n.unidades+d.unidades)/P.unidadesPorJaba):null,hayDatos:n.reportes+d.reportes>0};
     });
     const totalKg=r2(productos.reduce((s,p)=>s+p.totalKg,0)),nocheKg=r2(productos.reduce((s,p)=>s+p.noche.kg,0)),diaKg=r2(productos.reduce((s,p)=>s+p.dia.kg,0));
+    /* Día por día del rango (también para un solo día). */
+    const diario=fechas.map(f=>{const porProd={},x0=delDia(f);let nk=0,dk=0;
+      PLANTA_PRODUCTOS.forEach(id=>{const x=delDia(f,id),a=kgReal(x.noche),b=kgReal(x.dia);porProd[id]=r2(a+b);nk+=a;dk+=b;});
+      return {fecha:f,nombre:DIAS[diaSemana(f)],fechaNoche:turnoV==='NOCHE'?f:sumar(f,-1),nocheKg:r2(nk),diaKg:r2(dk),total:r2(nk+dk),porProd,hayDatos:x0.noche.length+x0.dia.length>0};});
+    const conDatosR=diario.filter(d=>d.hayDatos);
+    const promedioDia=conDatosR.length?r2(totalKg/conDatosR.length):0;
+    /* Semana del día «hasta» (cada columna: noche de ese día + día siguiente), como siempre. */
     const inicio=sumar(fNoche,-diaSemana(fNoche));
     const semana=DIAS.map((nombre,i)=>{const tn=sumar(inicio,i),td=sumar(tn,1);
       const porProd=Object.fromEntries(PLANTA_PRODUCTOS.map(id=>[id,r2(kgReal(de(tn,NOCHE,id))+kgReal(de(td,DIA,id)))]));
       const tot=r2(Object.values(porProd).reduce((a,b)=>a+b,0)),hay=PLANTA_PRODUCTOS.some(id=>de(tn,NOCHE,id).length||de(td,DIA,id).length);
       return {nombre,fechaTN:tn,fechaTD:td,porProd,total:tot,hayDatos:hay,actual:tn===fNoche};});
     const conDatos=semana.filter(d=>d.hayDatos);
-    const dias2=[7,14,21].includes(Number(o.dias))?Number(o.dias):14,desde=sumar(fecha,-(dias2-1));
-    const enPer=reps.filter(r=>r.fecha>=desde&&r.fecha<=fecha);
+    /* Mezcla: con rango o con un solo turno, la del propio rango; un solo día con ambos turnos, los últimos N días (como antes). */
+    let periodo,enPer;
+    if(esRango||turnoV!=='AMBOS'){periodo={dias:fechas.length,desde,hasta:fecha,rango:true};enPer=fechas.flatMap(f=>{const x=delDia(f);return x.noche.concat(x.dia);});}
+    else{const dias2=[7,14,21].includes(Number(o.dias))?Number(o.dias):14,d0=sumar(fecha,-(dias2-1));periodo={dias:dias2,desde:d0,hasta:fecha,rango:false};enPer=reps.filter(r=>r.fecha>=d0&&r.fecha<=fecha);}
     const mezcla=PLANTA_PRODUCTOS.map(id=>{const l=enPer.filter(r=>prodDe(r)===id);return {id,nombre:info(id).nombre,kg:kgReal(l),unidades:unid(l),unidad:info(id).unidad};});
     const totalPer=r2(mezcla.reduce((s,x)=>s+x.kg,0));mezcla.forEach(x=>{x.pct=totalPer>0?r2(x.kg/totalPer*100):0;});
-    const paradas=[...new Map(reps.filter(r=>(r.fecha===fNoche&&r.turno==='NOCHE')||(r.fecha===fecha&&DIA.includes(r.turno))).flatMap(r=>(r.paradas||[]).map(p=>({producto:prodDe(r),turno:r.turno,motivo:texto(p.motivo)||'Sin motivo',equipo:texto(p.equipo),minutos:Math.max(0,num(p.minutos))}))).filter(p=>p.minutos>0).map((p,i)=>[i,p])).values()];
-    return {fecha,fNoche,fechaLarga:fechaLarga(fecha),semanaNum:semanaISO(fecha),productos,totalKg,nocheKg,diaKg,semana:{inicio,fin:sumar(inicio,6),dias:semana,total:r2(semana.reduce((s,d)=>s+d.total,0)),promedio:conDatos.length?r2(conDatos.reduce((s,d)=>s+d.total,0)/conDatos.length):0},
-      periodo:{dias:dias2,desde,hasta:fecha},mezcla,totalPeriodo:totalPer,paradas,paradasMin:paradas.reduce((s,p)=>s+p.minutos,0),hayDatos:productos.some(p=>p.hayDatos)};
+    const delRango=fechas.flatMap(f=>{const x=delDia(f);return x.noche.concat(x.dia);});
+    const paradas=delRango.flatMap(r=>(r.paradas||[]).map(p=>({producto:prodDe(r),turno:r.turno,fecha:r.fecha,motivo:texto(p.motivo)||'Sin motivo',equipo:texto(p.equipo),minutos:Math.max(0,num(p.minutos))}))).filter(p=>p.minutos>0);
+    const turnoTxt=turnoV==='NOCHE'?'Solo noche':turnoV==='DIA'?'Solo día':'Noche + día';
+    const rangoTxt=esRango?'Del '+dmyLargo(desde)+' al '+dmyLargo(hasta):fechaLarga(fecha).replace(/^./,t=>t.toUpperCase());
+    return {fecha,fNoche,desde,hasta,esRango,recortado,turno:turnoV,turnoTxt,rangoTxt,numDias:fechas.length,diasConDatos:conDatosR.length,promedioDia,diario,
+      fechaLarga:fechaLarga(fecha),semanaNum:semanaISO(fecha),productos,totalKg,nocheKg,diaKg,semana:{inicio,fin:sumar(inicio,6),dias:semana,total:r2(semana.reduce((s,d)=>s+d.total,0)),promedio:conDatos.length?r2(conDatos.reduce((s,d)=>s+d.total,0)/conDatos.length):0},
+      periodo,mezcla,totalPeriodo:totalPer,paradas,paradasMin:paradas.reduce((s,p)=>s+p.minutos,0),hayDatos:productos.some(p=>p.hayDatos)};
   }
   /* ------------------------------------------------------------------ Análisis de la planta: qué pasó (solo Hielo en cubos) · docs/hielo/reporte-diario.md
      8 preguntas sobre el período (7, 14 o 21 días de producción hasta la fecha): noche vs día, por qué y a qué hora se para, merma por marca,
@@ -457,13 +485,15 @@
   }
   /** Mensaje corto del Resumen de planta para WhatsApp. */
   function resumenTextoPlanta(m){
-    const l=['*RESUMEN DE PLANTA · HIELO*',m.fechaLarga.charAt(0).toUpperCase()+m.fechaLarga.slice(1)+' · Semana '+m.semanaNum,''];
+    const simple=!m.esRango&&m.turno==='AMBOS';
+    const l=['*RESUMEN DE PLANTA · HIELO*',simple?m.fechaLarga.charAt(0).toUpperCase()+m.fechaLarga.slice(1)+' · Semana '+m.semanaNum:m.rangoTxt+' · '+m.turnoTxt,''];
     m.productos.forEach(p=>l.push(p.nombre+': '+(p.hayDatos?(p.id==='VASOS'?formato(p.totalUnidades)+' vasos ('+formato(p.totalKg,2)+' kg)':formato(p.totalKg,2)+' kg'):'sin reporte')));
-    l.push('','*Total del día: '+formato(m.totalKg,2)+' kg*','Semana '+m.semanaNum+': '+formato(m.semana.total,2)+' kg');
+    if(simple)l.push('','*Total del día: '+formato(m.totalKg,2)+' kg*','Semana '+m.semanaNum+': '+formato(m.semana.total,2)+' kg');
+    else{l.push('','*Total'+(m.esRango?' del rango':'')+': '+formato(m.totalKg,2)+' kg*');if(m.esRango)l.push('Promedio por día con producción: '+formato(m.promedioDia,2)+' kg ('+m.diasConDatos+' de '+m.numDias+' días)');}
     if(m.paradasMin)l.push('Paradas con minutos: '+formato(m.paradasMin)+' min');
     return l.join('\n');
   }
-  const API={modelo,modeloPlanta,analisisPlanta,resumenTextoPlanta,construirExcel,resumenTexto,semanaISO,sumar,diaSemana,fechaLarga,dmy,formato,DIAS};
+  const API={RANGO_MAX,modelo,modeloPlanta,analisisPlanta,resumenTextoPlanta,construirExcel,resumenTexto,semanaISO,sumar,diaSemana,fechaLarga,dmy,formato,DIAS};
   if(typeof module!=='undefined'&&module.exports)module.exports=API;
   if(typeof window==='undefined'||!window.document)return;
   raiz.glacialHieloReporte=API;
@@ -658,16 +688,31 @@
     if(m.semana.promedio>0){const y=base-alto*m.semana.promedio/max;X.setLineDash([6,4]);X.strokeStyle=COL.cap;X.lineWidth=1.6;X.beginPath();X.moveTo(izq,y);X.lineTo(izq+ancho,y);X.stroke();X.setLineDash([]);X.lineWidth=1;txt(X,'Prom. '+formato(m.semana.promedio),izq+ancho,y-5,{align:'right',size:10.5,peso:'700'});}
     return L.c;
   }
+  /** 01/01/2027 · Rango de fechas: una columna por día de producción del rango, apilada por producto, con el promedio de los días con datos. */
+  function graficoPlantaRango(m){
+    const dias=m.diario,n=dias.length,L=lienzo(600,270),X=L.x;
+    titulo(L,'Producción por día del rango (kg)',m.turno==='NOCHE'?'Cada columna: la noche que empieza ese día.':m.turno==='DIA'?'Cada columna: Día + Intermedio de ese día.':'Cada columna: la noche de la víspera más el día.');
+    leyenda(L,PLANTA_PRODUCTOS.map(id=>[COL_PROD[id],NOMBRE_PROD[id]]),56);
+    const izq=56,der=14,top=76,base=214,ancho=L.w-izq-der,alto=base-top,max=nice(Math.max(1,...dias.map(d=>d.total),m.promedioDia)*1.12);
+    for(let i=0;i<=4;i++){const v=max*i/4,y=base-alto*i/4;X.strokeStyle=COL.grid;X.beginPath();X.moveTo(izq,y);X.lineTo(izq+ancho,y);X.stroke();txt(X,formato(v),izq-6,y+4,{align:'right',size:10,color:COL.mut});}
+    const g=ancho/n,bw=Math.max(2,Math.min(40,g-(n>20?2:10))),cada=Math.max(1,Math.ceil(n/14));
+    dias.forEach((d,i)=>{const cx=izq+g*(i+.5),x0=cx-bw/2;let y=base;
+      if(d.hayDatos){PLANTA_PRODUCTOS.forEach(id=>{const h=alto*d.porProd[id]/max;if(h>0){X.fillStyle=COL_PROD[id];X.fillRect(x0,y-h,bw,h);y-=h;}});if(n<=14)txt(X,formato(d.total,0),cx,y-6,{align:'center',size:10,peso:'700'});}
+      else if(n<=31){X.setLineDash([3,3]);X.strokeStyle=COL.neutro;X.strokeRect(x0,base-16,bw,16);X.setLineDash([]);}
+      if(i%cada===0){if(n<=14)txt(X,d.nombre.slice(0,3),cx,base+16,{align:'center',size:10.5,color:COL.mut});txt(X,dmy(d.fecha).slice(0,5),cx,base+(n<=14?30:16),{align:'center',size:9.5,color:COL.mut});}});
+    if(m.promedioDia>0){const y=base-alto*m.promedioDia/max;X.setLineDash([6,4]);X.strokeStyle=COL.cap;X.lineWidth=1.6;X.beginPath();X.moveTo(izq,y);X.lineTo(izq+ancho,y);X.stroke();X.setLineDash([]);X.lineWidth=1;txt(X,'Prom. '+formato(m.promedioDia),izq+ancho,y-5,{align:'right',size:10,peso:'700'});}
+    return L.c;
+  }
   /** Mezcla de la planta: kg de cada producto en el período, con su % del total. */
   function graficoPlantaMezcla(m){
-    const L=lienzo(600,230),X=L.x;titulo(L,'Mezcla de la planta (kg)','Últimos '+m.periodo.dias+' días hasta el '+dmy(m.periodo.hasta)+'.');
+    const L=lienzo(600,230),X=L.x;titulo(L,'Mezcla de la planta (kg)',m.periodo.rango?(m.esRango?'Del '+dmy(m.periodo.desde)+' al '+dmy(m.periodo.hasta):dmy(m.periodo.hasta))+' · '+m.turnoTxt+'.':'Últimos '+m.periodo.dias+' días hasta el '+dmy(m.periodo.hasta)+'.');
     if(!(m.totalPeriodo>0)){txt(X,'Sin producción en este período.',L.w/2,130,{align:'center',size:13,color:COL.mut});return L.c;}
     const izq=96,der=140,top=64,rh=44,ancho=L.w-izq-der-70,mx=Math.max(...m.mezcla.map(x=>x.kg),1);
     m.mezcla.forEach((x,i)=>{const y=top+i*rh,w=ancho*x.kg/mx;txt(X,NOMBRE_PROD[x.id],izq-8,y+22,{align:'right',size:12.5});X.fillStyle=COL_PROD[x.id];X.fillRect(izq,y+6,Math.max(0,w),rh-18);
       txt(X,formato(x.kg)+' kg',izq+w+6,y+22,{size:11.5,peso:'700'});txt(X,x.pct.toFixed(1)+' %'+(x.id==='VASOS'?' · '+formato(x.unidades)+' vasos':''),L.w-der+10,y+22,{size:10.5,color:COL.mut});});
     return L.c;
   }
-  function graficosPlanta(m){return {semana:graficoPlantaSemana(m),mezcla:graficoPlantaMezcla(m)};}
+  function graficosPlanta(m){return {semana:m.esRango?graficoPlantaRango(m):graficoPlantaSemana(m),mezcla:graficoPlantaMezcla(m)};}
   /* ------------------------------------------------------------------ Análisis de la planta: 8 gráficas (a = analisisPlanta) */
   const COL_MOT={falla:'#c62828',insumo:'#e0a400',mant:'#8e44ad',otros:'#9fb0bd'},NOM_MOT={falla:'Falla de equipo',insumo:'Falta de insumo',mant:'Mantenimiento',otros:'Otros'};
   const COL_EST=['#6250d6','#1fa3a3','#e0a400','#7d8fa0'],colEst=(a,e)=>COL_EST[Math.max(0,a.estaciones.findIndex(x=>x.nombre===e))%COL_EST.length];
@@ -757,18 +802,18 @@
     const W=1240,pad=20,cw=(W-pad*3)/2,g=graficosPlanta(m),hh=c=>cw*(c.height/c.width);
     const alto=216+20+Math.max(hh(g.semana),hh(g.mezcla))+pad+70+m.productos.length*30+pad+(m.paradas.length?60+Math.min(6,m.paradas.length)*22:0)+pad;
     const L=lienzo(W,Math.ceil(alto)),X=L.x;
-    X.fillStyle='#0a2745';X.fillRect(0,0,W,96);txt(X,'RESUMEN DE PLANTA · HIELO',pad,40,{size:28,peso:'700',color:'#ffffff'});txt(X,m.fechaLarga.replace(/^./,t=>t.toUpperCase())+' · Semana '+m.semanaNum,pad,70,{size:15,color:'#8fc4ec'});
-    const cajas=[['TOTAL DEL DÍA',formato(m.totalKg,2)+' kg','Noche + día','#0a2745']].concat(m.productos.map(p=>[p.corto.toUpperCase()+' · NOCHE + DÍA',p.id==='VASOS'?formato(p.totalUnidades)+' vasos':formato(p.totalKg,2)+' kg',p.id==='VASOS'?formato(p.totalKg,2)+' kg · '+(p.jabas||0).toFixed(2)+' jabas':(p.hayDatos?'Noche '+formato(p.noche.kg,0)+' · Día '+formato(p.dia.kg,0):'Sin reporte'),COL_PROD[p.id]]));
+    X.fillStyle='#0a2745';X.fillRect(0,0,W,96);txt(X,'RESUMEN DE PLANTA · HIELO',pad,40,{size:28,peso:'700',color:'#ffffff'});const simple=!m.esRango&&m.turno==='AMBOS';txt(X,simple?m.fechaLarga.replace(/^./,t=>t.toUpperCase())+' · Semana '+m.semanaNum:m.rangoTxt+' · '+m.turnoTxt+(m.esRango?' · '+m.numDias+' días':''),pad,70,{size:15,color:'#8fc4ec'});
+    const tTur=m.turno==='NOCHE'?'NOCHE':m.turno==='DIA'?'DÍA':'NOCHE + DÍA';const cajas=[[m.esRango?'TOTAL DEL RANGO':'TOTAL DEL DÍA',formato(m.totalKg,2)+' kg',m.esRango?'Prom. '+formato(m.promedioDia,0)+' kg/día':m.turnoTxt,'#0a2745']].concat(m.productos.map(p=>[p.corto.toUpperCase()+' · '+tTur,p.id==='VASOS'?formato(p.totalUnidades)+' vasos':formato(p.totalKg,2)+' kg',p.id==='VASOS'?formato(p.totalKg,2)+' kg · '+(p.jabas||0).toFixed(2)+' jabas':(p.hayDatos?'Noche '+formato(p.noche.kg,0)+' · Día '+formato(p.dia.kg,0):'Sin reporte'),COL_PROD[p.id]]));
     const bw=(W-pad*(cajas.length+1))/cajas.length;cajas.forEach(([a,b,c,col],i)=>{const x0=pad+i*(bw+pad);X.fillStyle='#f4f8fb';X.fillRect(x0,110,bw,86);X.fillStyle=col;X.fillRect(x0,110,6,86);txt(X,a,x0+18,134,{size:11.5,peso:'700',color:COL.mut});txt(X,b,x0+18,166,{size:22,peso:'700'});txt(X,c,x0+18,187,{size:12,color:COL.mut});});
     let y=216;X.drawImage(g.semana,pad,y,cw,hh(g.semana));X.drawImage(g.mezcla,pad*2+cw,y,cw,hh(g.mezcla));y+=Math.max(hh(g.semana),hh(g.mezcla))+pad;
-    txt(X,'Producción del día de producción (kg reales)',pad,y+14,{size:14,peso:'700'});y+=26;
-    const cols=[['Producto',0,'l'],['Noche',.32,'r'],['Día',.46,'r'],['Total',.6,'r'],['Semana',.74,'r']];X.fillStyle='#eef3f7';X.fillRect(pad,y,W-pad*2,26);
+    txt(X,m.esRango?'Producción del rango (kg reales)':'Producción del día de producción (kg reales)',pad,y+14,{size:14,peso:'700'});y+=26;
+    const cols=[['Producto',0,'l'],['Noche',.32,'r'],['Día',.46,'r'],['Total',.6,'r'],[m.esRango?'Prom./día':'Semana',.74,'r']];X.fillStyle='#eef3f7';X.fillRect(pad,y,W-pad*2,26);
     cols.forEach(([c,f,al])=>txt(X,c,al==='r'?pad+(W-pad*2)*f+90:pad+8,y+18,{size:11.5,peso:'700',color:COL.mut,align:al==='r'?'right':'left'}));y+=26;
-    m.productos.forEach(p=>{const sem=r2(m.semana.dias.reduce((s,d)=>s+d.porProd[p.id],0));txt(X,p.nombre,pad+8,y+19,{size:13});
+    m.productos.forEach(p=>{const sem=m.esRango?(m.diasConDatos?r2(p.totalKg/m.diasConDatos):0):r2(m.semana.dias.reduce((s,d)=>s+d.porProd[p.id],0));txt(X,p.nombre,pad+8,y+19,{size:13});
       [formato(p.noche.kg,2),formato(p.dia.kg,2),formato(p.totalKg,2),formato(sem,2)].forEach((v,i)=>txt(X,v,pad+(W-pad*2)*cols[i+1][1]+90,y+19,{size:13,peso:i===2?'700':'400',align:'right'}));y+=30;});
     if(m.paradas.length){y+=pad;txt(X,'Paradas con minutos (todos los productos)',pad,y+14,{size:14,peso:'700'});y+=26;m.paradas.slice(0,6).forEach(p=>{txt(X,NOMBRE_PROD[p.producto]+' · '+p.turno+' · '+(p.equipo?p.equipo+' · ':'')+p.motivo+': '+formato(p.minutos)+' min',pad+8,y+16,{size:12.5});y+=22;});}
     return L.c;
   }
-  API.graficosPlanta=graficosPlanta;API.graficosAnalisis=graficosAnalisis;API.imagenPlanta=imagenPlanta;API.graficoPlantaSemana=graficoPlantaSemana;API.graficoPlantaMezcla=graficoPlantaMezcla;
+  API.graficosPlanta=graficosPlanta;API.graficosAnalisis=graficosAnalisis;API.imagenPlanta=imagenPlanta;API.graficoPlantaSemana=graficoPlantaSemana;API.graficoPlantaMezcla=graficoPlantaMezcla;API.graficoPlantaRango=graficoPlantaRango;
   API.graficos=graficos;API.graficoCapacidad=graficoCapacidad;API.graficoPresentacion=graficoPresentacion;API.graficoSemana=graficoSemana;API.graficoParadas=graficoParadas;API.graficoControl=graficoControl;API.graficoMarcas=graficoMarcas;API.graficoMapa=graficoMapa;API.imagen=imagen;
 })(typeof window!=='undefined'?window:globalThis);
